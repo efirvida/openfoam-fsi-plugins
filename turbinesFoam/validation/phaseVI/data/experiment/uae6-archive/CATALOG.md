@@ -79,8 +79,8 @@ P carries 14 names with a negative yaw (`p05m0450` → −45°).
 | --- | --- |
 | `<letter>` | sequence, lowercase in the archive (`h`, `j`, `l`, `o`, `p`, `s`, `t`, `u`) |
 | `<WW>` | nominal wind speed in m/s |
-| `[m]` | optional campaign marker, e.g. `h05m0001` (yaw `0000`, repetition `1`) |
-| `<YYYY>` | yaw angle in degrees, zero-padded; a leading `M` is negative (`M030` = −30°) |
+| `[m]` | optional **negative-yaw** marker (NREL/TP-500-29955 p. 16: "for negative yaw error, M was used"); with it the yaw field is 3 digits. `h05m0050` is −5°; `h05m0001` is `M000`, repetition 1, which Table C-7 lists in the 0° column as the same flow condition as `h0500001` |
+| `<YYYY>` | yaw angle in degrees, zero-padded (4 digits; 3 after the `m`) |
 | `<R>` | repetition digit |
 
 **The parse is never trusted on its own.** Every stem's yaw was checked against
