@@ -68,11 +68,35 @@ differs); K, N, R use the K/L naming (`K<speed><yaw><RU|RD|ST>`) and a time-vary
 | mesh | refinement ladder, fixed ranks (the current 84/84/231/231 ladder confounds mesh and partitioning) | open; needs P1.5 for ASM+mesh |
 | projection width | `eps/h` sweep | P1.4 |
 | time step | Courant-limited ladder | open |
-| experiment repeatability | repeated files (`H0700000` vs `H0700001`), file-to-file scatter and the azimuthal spread inside a file | to compute with a script |
+| experiment repeatability | repeated files (`H0700000` vs `H0700001`), file-to-file scatter and the azimuthal spread inside a file | **computed (2026-10-13, P2.8)**, `scripts/experimentRepeatability.py`, tables `data/experiment/experimentRepeatability_*.csv` |
 | experiment closure | stations integrate to their own totals within 1.0 / 1.4 % | done (2026-10-10) |
 | tunnel blockage | NREL: below 2 % in velocity, below 1 % for most points (Glauert method, Simms 2001). The case is a free box. Power scales with U^3, so 1-2 % in U is about 3-6 % in power: **the same order as the 10 % band** | **new: P2.8**, quantify with a +1 % and +2 % inflow sensitivity run, do not just document |
 | tower shadow | measured loads include it; the tower is not modelled | documented limit |
 | URANS | cannot capture deep-stall unsteadiness | reported limit |
+
+**Experiment repeatability (computed, P2.8).** `scripts/experimentRepeatability.py` groups the 522-file archive by
+(sequence, speed, signed yaw) and finds 55 groups with a repetition and 407 measured once (H: every yaw other than 0 deg,
+S: the 72 non-zero-yaw points; J, I, T, U have no repetition at all). NREL/TP-500-29955 Table C-7 lists `0, 1, M0, M1`
+in the 0 deg column: `M000` is negative-zero yaw, the same flow condition, so `h0700000/01` and `h07m0000/01` are four
+repeats of one point (H at 5, 7, 10, 15 and 20 m/s). They differ by more than a pair does internally (separate acquisition
+sessions), which is real repeatability and is kept in. Most other groups have 2 files (1 degree of freedom), so every
+number is a small-sample estimate. The number P2.9 adds in quadrature is `std_frac_pooled`, the file-to-file standard
+deviation over the mean (0 deg groups, pooled by degrees of freedom):
+
+| Sequence, U | power (= torque) | aero torque | thrust | cn, 5 stations | ct 63-95 % | VTUN |
+|---|---|---|---|---|---|---|
+| H, 7 m/s (3 dof) | 1.66 % | 1.64 % | 0.80 % | 1.14-2.73 % | 2.2-3.4 % | 0.91 % |
+| H, 10 m/s (3 dof) | 2.19 % | 0.83 % | 0.78 % | 0.10-0.44 % | 0.30-0.41 % | 0.42 % |
+| S, 7 m/s (1 dof) | 0.36 % | 0.27 % | 0.17 % | 0.08-0.16 % | 0.28-0.29 % | 0.12 % |
+| S, 10 m/s (1 dof) | 0.15 % | 0.02 % | 0.02 % | 0.01-0.33 % | 0.21-0.26 % | 0.21 % |
+
+Reading: file-to-file scatter is about 0.1-3 % in every integral quantity at 7 and 10 m/s, several times below the 10 %
+band. Sequence H carries the session-to-session part (the S pairs are same-session repeats, so S is the lower bound);
+for a comparison against the H or S reference quote the value of the sequence being compared. CT fractions blow up
+where the mean crosses zero (stall, high speed, ct30-47 at 10 m/s), so quote the absolute `std` from the groups table
+there. The azimuthal spread inside a file is a different quantity (a once-per-revolution excursion that is a physical
+load variation, not an uncertainty): about 4-10 % of the mean in power and torque from the strain-gauge torque, 1-2 % in
+thrust and cn. Do not add it to the uncertainty; use it to judge how much of the URANS azimuthal ripple is plausible.
 
 Acceptance wording to use: "agrees within the combined numerical and experimental uncertainty" only when
 the difference is inside the quadrature sum; otherwise report the difference and its likely cause.
@@ -95,5 +119,5 @@ the difference is inside the quadrature sum; otherwise report the difference and
 - **P2.5** AoA 3D and dynamic stall: K, L, R (static) and N, O (dynamic), rotating versus parked. L and O first (on disk).
 - **P2.6** Yaw envelope on H and S (data on disk).
 - **P2.7** Pitch axis: T, U, H/S, J, and I once downloaded.
-- **P2.8** Blockage sensitivity (+1 %, +2 % inflow) and the experiment repeatability script.
+- **P2.8** Blockage sensitivity (+1 %, +2 % inflow) and the experiment repeatability script (script done 2026-10-13; blockage run still open).
 - **P2.9** Reliability table per method and regime, with the combined uncertainty; positioning against the blind comparison.
