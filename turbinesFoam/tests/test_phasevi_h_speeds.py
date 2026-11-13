@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sequence H archive speeds 6 and 8 m/s (phasevi-validation-extension S3, T4).
+"""Sequence H archive speeds 6, 8 and 9 m/s (phasevi-validation-extension S3, T4, T9).
 
-5, 6 and 8 m/s are optional kinematics rows next to the six required campaign speeds; an
+5, 6, 8 and 9 m/s are optional kinematics rows next to the six required campaign speeds; an
 unconfigured speed must still be rejected by the renderer.
 """
 
@@ -29,7 +29,7 @@ def render(tmp_path: Path, sequence: str, speed: str):
     return result, case
 
 
-@pytest.mark.parametrize("speed,tsr", [("6", 6.299), ("8", 4.739), ("7", 5.408)])
+@pytest.mark.parametrize("speed,tsr", [("6", 6.299), ("8", 4.739), ("9", 4.220), ("7", 5.408)])
 def test_h_speed_renders_with_measured_tsr(tmp_path, speed, tsr):
     result, case = render(tmp_path, "H", speed)
     assert result.returncode == 0, result.stderr
@@ -40,6 +40,6 @@ def test_h_speed_renders_with_measured_tsr(tmp_path, speed, tsr):
 
 
 def test_unknown_h_speed_still_fails(tmp_path):
-    result, _ = render(tmp_path, "H", "9")
+    result, _ = render(tmp_path, "H", "11")
     assert result.returncode != 0
     assert "unsupported wind speed" in result.stderr + result.stdout

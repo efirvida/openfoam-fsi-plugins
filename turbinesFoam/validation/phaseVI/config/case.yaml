@@ -60,6 +60,11 @@ kinematics:
       tsr: 4.739
       rotor_speed_rpm: 71.995
       row: h0800000
+    # 9 m/s: archive row h0900000 (rpm 72.11541, TSR 4.219839), H attached-flow series (extension T9).
+    9:
+      tsr: 4.220
+      rotor_speed_rpm: 72.115
+      row: h0900000
     10:
       tsr: 3.798
       rotor_speed_rpm: 72.107
