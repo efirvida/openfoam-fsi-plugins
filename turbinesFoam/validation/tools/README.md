@@ -200,3 +200,21 @@ each match with its 1-based page and line, or prints one whole page. It reads te
 scanned PDF (for example the Madsen 1988 chapter) has no text layer and exits 1 instead of
 guessing. Exit codes: 0 match or page printed, 1 unreadable / no text layer / page out of
 range, 2 no match.
+
+### `airfoil_cp_table.py` — chordwise Cp tables from airfoil coordinates
+
+```sh
+turbinesFoam/validation/tools/install_xfoil.sh        # once; builds .tools/xfoil (git-ignored)
+python3 turbinesFoam/validation/tools/airfoil_cp_table.py AIRFOIL.dat \
+    --re 1e6 --alpha-start -5 --alpha-stop 25 --alpha-step 0.5 -o table.csv
+python3 turbinesFoam/validation/tools/airfoil_cp_table.py --naca 0012 --re 3e5,1e6 -o naca0012.csv
+```
+
+Airfoil-agnostic (Selig/Lednicer `.dat`, a `surface,x_over_c,z_over_c` CSV, or
+`--naca`). Drives XFOIL 6.99 headless and interpolates `Cp_upper/lower` onto a
+fixed cosine x/c grid (`--stations`). One CSV: `alpha_deg,re,surface,x_over_c,cp,cl,cd,cm,cn_int,converged`.
+A non-converged alpha has `converged=0` and empty values (never filled) and is
+listed on stderr. Options: `--mach`, `--ncrit`, `--xtr-upper/--xtr-lower` (forced
+transition), `--panels`, `--iter`, `--xfoil`/`$XFOIL_BIN`. Missing solver: exit 2
+with install hint. Used by `phaseVI/data/airfoil-cp/` (S809, see its
+`PROVENANCE.md`). Tests: `turbinesFoam/tests/test_airfoil_cp_table.py`.
