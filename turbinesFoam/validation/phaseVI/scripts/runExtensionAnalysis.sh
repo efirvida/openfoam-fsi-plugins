@@ -71,3 +71,20 @@ for o in "$OUT"/phasevi-S5 "$OUT"/phasevi-S6 "$OUT"/phasevi-S7 "$OUT"/phasevi-S8
 done
 # shellcheck disable=SC2086
 run spanwise-attached python3 scripts/summarizeSpanwise.py $attached
+
+# Chordwise Cp reconstruction (odd/tasks/asm-chordwise-pressure.md, T4): S809 XFOIL
+# table scaled to the element cn vs the 22 pressure taps per station, v1.4 runs,
+# attached flow. S (5-8, 10), H (5-8) and the pitch sequences T/U/J (5-8). The
+# 5/6 m/s runs carry the cp/cd drift flag, so --allow-drift is passed (the
+# WARNING is in the log; the reconstruction uses the window mean).
+for spec in S5 S6 S7 S8 S10 H5 H6 H7 H8 T5 T6 T7 T8 U5 U6 U7 U8 J5 J6 J7 J8; do
+    seq=${spec%%[0-9]*}
+    u=${spec#"$seq"}
+    case $seq in
+        S) d=runs/alm-U$u-coarse-seqS-$NT ;;
+        H) d=runs/alm-U$u-coarse-$NT ;;
+        *) d=runs/alm-U$u-coarse-seq$seq-$NT ;;
+    esac
+    test -d "$d" || continue
+    run "chordwise-$seq$u" python3 scripts/compareChordwiseCp.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --sequence "$seq" --revolutions 4 12 --allow-drift --out "$OUT/chordwise-$seq$u"
+done

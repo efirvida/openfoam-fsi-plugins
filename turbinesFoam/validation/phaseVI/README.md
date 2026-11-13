@@ -826,6 +826,38 @@ python3 scripts/comparePhaseVI.py --alm-dir runs/<run> --speed 6 --sequence H --
 `-s T|U|J|I` renders the Sequence S case at the sequence pitch (`generate_case.py --pitch-deg`) and records `pitch_deg` in
 `run.json`; `compareYawPitch.py --pitch` audits it. The 6 and 8 m/s H rows are archive-derived (`h0600000`, `h0800000`).
 
+### Chordwise Cp reconstruction (attached flow)
+
+`scripts/compareChordwiseCp.py` rebuilds Cp_upper(x/c), Cp_lower(x/c) of an ALM
+run at the five primary stations from the 2D XFOIL table
+`data/airfoil-cp/S809_Re1M_cp.csv` (`tools/airfoil_cp_table.py`; never from the
+taps) and compares it with the 22 taps per station of
+`data/experiment/uae6-archive/chordwise_cp.csv`:
+
+```sh
+python3 scripts/compareChordwiseCp.py --alm-dir runs/alm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total-neartip \
+    --sequence S --speed 7 --revolutions 4 12     # -> results/chordwise-U7-S
+```
+
+Window-mean element `alpha_deg` and chord `cn` (as the r3 band) are used two
+ways: **alpha** (table at the simulated alpha, scaled by `cn_sim/cn_int(alpha)`,
+scale reported) and **cn-matched** (table at the alpha whose `cn_int` equals
+`cn_sim`, unscaled). The pure-table baseline `table-expcn` uses the
+experimental cn instead, isolating the shape error from the load error. The
+table is a shape: XFOIL cl is 0.04-0.09 above the OSU polar, so the load comes
+from the element. Outputs: `chordwise_comparison.csv`, `station_metrics.csv`
+(RMS dCp per surface, suction peak, `x_cp/c` from the pressure jump, cn),
+`report.txt`, `chordwise_cp.png`.
+
+Validity: attached flow only. Stations with alpha (simulated or matched) above
+14 deg, or outside the converged table range (23-24.5 deg missing, nearest
+converged alpha used), are flagged `beyond-attached` / `extrapolated`; a
+separated-flow distribution needs a different model. The 5 and 6 m/s runs carry
+the cp/cd drift flag, so the analysis block passes `--allow-drift`. `x_cp/c` is
+evaluated on the tap grid for both sim and experiment (sparse taps), and the
+suction peak is the minimum at the tap x/c, not the table's LE spike. Exit
+codes: 0 ok, 2 bad input/missing data, 3 TSR mismatch.
+
 ### Probe inflow angle and root flap moment (H and pitch sequences)
 
 ```sh
