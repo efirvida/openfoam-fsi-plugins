@@ -28,6 +28,8 @@ License
 #include "boundBox.H"
 #include "pointField.H"
 #include "fvMatrices.H"
+#include "OFstream.H"
+#include "Pstream.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -55,6 +57,97 @@ Foam::vector Foam::fv::actuatorSurfaceElement::chordPoint(label k) const
     vector chordUnit = chordDirection_/mag(chordDirection_);
 
     return position_ + (chordMount_ - fk)*chordLength_*chordUnit;
+}
+
+
+void Foam::fv::actuatorSurfaceElement::readChordwisePressure()
+{
+    const dictionary cpDict =
+        profileData_.dict().subOrEmptyDict("chordwisePressure");
+
+    if (cpDict.empty() or not cpDict.lookupOrDefault<bool>("active", false))
+    {
+        return;
+    }
+
+    fileName path(cpDict.get<fileName>("table"));
+    path.expand();
+    if (not path.isAbsolute())
+    {
+        path = mesh_.time().globalPath()/path;
+    }
+
+    shapeTable_ = &chordwisePressureTable::New(path);
+    shapeAlphaMin_ = cpDict.lookupOrDefault<scalar>("alphaMin", -VGREAT);
+    shapeAlphaMax_ = cpDict.lookupOrDefault<scalar>("alphaMax", VGREAT);
+    shapeMaxAlphaGap_ = cpDict.lookupOrDefault<scalar>("maxAlphaGap", 1.0);
+    shapeMinTotalCn_ = cpDict.lookupOrDefault<scalar>("minTotalCn", 0.1);
+
+    if (shapeMaxAlphaGap_ <= 0.0 or shapeMinTotalCn_ < 0.0)
+    {
+        FatalIOErrorInFunction(cpDict)
+            << "chordwisePressure of " << name_ << ": maxAlphaGap must be "
+            << "positive and minTotalCn non-negative"
+            << exit(FatalIOError);
+    }
+
+    stripFractions_ = scalarField(nChordwise_, 1.0/nChordwise_);
+    nFallback_ = List<label>(chordwisePressureTable::nStatus, 0);
+
+    if (writePerf_ and Pstream::master())
+    {
+        createChordwiseFile();
+    }
+}
+
+
+void Foam::fv::actuatorSurfaceElement::createChordwiseFile()
+{
+    // Same location rule as the element performance file: the directory is
+    // named after the start time, so the analysis tools find it at "0"
+    fileName dir;
+    if (Pstream::parRun())
+    {
+        dir = mesh_.time().path()
+            /"../postProcessing/actuatorLineElementsChordwise"
+            /mesh_.time().timeName();
+    }
+    else
+    {
+        dir = mesh_.time().path()
+            /"postProcessing/actuatorLineElementsChordwise"
+            /mesh_.time().timeName();
+    }
+    if (not isDir(dir))
+    {
+        mkDir(dir);
+    }
+
+    chordwiseFile_.reset(new OFstream(dir/name_ + ".csv"));
+    chordwiseFile_() << "time,root_dist,alpha_deg,Re,fn,shape_used,reason";
+    for (label k = 0; k < nChordwise_; ++k)
+    {
+        chordwiseFile_() << ",w" << k;
+    }
+    chordwiseFile_() << endl;
+}
+
+
+void Foam::fv::actuatorSurfaceElement::writeChordwiseRow
+(
+    chordwisePressureTable::status s,
+    scalar normalForce
+)
+{
+    chordwiseFile_() << mesh_.time().value() << "," << rootDistance_ << ","
+        << angleOfAttack_ << "," << Re_ << "," << normalForce << ","
+        << (s == chordwisePressureTable::OK ? 1 : 0) << ","
+        << chordwisePressureTable::statusName(s);
+    for (label k = 0; k < nChordwise_; ++k)
+    {
+        chordwiseFile_() << "," << stripFractions_[k];
+    }
+    chordwiseFile_() << endl;
 }
 
 
@@ -106,6 +199,33 @@ Foam::scalar Foam::fv::actuatorSurfaceElement::calcProjectionEpsilon()
 }
 
 
+Foam::List<Foam::vector> Foam::fv::actuatorSurfaceElement::shapedStripForces
+(
+    const vector& force,
+    const vector& normal,
+    const scalarField& w
+)
+{
+    const label n = w.size();
+    const scalar normalForce = force & normal;
+    const vector rest = force - normalForce*normal;
+
+    List<vector> strips(n, vector::zero);
+    vector assigned = vector::zero;
+    for (label k = 0; k < n - 1; ++k)
+    {
+        strips[k] = rest/n + normalForce*w[k]*normal;
+        assigned += strips[k];
+    }
+
+    // The last strip takes the remainder, so the strips sum to the force to
+    // roundoff whatever the weights
+    strips[n - 1] = force - assigned;
+
+    return strips;
+}
+
+
 Foam::boundBox Foam::fv::actuatorSurfaceElement::chordPrefilterBox
 (
     const point& a,
@@ -132,8 +252,59 @@ void Foam::fv::actuatorSurfaceElement::applyForceField
     scalar epsilon = calcProjectionEpsilon();
     scalar projectionRadius = (epsilon*Foam::sqrt(Foam::log(1.0/0.001)));
 
-    // Each chord strip carries an equal share of the element's total force
-    vector stripForce = forceVector_/nChordwise_;
+    // Each chord strip carries an equal share of the element's total force,
+    // unless the chordwise pressure shape is on and valid for this state
+    // (opt-in, see below); then the normal component follows the table.
+    // The uniform value is formed exactly as before so that an element
+    // without the shape (or in fallback) is bitwise unchanged.
+    List<vector> stripForces(nChordwise_, forceVector_/nChordwise_);
+
+    if (shapeTable_)
+    {
+        scalarField w;
+        const chordwisePressureTable::status s = shapeTable_->stripWeights
+        (
+            angleOfAttack_,
+            Re_,
+            nChordwise_,
+            shapeAlphaMin_,
+            shapeAlphaMax_,
+            shapeMaxAlphaGap_,
+            shapeMinTotalCn_,
+            w
+        );
+
+        // Pressure force: component along the planform normal (unit, set in
+        // calculateForce). The rest (tangential, spanwise) stays uniform.
+        const vector normal = planformNormal_/mag(planformNormal_);
+        const scalar normalForce = forceVector_ & normal;
+
+        if (s == chordwisePressureTable::OK)
+        {
+            stripForces = shapedStripForces(forceVector_, normal, w);
+
+            stripFractions_ = w;
+            ++nShape_;
+        }
+        else
+        {
+            stripFractions_ = scalarField(nChordwise_, 1.0/nChordwise_);
+            if (nFallback_[s] == 0)
+            {
+                Info<< "actuatorSurfaceElement " << name_
+                    << ": chordwise pressure shape not used ("
+                    << chordwisePressureTable::statusName(s)
+                    << ", alpha " << angleOfAttack_ << " deg, Re " << Re_
+                    << "), uniform split" << endl;
+            }
+            ++nFallback_[s];
+        }
+
+        if (writePerf_ and Pstream::master())
+        {
+            writeChordwiseRow(s, normalForce);
+        }
+    }
 
     // Bounding box around the chord line, inflated by the projection radius,
     // used as a prefilter for the cell loop
@@ -151,7 +322,7 @@ void Foam::fv::actuatorSurfaceElement::applyForceField
     if (debug)
     {
         Info<< "    nChordwise: " << nChordwise_ << endl;
-        Info<< "    stripForce: " << stripForce << endl;
+        Info<< "    stripForce (strip 0): " << stripForces[0] << endl;
         Info<< "    sphereRadius: " << chordLength_ + projectionRadius << endl;
     }
 
@@ -170,7 +341,7 @@ void Foam::fv::actuatorSurfaceElement::applyForceField
                                   / (Foam::pow(epsilon, 3)
                                   * Foam::pow(Foam::constant::mathematical::pi, 1.5));
                     // forceField is opposite forceVector
-                    forceField[cellI] += -stripForce*factor;
+                    forceField[cellI] += -stripForces[k]*factor;
                 }
             }
         }
@@ -242,14 +413,58 @@ Foam::fv::actuatorSurfaceElement::actuatorSurfaceElement
 )
 :
     actuatorLineElement(name, dict, mesh),
-    nChordwise_(dict.lookupOrDefault<label>("nChordwise", 5))
-{}
+    nChordwise_(dict.lookupOrDefault<label>("nChordwise", 5)),
+    shapeTable_(nullptr),
+    shapeAlphaMin_(-VGREAT),
+    shapeAlphaMax_(VGREAT),
+    shapeMaxAlphaGap_(1.0),
+    shapeMinTotalCn_(0.1),
+    stripFractions_(),
+    nShape_(0),
+    nFallback_(),
+    chordwiseFile_()
+{
+    readChordwisePressure();
+}
 
 
 // * * * * * * * * * * * * * * * * * Destructor  * * * * * * * * * * * * * * //
 
 Foam::fv::actuatorSurfaceElement::~actuatorSurfaceElement()
-{}
+{
+    if (shapeTable_ and Pstream::master())
+    {
+        label nFallback = 0;
+        forAll(nFallback_, i)
+        {
+            nFallback += nFallback_[i];
+        }
+
+        Info<< "actuatorSurfaceElement " << name_
+            << ": chordwise pressure shape used " << nShape_
+            << " times, uniform fallback " << nFallback;
+        if (nFallback > 0)
+        {
+            Info<< " (";
+            bool first = true;
+            forAll(nFallback_, i)
+            {
+                if (nFallback_[i] > 0)
+                {
+                    Info<< (first ? "" : ", ")
+                        << chordwisePressureTable::statusName
+                           (
+                               chordwisePressureTable::status(i)
+                           )
+                        << " " << nFallback_[i];
+                    first = false;
+                }
+            }
+            Info<< ")";
+        }
+        Info<< endl;
+    }
+}
 
 
 // ************************************************************************* //

@@ -25,3 +25,11 @@ Columns: `alpha_deg,re,surface,x_over_c,cp,cl,cd,cm,cn_int,converged`
   Table integral reproduces XFOIL cl within 0.018 for alpha <= 8; XFOIL cl is
   0.04-0.09 above the OSU polar for alpha <= 16 (rms 0.07 for alpha <= 8) and
   diverges in deep stall (alpha >= 18, up to 0.46 at 20 deg).
+
+## `S809_Re1M_cp.foam` (ASM chordwise deposition table)
+
+OpenFOAM `chordwiseCp` dictionary read by `actuatorSurfaceElement` (`chordwisePressure` block).
+Converted from `S809_Re1M_cp.csv` (converged alphas only, 57 of 61) with
+`python3 turbinesFoam/validation/phaseVI/scripts/cpTableToFoam.py turbinesFoam/validation/phaseVI/data/airfoil-cp/S809_Re1M_cp.csv --profile S809 --valid-alpha -5 14 -o turbinesFoam/validation/phaseVI/data/airfoil-cp/S809_Re1M_cp.foam`.
+`validAlpha (-5 14)` is the attached range of the T4 chordwise evidence (compareChordwiseCp.ATTACHED_ALPHA_MAX), not a
+solver property; the non-converged alphas 23-24.5 are absent, so they are never interpolated.
