@@ -179,6 +179,11 @@ commit, OpenFOAM version, config sha256, variant, solver, `n_chordwise`,
   below) and appends `-iddes` to the run id.
 - `--nchordwise N` overrides the ASM chordwise strip count (ASM only; rejected
   for ALM) and appends `-ncN`; the configured default is 5.
+- `--chordwise-pressure on|off` (ASM only, `-m asm`; exit 2 for `alm`/`asm-mesh`) deposits the
+  element normal force over the chordwise strips following the tabulated airfoil shape
+  instead of uniformly (see "ASM chordwise pressure deposition"); appends `-cpshape` to the
+  run id, records `chordwise_pressure` in `run.json`, and `--chordwise-pressure-alpha-max DEG`
+  narrows the validity range. Default off renders the case exactly as before.
 - `--refine-level N` selects the castellated refinement level of the rotor-disk
   cylinder (each level halves the cell there) and scales `meshFactor` by `2**N`
   so the projection width stays fixed in metres; the shared mesh is keyed on `N`.
@@ -858,6 +863,54 @@ evaluated on the tap grid for both sim and experiment (sparse taps), and the
 suction peak is the minimum at the tap x/c, not the table's LE spike. Exit
 codes: 0 ok, 2 bad input/missing data, 3 TSR mismatch.
 
+### ASM chordwise pressure deposition (opt-in)
+
+The ASM splits each element force uniformly over `nChordwise` strips, so it has no
+chordwise pressure of its own. With the opt-in `chordwisePressure` block in the
+profile data (`runPhaseVI.sh --chordwise-pressure on`, which calls
+`scripts/applyChordwisePressure.py`), `actuatorSurfaceElement` deposits the **normal
+force** (component of the element force along the planform normal) with the strip
+fractions of the tabulated pressure jump Cp_lower - Cp_upper at the element effective
+alpha (and Re), normalised to sum 1; the last strip takes the remainder so the strip
+forces sum to the element force to roundoff. Total force and torque-producing
+components are unchanged; the centre of pressure and pitching moment change. The
+tangential component (along the chord) and any spanwise remainder keep the uniform split:
+the table gives the pressure jump only, so a shape-consistent tangential distribution
+(LE suction force, friction) is not available.
+
+```
+profileData { S809 { ...  chordwisePressure { active on; table "system/S809_Re1M_cp.foam";
+                                              alphaMax 12; maxAlphaGap 1.0; minTotalCn 0.1; } } }
+```
+
+- Table (`chordwiseCp` dictionary): `profile`, `x` (0..1), `validAlpha (min max)`, and
+  `tables { Re<n> { Re; alpha (...); cpUpper ((...)...); cpLower ((...)...); } }`, one block
+  per Reynolds number (several: linear in log Re; a single block is used at any Re).
+  `scripts/cpTableToFoam.py <airfoil_cp_table.py CSV>... --profile S809 --valid-alpha -5 14 -o X.foam`
+  writes it from the XFOIL CSV(s), keeping converged alphas only. Committed:
+  `data/airfoil-cp/S809_Re1M_cp.foam` (valid alpha -5..14 deg, the attached range of the
+  T4 evidence).
+- Guard: the shape is used only if alpha is inside `validAlpha` (and the optional
+  `alphaMin/alphaMax`), the two bracketing tabulated alphas are at most `maxAlphaGap` apart
+  (a non-converged hole is never interpolated), multi-Re Re is inside the tabulated range,
+  and the integral of dCp is at least `minTotalCn` (ill-defined near zero lift). Otherwise the
+  element deposits uniformly (bitwise the old path) and the fallback is counted per reason
+  (`alphaRange`, `alphaGap`, `reRange`, `lowLoad`, `notFinite`): the first one is logged, and
+  every element prints `shape used N times, uniform fallback M (...)` when destroyed.
+- Output: `postProcessing/actuatorLineElementsChordwise/0/<element>.csv`
+  (`time,root_dist,alpha_deg,Re,fn,shape_used,reason,w0..w<N-1>`, strip fractions, 6
+  significant digits); `compareChordwiseCp.py` reads it when present and adds the deposited
+  step-function `dCp_k = cn w_k N` vs the taps next to the uniform ASM baseline
+  (`rms_dcp_deposited/uniform`, `xcp_deposited/uniform`, `shape_used_fraction`, `n_strips`).
+  Only the net jump exists in the ASM; Cp_upper and Cp_lower are not separable.
+- Library: needs `libturbinesFoam` with the option (`runs/lib-asmshape-*`; `LIB_DIR` in the
+  slurm scripts). Dev-queue smoke: `sbatch scripts/slurm/asm-chordwise-smoke.slurm`
+  (48 ranks, a few steps, 10 strips).
+- Limits: with `nChordwise` 5 the strip resolution is coarse (use 10-20 for the x_cp
+  comparison), the Gaussian projection (epsilon about 2 cbrt(V)) smears the strips on the
+  grid, and the table is a 2D attached-flow shape (inboard r/R < 0.47 and alpha > 14 deg are
+  outside the evidence; see `compareChordwiseCp.py`).
+
 ### Probe inflow angle and root flap moment (H and pitch sequences)
 
 ```sh
@@ -871,6 +924,38 @@ probe angle definition is undocumented, so the delta is an indicator, not a metr
 `rho * sum(fx_i (r_i - r_gauge))` of blade 1 and compares it with `eaerorfb_nm` (aerodynamic estimate, the fair comparison)
 and `b1rfb_nm` (gauge, context). The gauge radius defaults to 0.5083 m (blade root attachment, assumed; `--gauge-radius`).
 EAERORFB deltas S5..S8/H7: -12.9/-5.0/-4.6/-8.4/-4.8 %.
+
+### v1.4 validation extension (5-10 m/s, sequences S/H/I/T/U/J)
+
+`scripts/runExtensionAnalysis.sh` runs every comparison (one log + out dir per comparison in `runs/analysis-extension`,
+`status.txt` lists the exit codes) and `python3 scripts/summarizeExtension.py --grid` prints the validation matrix
+(P, T, cn bands, root flap, drift, chordwise, probe). Verdicts use the r3 criteria (power/torque/thrust and cn +-10 %).
+Result of 2026-11-14, ALM v1.4, window rev 4..12 (blade-scope thrust; the root flap and probe are informational):
+
+| quantity | result |
+|---|---|
+| power / torque | 26/36 and 25/36 cases within +-10 % (S, H, I, T, U, J x 5-10 m/s); misses (-10.4..-21.9 %): S8, S9, H9, I8, T8, T9, U9 (8-9 m/s) and J5, J6, J10 |
+| thrust (blade) | 29/36 within +-10 %; misses S10, H10, I9, I10, T10 (-11.3..-23.0 %) and U5, J5 |
+| spanwise cn | 113/180 station-cases within +-10 % (per station r/R 0.30/0.47/0.63/0.80/0.95: 8/17/25/32/31 of 36 runs) |
+| H7 | the only case with 5/5 stations and every turbine quantity inside the band (P -1.7 %, T +0.9 %) |
+| root flap vs EAERORFB | 30 runs, mean abs delta 9.7 %, 17/30 within 10 % (always under-predicted, -0.7..-24.9 %) |
+| probe angle (H5-H10) | ALM alpha is 1.4-8.9 deg below the probe, growing with speed (mean 2.4 deg at 5 m/s to 5.9 deg at 10 m/s): diagnostic only |
+
+Where the model fails: (1) inboard stall delay at 8-10 m/s (r/R 0.30/0.47 -15..-49 %; no rotational augmentation in v1.4);
+(2) low alpha (5-6 m/s at pitch >= 4 deg, J5 0/5 stations): a uniform lift under-prediction of the S809 polar;
+(3) pitch 0 deg at 9-10 m/s: stall earlier than the experiment. The 6-7 m/s root station over-predicts (+7..+19 %).
+**H5/H6 20-revolution reruns (`-r20`) do not remove the drift flag** (cp spread 2.06 -> 2.25 % and 1.39 -> 1.49 %, window
+4..20): the spread is the slow monotone decay of the early revolutions; the per-revolution cp changes by < 0.1 % over the last
+3 revolutions and the metrics move by < 0.5 pp (H5 P -5.8 -> -6.2 %, cn unchanged), so the result is converged and the flag
+is a property of the window start. The stall S 13-25 m/s table (`summarizeVariants.py --baseline v1.3`) is limitations only.
+
+Chordwise Cp (ALM element cn/alpha + XFOIL table, 36 runs, in-validity stations = no `beyond-attached:alpha*` flag): RMS dCp
+0.20 upper / 0.14 lower, |x_cp/c error| 0.02, |suction peak error| 0.24; per station RMS upper 0.27/0.21/0.23/0.14/0.16 at
+r/R 0.30/0.47/0.63/0.80/0.95. Over all stations (alpha up to 20 deg at 9-10 m/s) 0.34/0.25, |cpmin err| 0.60: stalled
+stations are outside the validity. The ASM v1.4 at H7 reproduces the ALM turbine (P -1.76 vs -1.69 %, cn within 0.2 pp) and,
+because it deposits the load uniformly in the strips, gives the same reconstructed Cp as the ALM; it yields no resolved chordwise
+pressure today. The ASM S7 run timed out (11734434, degraded node pair, 0.213 s written) and has no usable window.
+
 
 ## Comparison
 

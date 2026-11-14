@@ -204,3 +204,105 @@ def test_missing_inputs_exit_2(tmp_path, monkeypatch, capsys):
     missing_exp = [a if a != str(exp) else str(tmp_path / "noexp") for a in base]
     assert cc.main(["--alm-dir", str(run)] + missing_exp) == 2
     assert cc.main(["--alm-dir", str(run), "--sequence", "H"] + base) == 2  # no H taps
+
+
+# ---------------------------------------------------------------------------
+# deposited shape (asm-chordwise-pressure T5): the strip loads the ASM applied
+# ---------------------------------------------------------------------------
+N_STRIPS = 5
+
+
+def write_deposited(run, w_by_station, used_by_station=None, header_extra=""):
+    """Chordwise CSVs (actuatorSurfaceElement shape output) beside the element CSVs."""
+    run = Path(run)
+    cdir = run / cc.CHORDWISE_DIR
+    cdir.mkdir(parents=True)
+    cut = comparePhaseVI.ROOT_CUTOUT_RADIUS / 5.029
+    for i, station in enumerate(cc.STATIONS, start=1):
+        root_dist = (station - cut) / (1.0 - cut)
+        w = w_by_station[station]
+        used = (used_by_station or {}).get(station, [1, 1])
+        with open(cdir / f"turbine.blade1.element{i}.csv", "w") as handle:
+            handle.write("time,root_dist,alpha_deg,Re,fn,shape_used,reason,"
+                         + ",".join(f"w{k}" for k in range(len(w))) + header_extra + "\n")
+            for t, u in zip((0.5, 1.0), used):
+                handle.write(f"{t},{root_dist},5,1e6,1,{u},{'ok' if u else 'alphaRange'},"
+                             + ",".join(repr(float(v)) for v in w) + "\n")
+
+
+def shape_weights_exp():
+    """Strip fractions of the synthetic airfoil jump 6 x (1 - x) c (the taps' shape)."""
+    edges = np.linspace(0, 1, N_STRIPS + 1)
+    cum = 3 * edges ** 2 - 2 * edges ** 3
+    return np.diff(cum)
+
+
+def run_cli(tmp_path, monkeypatch, w_by_station, used=None, extra=()):
+    cn = F * c_of(5.0)
+    table_path, exp, run = make_case(tmp_path, monkeypatch, 5.0, cn, cn)
+    if w_by_station is not None:
+        write_deposited(run, w_by_station, used)
+    out = tmp_path / "out"
+    code = cc.main(["--alm-dir", str(run), "--experiment-dir", str(exp),
+                    "--cp-table", str(table_path), "--out", str(out), *extra])
+    return code, out
+
+
+def test_deposited_shape_beats_uniform_and_reports_centroid(tmp_path, monkeypatch):
+    w = shape_weights_exp()
+    code, out = run_cli(tmp_path, monkeypatch, {s: list(w) for s in cc.STATIONS})
+    assert code == 0
+    rows = list(csv.DictReader(open(out / "station_metrics.csv")))
+    mids = (np.arange(N_STRIPS) + 0.5) / N_STRIPS
+    for row in rows:
+        assert float(row["xcp_deposited"]) == pytest.approx(float(np.dot(w, mids)), abs=1e-5)
+        assert float(row["xcp_uniform"]) == pytest.approx(0.5, abs=1e-9)
+        assert float(row["rms_dcp_deposited"]) < 0.5 * float(row["rms_dcp_uniform"])
+        assert abs(float(row["xcp_err_deposited"])) <= abs(float(row["xcp_err_uniform"])) + 1e-9
+        assert float(row["shape_used_fraction"]) == 1.0
+        assert int(float(row["n_strips"])) == N_STRIPS
+    text = (out / "report.txt").read_text()
+    assert "deposited" in text
+    comp = list(csv.DictReader(open(out / "chordwise_comparison.csv")))
+    assert {"dcp_exp", "dcp_sim_deposited", "dcp_sim_uniform"} <= set(comp[0])
+
+
+def test_uniform_deposit_equals_uniform_baseline(tmp_path, monkeypatch):
+    code, out = run_cli(tmp_path, monkeypatch,
+                        {s: [1 / N_STRIPS] * N_STRIPS for s in cc.STATIONS},
+                        used={s: [0, 0] for s in cc.STATIONS})
+    assert code == 0
+    row = list(csv.DictReader(open(out / "station_metrics.csv")))[0]
+    assert float(row["rms_dcp_deposited"]) == pytest.approx(float(row["rms_dcp_uniform"]))
+    assert float(row["shape_used_fraction"]) == 0.0
+
+
+def test_shape_used_fraction_is_the_window_fraction(tmp_path, monkeypatch):
+    w = list(shape_weights_exp())
+    code, out = run_cli(tmp_path, monkeypatch, {s: w for s in cc.STATIONS},
+                        used={s: [1, 0] for s in cc.STATIONS})
+    assert code == 0
+    row = list(csv.DictReader(open(out / "station_metrics.csv")))[0]
+    assert float(row["shape_used_fraction"]) == pytest.approx(0.5)
+
+
+def test_without_chordwise_output_nothing_changes(tmp_path, monkeypatch):
+    code, out = run_cli(tmp_path, monkeypatch, None)
+    assert code == 0
+    row = list(csv.DictReader(open(out / "station_metrics.csv")))[0]
+    assert not any("deposited" in k or "uniform" in k for k in row)
+    comp = list(csv.DictReader(open(out / "chordwise_comparison.csv")))
+    assert set(comp[0]) == {"station", "surface", "x_over_c", "cp_exp", "cp_std_exp",
+                            "cp_sim_alpha", "cp_sim_cnmatched"}
+
+
+def test_malformed_chordwise_output_exit_2(tmp_path, monkeypatch, capsys):
+    cn = F * c_of(5.0)
+    table_path, exp, run = make_case(tmp_path, monkeypatch, 5.0, cn, cn)
+    cdir = run / cc.CHORDWISE_DIR
+    cdir.mkdir(parents=True)
+    (cdir / "e.csv").write_text("time,root_dist,alpha_deg\n0.5,0.5,5\n")
+    code = cc.main(["--alm-dir", str(run), "--experiment-dir", str(exp),
+                    "--cp-table", str(table_path), "--out", str(tmp_path / "o")])
+    assert code == 2
+    assert "w0" in capsys.readouterr().err

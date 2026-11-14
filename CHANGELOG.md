@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased] — 2026-11-14
+
+### Features
+
+#### ASM chordwise pressure deposition from a tabulated airfoil shape (opt-in)
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/` (new),
+`.../actuatorSurfaceElement.{C,H}`, `turbinesFoam/src/Make/files`,
+`turbinesFoam/validation/phaseVI/scripts/{cpTableToFoam,applyChordwisePressure,compareChordwiseCp}.py`,
+`.../scripts/runPhaseVI.sh`, `.../scripts/slurm/asm-chordwise-smoke.slurm`,
+`.../data/airfoil-cp/S809_Re1M_cp.foam`, `turbinesFoam/tests/{asmChordwiseShape,asmChordwisePressure}/`.
+
+**Problem:** the actuator surface element split the element force uniformly over its chordwise strips, so the ASM
+carried no chordwise pressure distribution (centre of pressure fixed at mid-chord).
+
+**Fix:** the profile-data block `chordwisePressure { active on; table ...; }` makes the element deposit the normal
+force with the strip fractions of the tabulated Cp_lower - Cp_upper at the effective alpha (and Re), summing to the
+element force to roundoff; outside the validity range (alpha, non-converged gap, Re, low load) it falls back to the
+uniform split and counts the fallbacks. The tangential force stays uniform. Absent block: byte-identical results
+(checked on the asmChordwisePressure case against the previous library). Per-element strip fractions go to
+`postProcessing/actuatorLineElementsChordwise`; `compareChordwiseCp.py` reads them. `runPhaseVI.sh --chordwise-pressure on`
+enables it in a rendered ASM run.
+
 ## [Unreleased] — 2026-10-01
 
 ### Documentation

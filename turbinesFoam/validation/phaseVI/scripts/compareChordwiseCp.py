@@ -23,6 +23,21 @@ converged range the nearest converged alpha is used and the station is flagged
 `extrapolated`. Stations with alpha (sim or matched) above 14 deg are flagged
 `beyond-attached`: the reconstruction is valid for attached flow only.
 
+When the run carries the ASM chordwise output (`postProcessing/
+actuatorLineElementsChordwise/0/*.csv`, written by actuatorSurfaceElement when
+the `chordwisePressure` shape is on, T5/S4) the strip loads the ASM actually
+deposited are compared too: per station the window-mean strip fractions w_k
+(sum 1, from the element normal force) times the station cn give the strip
+pressure jump dCp_k = cn w_k N (N strips of width 1/N). Reported per station,
+with the uniform split of the existing ASM as baseline: `rms_dcp_deposited` /
+`rms_dcp_uniform` (RMS vs the tap dCp on the union tap grid, step function),
+`xcp_deposited` = sum_k w_k x_k at the strip centres and `xcp_uniform` = 0.5,
+their error against the taps, `shape_used_fraction` (share of window rows where
+the table was valid; the others deposited uniformly) and `n_strips`. Only the
+net jump dCp exists in the ASM (strips carry the net force), so Cp_upper and
+Cp_lower are not available separately. The window-mean of w_k is multiplied by
+the window-mean cn (product of means).
+
 Metrics are computed on the experimental tap x/c (reconstruction interpolated
 onto the taps; LE/TE taps belong to both surfaces): RMS of dCp per surface,
 suction peak (min Cp upper at the taps), centre of pressure
@@ -62,6 +77,7 @@ import compareSectionLoads  # noqa: E402
 
 STATIONS = (0.30, 0.47, 0.63, 0.80, 0.95)
 ATTACHED_ALPHA_MAX = 14.0
+CHORDWISE_DIR = Path("postProcessing") / "actuatorLineElementsChordwise" / "0"
 DEFAULT_EXPERIMENT = ROOT / "data" / "experiment" / "uae6-archive"
 DEFAULT_TABLE = ROOT / "data" / "airfoil-cp" / "S809_Re1M_cp.csv"
 METHODS = ("alpha", "cnmatched", "tableexpcn")
@@ -227,6 +243,47 @@ def station_state(alm_dir: Path, speed: float, config_sequence: str, revolutions
     }
 
 
+def deposited_state(alm_dir: Path, speed: float, config_sequence: str, revolutions,
+                    allow_drift: bool):
+    """{station: (w_mean array, shape_used_fraction)} from the ASM chordwise output, or None.
+
+    None when the run has no chordwise output directory (shape off / ALM run).
+    """
+    alm_dir = Path(alm_dir)
+    cdir = alm_dir / CHORDWISE_DIR
+    if not cdir.is_dir():
+        return None
+    start, end, _ = compareSectionLoads.converged_window(
+        alm_dir, speed, config_sequence, revolutions, allow_drift)
+    cfg = comparePhaseVI.load_config(comparePhaseVI.DEFAULT_CONFIG)
+    radius = float(cfg["turbine"]["radius"])
+    profile = []
+    for path, rows in comparePhaseVI.read_elements(cdir):
+        keys = []
+        while f"w{len(keys)}" in rows[0]:
+            keys.append(f"w{len(keys)}")
+        if not keys or "shape_used" not in rows[0]:
+            raise BadInput(f"{path}: expected columns w0..w<N-1> and shape_used "
+                           "(actuatorSurfaceElement chordwise output)")
+        window = [r for r in rows if start <= float(r["time"]) <= end]
+        if not window:
+            raise BadInput(f"{path}: no rows in the averaging window {start:g}..{end:g}")
+        profile.append((
+            comparePhaseVI.r_over_r_from_root_dist(
+                comparePhaseVI.mean([float(r["root_dist"]) for r in window]), radius),
+            *[comparePhaseVI.mean([float(r[k]) for r in window]) for k in keys],
+            comparePhaseVI.mean([float(r["shape_used"]) for r in window]),
+        ))
+    profile.sort()
+    if len({len(row) for row in profile}) != 1:
+        raise BadInput(f"{cdir}: elements disagree on the number of strips")
+    out = {}
+    for station in STATIONS:
+        values = comparePhaseVI.interpolate(profile, station)
+        out[station] = (np.array(values[:-1]), float(values[-1]))
+    return out
+
+
 def read_taps(experiment_dir: Path, sequence: str, speed: float):
     path = Path(experiment_dir) / "chordwise_cp.csv"
     if not path.is_file():
@@ -295,6 +352,36 @@ def evaluate_station(table: CpTable, station: float, alpha: float, cn_sim: float
     return metrics, curves, series
 
 
+def step_function(w, cn):
+    """dCp(x) of strips carrying cn w_k over equal widths 1/N (the last strip includes x = 1)."""
+    w = np.asarray(w, float)
+    n = len(w)
+    jump = cn * w * n
+
+    def fn(x):
+        idx = np.clip(np.floor(np.asarray(x, float) * n).astype(int), 0, n - 1)
+        return jump[idx]
+    return fn
+
+
+def evaluate_deposited(curves, cn_sim, w, used_fraction):
+    """Metrics of the deposited strip loads against the taps, with the uniform ASM baseline."""
+    xs, eu, el, _, _ = on_union_grid(curves, lambda x: x, lambda x: x)
+    dcp_exp = el - eu
+    cn_exp, xcp_exp = cn_and_xcp(xs, eu, el)
+    n = len(w)
+    mids = (np.arange(n) + 0.5) / n
+    out = {"n_strips": float(n), "shape_used_fraction": used_fraction}
+    series = {}
+    for name, weights in (("deposited", np.asarray(w, float)), ("uniform", np.full(n, 1.0 / n))):
+        fn = step_function(weights, cn_sim)
+        out[f"rms_dcp_{name}"] = float(np.sqrt(np.mean((fn(xs) - dcp_exp) ** 2)))
+        out[f"xcp_{name}"] = float(np.dot(weights, mids))
+        out[f"xcp_err_{name}"] = out[f"xcp_{name}"] - xcp_exp
+        series[name] = fn
+    return out, series
+
+
 def rows_for_station(station, curves, series):
     out = []
     for surface in ("upper", "lower"):
@@ -344,6 +431,10 @@ def write_figure(path, table, results):
     return True
 
 
+DEPOSITED_FIELDS = ("n_strips", "shape_used_fraction", "rms_dcp_deposited", "rms_dcp_uniform",
+                    "xcp_deposited", "xcp_uniform", "xcp_err_deposited", "xcp_err_uniform")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -373,6 +464,15 @@ def main(argv=None) -> int:
         for station in STATIONS:
             alpha, cn = state[station]
             results[station] = evaluate_station(table, station, alpha, cn, taps[station])
+        deposit = deposited_state(args.alm_dir, args.speed, config_sequence,
+                                  args.revolutions, args.allow_drift)
+        deposited = {}
+        if deposit is not None:
+            for station in STATIONS:
+                w, used = deposit[station]
+                deposited[station] = evaluate_deposited(
+                    results[station][1], state[station][1], w, used)
+                results[station][0].update(deposited[station][0])
     except BadInput as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -392,10 +492,25 @@ def main(argv=None) -> int:
     with open(out / "chordwise_comparison.csv", "w", newline="") as handle:
         fields = ["station", "surface", "x_over_c", "cp_exp", "cp_std_exp",
                   "cp_sim_alpha", "cp_sim_cnmatched"]
+        if deposited:
+            fields += ["dcp_exp", "dcp_sim_deposited", "dcp_sim_uniform"]
         writer = csv.DictWriter(handle, fieldnames=fields)
         writer.writeheader()
         for station, (_, curves, series) in results.items():
-            writer.writerows(rows_for_station(station, curves, series))
+            rows = rows_for_station(station, curves, series)
+            if deposited:
+                dep_series = deposited[station][1]
+                for row in rows:
+                    x = float(row["x_over_c"])
+                    surf = "upper" if row["surface"] == "upper" else "lower"
+                    other = curves["lower" if surf == "upper" else "upper"]
+                    row["dcp_exp"] = ""  # filled below from the paired surfaces
+                    row["dcp_sim_deposited"] = f"{float(dep_series['deposited'](x)):.6f}"
+                    row["dcp_sim_uniform"] = f"{float(dep_series['uniform'](x)):.6f}"
+                    exp_u = np.interp(x, curves["upper"][0], curves["upper"][1])
+                    exp_l = np.interp(x, curves["lower"][0], curves["lower"][1])
+                    row["dcp_exp"] = f"{float(exp_l - exp_u):.6f}"
+            writer.writerows(rows)
     metric_rows = [m for m, _, _ in results.values()]
     keys = list(metric_rows[0])
     for m in metric_rows:
@@ -420,6 +535,15 @@ def main(argv=None) -> int:
                 f"{name:>10} {m[f'rms_upper_{name}']:6.3f} {m[f'rms_lower_{name}']:6.3f} "
                 f"{m[f'cpmin_err_{name}']:9.3f} {m[f'xcp_{name}']:8.3f} {m['xcp_exp']:8.3f}"
                 f"  {m['flags'] if name == 'alpha' else ''}")
+    if deposited:
+        lines += ["", "Deposited strip loads (ASM chordwise output) vs taps; uniform = today's ASM split",
+                  f"{'r/R':>5} {'N':>3} {'shapeUsed':>9} {'rmsDcpDep':>9} {'rmsDcpUni':>9} "
+                  f"{'xcpDep':>7} {'xcpUni':>7} {'xcpExp':>7}"]
+        for m in metric_rows:
+            lines.append(
+                f"{m['station']:5.2f} {int(m['n_strips']):3d} {m['shape_used_fraction']:9.2f} "
+                f"{m['rms_dcp_deposited']:9.3f} {m['rms_dcp_uniform']:9.3f} "
+                f"{m['xcp_deposited']:7.3f} {m['xcp_uniform']:7.3f} {m['xcp_exp']:7.3f}")
     (out / "report.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     if not write_figure(out / "chordwise_cp.png", table, results):
