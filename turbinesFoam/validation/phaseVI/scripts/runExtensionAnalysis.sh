@@ -19,33 +19,45 @@ run() {  # run <log-name> <command...>
 }
 : > "$OUT/status.txt"
 
-# G0: Sequence S attached-flow record runs (v1.4) at 5-8 m/s, for the spanwise matrix.
-for u in 5 6 7 8; do
+# G0: Sequence S attached-flow record runs (v1.4) at 5-9 m/s, for the spanwise matrix
+# (S10 is in G6 below).
+for u in 5 6 7 8 9; do
     d=runs/alm-U$u-coarse-seqS-$NT
     run "g0-phasevi-S$u" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence S --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-S$u"
 done
 
-# G1: pitch sequences T (2 deg), U (4 deg), J (6 deg) at 5-8 m/s. The pitch
+# G1: pitch sequences I (0 deg), T (2 deg), U (4 deg), J (6 deg) at 5-10 m/s. The pitch
 # runs are rendered from the Sequence S kinematics table (8 m/s TSR 4.740), so
 # the TSR check uses --config-sequence S, not the default H table (4.739).
-for pair in T:2 U:4 J:6; do
+for pair in I:0 T:2 U:4 J:6; do
     seq=${pair%:*}
     pitch=${pair#*:}
-    for u in 5 6 7 8; do
+    for u in 5 6 7 8 9 10; do
         d=runs/alm-U$u-coarse-seq$seq-$NT
+        test -d "$d" || continue
         run "g1-yawpitch-$seq$u" python3 scripts/compareYawPitch.py --pitch "$pitch" --sequence "$seq" --config-sequence S --speed "$u" --run-dir "$d" --out "$OUT/pitch-$seq$u"
         run "g1-rootmoment-$seq$u" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence "$seq" --config-sequence S --pitch "$pitch" --out "$OUT/root-$seq$u"
     done
 done
 
-# G2: sequence H at 5, 6, 8 m/s (7 m/s is the existing H7 record run).
-for u in 5 6 7 8; do
+# G2: sequence H at 5-10 m/s (7 m/s is the existing H7 record run).
+for u in 5 6 7 8 9 10; do
     d=runs/alm-U$u-coarse-$NT
+    test -d "$d" || continue
     run "g2-phasevi-H$u" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-H$u"
     # H5/H6 carry a drift flag (cp 2.1 %/1.4 % per-revolution spread > 1 %):
     # the probe table is diagnostic, so it is produced and the flag reported.
     run "g2-probe-H$u" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions 4 12 --allow-drift --report "$OUT/probe-H$u.md"
     run "g2-rootmoment-H$u" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --out "$OUT/root-H$u"
+done
+
+# G2b: H5/H6 20-revolution reruns (-r20; drift fix), window 4..20 rev.
+for u in 5 6; do
+    d=runs/alm-U$u-coarse-$NT-r20
+    test -d "$d" || continue
+    run "g2b-phasevi-H${u}r20" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions 4 20 --criteria r3 --out "$OUT/phasevi-H${u}r20"
+    run "g2b-probe-H${u}r20" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions 4 20 --allow-drift --report "$OUT/probe-H${u}r20.md"
+    run "g2b-rootmoment-H${u}r20" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --revolutions 4 20 --out "$OUT/root-H${u}r20"
 done
 
 # G6: stall limitations, S 10-25 m/s, v1.4 (near-tip on) vs v1.3. Each arm
@@ -65,8 +77,9 @@ run g6-summarize python3 scripts/summarizeVariants.py --baseline v1.3 $g6dirs
 
 # Spanwise load distribution (the FSI-relevant view), attached flow <= 10 m/s, v1.4.
 attached=
-for o in "$OUT"/phasevi-S5 "$OUT"/phasevi-S6 "$OUT"/phasevi-S7 "$OUT"/phasevi-S8 "$OUT/phasevi-S10-$NT" \
-         "$OUT"/phasevi-H5 "$OUT"/phasevi-H6 "$OUT"/phasevi-H7 "$OUT"/phasevi-H8 "$OUT"/pitch-*; do
+for o in "$OUT"/phasevi-S5 "$OUT"/phasevi-S6 "$OUT"/phasevi-S7 "$OUT"/phasevi-S8 "$OUT"/phasevi-S9 "$OUT/phasevi-S10-$NT" \
+         "$OUT"/phasevi-H5 "$OUT"/phasevi-H6 "$OUT"/phasevi-H7 "$OUT"/phasevi-H8 "$OUT"/phasevi-H9 "$OUT"/phasevi-H10 \
+         "$OUT"/phasevi-H5r20 "$OUT"/phasevi-H6r20 "$OUT"/pitch-*; do
     test -f "$o/spanwise_comparison.csv" && attached="$attached $o"
 done
 # shellcheck disable=SC2086
@@ -77,7 +90,7 @@ run spanwise-attached python3 scripts/summarizeSpanwise.py $attached
 # attached flow. S (5-8, 10), H (5-8) and the pitch sequences T/U/J (5-8). The
 # 5/6 m/s runs carry the cp/cd drift flag, so --allow-drift is passed (the
 # WARNING is in the log; the reconstruction uses the window mean).
-for spec in S5 S6 S7 S8 S10 H5 H6 H7 H8 T5 T6 T7 T8 U5 U6 U7 U8 J5 J6 J7 J8; do
+for spec in S5 S6 S7 S8 S9 S10 H5 H6 H7 H8 H9 H10 T5 T6 T7 T8 T9 T10 U5 U6 U7 U8 U9 U10 J5 J6 J7 J8 J9 J10 I5 I6 I7 I8 I9 I10; do
     seq=${spec%%[0-9]*}
     u=${spec#"$seq"}
     case $seq in
@@ -88,3 +101,12 @@ for spec in S5 S6 S7 S8 S10 H5 H6 H7 H8 T5 T6 T7 T8 U5 U6 U7 U8 J5 J6 J7 J8; do
     test -d "$d" || continue
     run "chordwise-$seq$u" python3 scripts/compareChordwiseCp.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --sequence "$seq" --revolutions 4 12 --allow-drift --out "$OUT/chordwise-$seq$u"
 done
+
+# ASM v1.4 (odd/tasks/asm-chordwise-pressure.md, T1): H7 (S7 timed out at 0.213 s
+# on a degraded node, 11734434: no usable window). ASM vs ALM vs experiment.
+ASM=runs/asm-U7-coarse-$NT
+if test -d "$ASM"; then
+    run asm-phasevi-H7 python3 scripts/comparePhaseVI.py --alm-dir "runs/alm-U7-coarse-$NT" --asm-dir "$ASM" --experiment "$E" --speed 7 --sequence H --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-H7-asm"
+    run asm-chordwise-H7 python3 scripts/compareChordwiseCp.py --alm-dir "$ASM" --experiment-dir "$E" --speed 7 --sequence H --revolutions 4 12 --allow-drift --out "$OUT/chordwise-H7-asm"
+    test -f "$OUT/phasevi-H7-asm/spanwise_comparison.csv" && run asm-spanwise-H7 python3 scripts/summarizeSpanwise.py "$OUT/phasevi-H7-asm"
+fi
