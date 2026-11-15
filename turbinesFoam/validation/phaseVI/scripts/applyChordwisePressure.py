@@ -9,6 +9,7 @@ rendered `system/fvOptions` (`profileData { <profile> { ... } }`), the opt-in
         active on;
         table "system/<table file>";     // chordwiseCp dictionary (cpTableToFoam.py)
         alphaMax <deg>;                  // only with --alpha-max
+        sampleShift on;                  // only with --sample-shift (T7, S5)
     }
 
 and stages the table file into `<run>/system/`. actuatorSurfaceElement then
@@ -18,6 +19,9 @@ the uniform split elsewhere (counted in the solver log and in
 postProcessing/actuatorLineElementsChordwise). Without this block the ASM is
 unchanged.
 
+--sample-shift also moves the inflow sample points with the force centroid of the
+strip fractions (actuatorSurfaceElement, opt-in; mid-chord sampling otherwise).
+
 Refused (exit 2, nothing written): a case whose elements are not
 actuatorSurfaceElement (ALM), an ASM-mesh case (the blade surface carries the
 force there, no strips are deposited), a missing profile or table, and a case
@@ -26,7 +30,7 @@ that already has the block.
 Usage (from turbinesFoam/validation/phaseVI; runPhaseVI.sh --chordwise-pressure on
 calls it):
     python3 scripts/applyChordwisePressure.py --run-dir runs/<id> \\
-        --table data/airfoil-cp/S809_Re1M_cp.foam [--profile S809] [--alpha-max 12]
+        --table data/airfoil-cp/S809_Re1M_cp.foam [--profile S809] [--alpha-max 12] [--sample-shift]
 """
 from __future__ import annotations
 
@@ -59,7 +63,8 @@ def block_span(text: str, name: str, start: int = 0, end: int | None = None):
     raise BadInput("unbalanced braces in system/fvOptions")
 
 
-def apply(run_dir: Path, table: Path, profile: str, alpha_max: float | None) -> str:
+def apply(run_dir: Path, table: Path, profile: str, alpha_max: float | None,
+          sample_shift: bool = False) -> str:
     fv_path = run_dir / "system" / "fvOptions"
     if not fv_path.is_file():
         raise BadInput(f"{fv_path} not found")
@@ -87,6 +92,8 @@ def apply(run_dir: Path, table: Path, profile: str, alpha_max: float | None) -> 
              f'{pad}    table "system/{table.name}";']
     if alpha_max is not None:
         lines.append(f"{pad}    alphaMax {alpha_max:g};")
+    if sample_shift:
+        lines.append(f"{pad}    sampleShift on;")
     lines.append(f"{pad}}}")
     insert = "\n".join(lines) + "\n"
     close = span[1]
@@ -106,9 +113,11 @@ def main(argv=None) -> int:
     parser.add_argument("--profile", default="S809")
     parser.add_argument("--alpha-max", type=float, default=None,
                         help="narrow the table validity range (deg)")
+    parser.add_argument("--sample-shift", action="store_true",
+                        help="move the inflow sample points with the force centroid")
     args = parser.parse_args(argv)
     try:
-        print(apply(args.run_dir, args.table, args.profile, args.alpha_max))
+        print(apply(args.run_dir, args.table, args.profile, args.alpha_max, args.sample_shift))
     except BadInput as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

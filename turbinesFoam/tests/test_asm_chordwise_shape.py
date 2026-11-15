@@ -184,3 +184,31 @@ def test_valid_alpha_outside_table_is_fatal(app, table, tmp_path):
     bad.write_text(re.sub(r"validAlpha \([^)]*\)", "validAlpha (0 99)", table.read_text()))
     out = query(app, bad, 5, 1.0, 1e6)
     assert out.returncode != 0 and "validAlpha" in out.stdout + out.stderr
+
+
+def shift_of(app, table, n, alpha, re_value=1e6):
+    exe, env = app
+    out = subprocess.run([str(exe), "-sampleShift", str(table), str(n), str(alpha), str(re_value)],
+                         cwd=APP_DIR, env=env, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    return float(re.search(r"shift=(\S+)", out.stdout).group(1))
+
+
+def test_sample_shift_is_the_force_centroid_minus_half_chord(app, table):
+    # T7 (S5): shift = sum_k w_k (k + 0.5)/N - 0.5 of the deposited fractions
+    for alpha, n in ((0.0, 5), (3.0, 10), (1.5, 8)):
+        _, w, _ = parse(query(app, table, n, alpha, 1e6))
+        expected = float(np.sum(w * (np.arange(n) + 0.5) / n) - 0.5)
+        assert shift_of(app, table, n, alpha) == pytest.approx(expected, abs=1e-12)
+    # the toy shape is LE-loaded and more so with alpha: centroid upstream of mid-chord
+    assert shift_of(app, table, 10, 3.0) < shift_of(app, table, 10, 0.0) < 0.0
+
+
+def test_sample_shift_is_zero_for_the_uniform_split(app, table):
+    # a fallback keeps the uniform strip fractions: no shift
+    assert shift_of(app, table, 5, 3.5) == 0.0  # alphaRange
+
+
+def test_sample_shift_line_is_absent_without_the_option(app, table):
+    out = query(app, table, 5, 1.5, 1e6)
+    assert "shift=" not in out.stdout

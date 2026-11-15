@@ -49,6 +49,13 @@ Description
     friction) is not available. Outside the validity range of the table the
     element falls back to the uniform split and the fallbacks are counted.
 
+    Optional sampling shift (opt-in, only with the shape): \c sampleShift on
+    in the \c chordwisePressure block moves the strip sample points of the
+    inflow velocity by (x_c - 0.5) c along the chord, x_c = sum_k w_k
+    (k + 0.5)/nChordwise being the force centroid of the strip fractions of
+    the previous step, so the sampling follows the force instead of staying
+    at mid-chord. Default off: the sampling is unchanged.
+
     The blade element momentum force chain -- coefficient lookup, dynamic
     stall, added mass, end effects, and CSV output -- is inherited unchanged
     from \c actuatorLineElement; only inflow sampling, force projection, and
@@ -101,6 +108,13 @@ protected:
         //- Strip fractions of the normal force deposited at the last call
         //  (1/nChordwise for a fallback)
         scalarField stripFractions_;
+
+        //- Move the inflow sample points with the force centroid
+        //  (chordwisePressure sampleShift, default off)
+        bool sampleShift_;
+
+        //- True once the sampling shift value of this element was logged
+        bool sampleShiftLogged_;
 
         //- Calls that used the shape, and fallbacks per reason
         label nShape_;
@@ -161,6 +175,12 @@ public:
             const point& b,
             const scalar projectionRadius
         );
+
+
+        //- Sampling shift (x_c - 0.5) in chord fractions of strip fractions
+        //  w (sum 1): x_c = sum_k w[k] (k + 0.5)/w.size(), 0 for the uniform
+        //  split
+        static scalar sampleShiftFraction(const scalarField& w);
 
 
         //- Strip forces when the normal component of force follows the

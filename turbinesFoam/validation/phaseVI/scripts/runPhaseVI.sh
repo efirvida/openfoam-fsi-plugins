@@ -15,6 +15,7 @@
 #                 [--blade-dz DZ] [--end-effects-model Glauert|Shen|liftingLine]
 #                 [--velocity-sample-radius R] [--n-velocity-samples N]
 #                 [--chordwise-pressure on|off] [--chordwise-pressure-alpha-max DEG]
+#                 [--chordwise-sample-shift on|off]
 #                 [--run] [--submit]
 #
 # -m/-u select the model and the per-speed measured TSR from config/case.yaml.
@@ -42,6 +43,12 @@
 # renders the case exactly as before. Needs a libturbinesFoam with the option
 # (e.g. runs/lib-asmshape-*); --submit cannot carry it. Per-element strip fractions
 # land in postProcessing/actuatorLineElementsChordwise (compareChordwiseCp.py).
+# --chordwise-sample-shift on (default off; needs --chordwise-pressure on, else exit
+# 2) writes `sampleShift on;` in the chordwisePressure block: the ASM inflow
+# velocity is then sampled at the strip points moved by (x_c - 0.5) c, x_c the force
+# centroid of the previous step's strip fractions, instead of at mid-chord. Appends
+# -shift to the run id (after -cpshape) and is recorded as `chordwise_sample_shift`
+# in run.json. Needs a libturbinesFoam with the option (runs/lib-asmshape-shift).
 #
 # --solver iddes renders the Stage 3 LES kOmegaSSTIDDES variant (fixed 0.0025 s
 # step) and appends -iddes to the run id. --nchordwise N overrides the ASM
@@ -130,6 +137,7 @@ tip_correction=""
 near_tip_correction=""
 chordwise_pressure=""
 chordwise_alpha_max=""
+chordwise_sample_shift=""
 div_phi_u=""
 polar=""
 refine_level=0
@@ -166,6 +174,7 @@ while [ $# -gt 0 ]; do
         --near-tip-correction) near_tip_correction="$2"; shift ;;
         --chordwise-pressure) chordwise_pressure="$2"; shift ;;
         --chordwise-pressure-alpha-max) chordwise_alpha_max="$2"; shift ;;
+        --chordwise-sample-shift) chordwise_sample_shift="$2"; shift ;;
         --div-phi-u) div_phi_u="$2"; shift ;;
         --polar) polar="$2"; shift ;;
         --refine-level) refine_level="$2"; shift ;;
@@ -335,6 +344,15 @@ if [ -n "$chordwise_alpha_max" ]; then
         echo "ERROR: --chordwise-pressure-alpha-max must be a number of degrees" >&2; exit 2
     fi
 fi
+if [ -n "$chordwise_sample_shift" ]; then
+    case "$chordwise_sample_shift" in
+        on|off) ;;
+        *) echo "ERROR: --chordwise-sample-shift must be on or off" >&2; exit 2 ;;
+    esac
+    if [ "$chordwise_sample_shift" = on ] && [ "$chordwise_pressure" != on ]; then
+        echo "ERROR: --chordwise-sample-shift needs --chordwise-pressure on" >&2; exit 2
+    fi
+fi
 if [ -n "$div_phi_u" ]; then
     # Scheme-sensitivity ablation: must be a div(phi,U) scheme token, never an
     # arbitrary string (it is rendered into fvSchemes).
@@ -481,6 +499,9 @@ if [ -n "$nchordwise" ]; then
 fi
 if [ "$chordwise_pressure" = on ]; then
     run_id="$run_id-cpshape"
+    if [ "$chordwise_sample_shift" = on ]; then
+        run_id="$run_id-shift"
+    fi
 fi
 if [ "$stage0" -eq 1 ]; then
     run_id="$run_id-s0"
@@ -602,6 +623,9 @@ if [ "$chordwise_pressure" = on ]; then
     if [ -n "$chordwise_alpha_max" ]; then
         cp_args+=(--alpha-max "$chordwise_alpha_max")
     fi
+    if [ "$chordwise_sample_shift" = on ]; then
+        cp_args+=(--sample-shift)
+    fi
     if ! python3 "$here/applyChordwisePressure.py" "${cp_args[@]}"; then
         echo "ERROR: failed to enable the chordwise pressure shape in $run_dir" >&2
         exit 3
@@ -665,7 +689,8 @@ echo "Linked shared $mesh mesh (refinement level $refine_level) from $mesh_dir"
 python3 - "$run_dir" "$root" "$model" "$speed_token" "$mesh" "$domain" "$sequence" \
     "$stage0" "$solver" "$nchordwise" "$ranks" "$staged_stl_sha256" "$run_label" \
     "$mesh_factor" "$refine_level" "$blade_dz" "$nacelle" "$pitch_reference" \
-    "${pitch_seq:-$sequence}" "$pitch_deg" "$chordwise_pressure" "$chordwise_alpha_max" <<'PY'
+    "${pitch_seq:-$sequence}" "$pitch_deg" "$chordwise_pressure" "$chordwise_alpha_max" \
+    "$chordwise_sample_shift" <<'PY'
 import datetime
 import hashlib
 import json
@@ -696,7 +721,8 @@ from pathlib import Path
     pitch_deg,
     chordwise_pressure,
     chordwise_alpha_max,
-) = sys.argv[1:23]
+    chordwise_sample_shift,
+) = sys.argv[1:24]
 run_dir = Path(run_dir)
 root = Path(root)
 
@@ -739,6 +765,7 @@ payload = {
     "pitch_reference": pitch_reference,
     "chordwise_pressure": chordwise_pressure or None,
     "chordwise_pressure_alpha_max": float(chordwise_alpha_max) if chordwise_alpha_max else None,
+    "chordwise_sample_shift": chordwise_sample_shift or None,
     "ranks": int(ranks),
     "run_label": run_label or None,
     "stage0": stage0 == "1",
@@ -861,6 +888,9 @@ else
     fi
     if [ -n "$chordwise_alpha_max" ]; then
         suggestion="$suggestion --chordwise-pressure-alpha-max $chordwise_alpha_max"
+    fi
+    if [ -n "$chordwise_sample_shift" ]; then
+        suggestion="$suggestion --chordwise-sample-shift $chordwise_sample_shift"
     fi
     if [ -n "$div_phi_u" ]; then
         suggestion="$suggestion --div-phi-u \"$div_phi_u\""

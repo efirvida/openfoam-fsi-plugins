@@ -107,3 +107,26 @@ def test_unreadable_table_is_fatal_and_names_the_file(tmp_path):
     _, rc, log = run_case(tmp_path, "-shape", with_table=False)
     assert rc != 0
     assert "Cannot open chordwise pressure table" in log and "S809_Re1M_cp.foam" in log
+
+
+def test_sample_shift_moves_only_the_sampling_after_the_first_step(tmp_path):
+    # T7 (S5): sampleShift on shifts the sample points by the centroid of the
+    # previous step's fractions; step 1 still has the uniform fractions (no
+    # shift), so it equals the default; step 2 differs. Explicit `sampleShift off`
+    # is the default (identical element output, no log line).
+    shape, _, _ = run_case(tmp_path, "-shape")[0], None, None
+    shift, rc, log = run_case(tmp_path, "-shift")
+    assert rc == 0, log[-3000:]
+    base, rc0, log0 = run_case(tmp_path, "-shiftoff")
+    assert rc0 == 0, log0[-3000:]
+    a = rows(shift / ELEM_DIR / f"{TIP}.csv")
+    b = rows(base / ELEM_DIR / f"{TIP}.csv")
+    c = rows(shape / ELEM_DIR / f"{TIP}.csv")
+    assert a[0] == b[0]
+    assert a[1] != b[1]
+    assert b == c  # sampleShift off is bitwise the default
+    assert len(re.findall(rf"{re.escape(TIP)}: chordwise sample shift on", log)) == 1
+    assert "chordwise sample shift" not in log0
+    # LE-loaded fractions (x_c < 0.5): the shift is negative, logged once per element
+    m = re.search(rf"{re.escape(TIP)}: chordwise sample shift \(x_c - 0.5\) = (\S+)", log)
+    assert m and -0.5 < float(m.group(1)) < 0.0

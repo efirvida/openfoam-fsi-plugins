@@ -91,6 +91,13 @@ void Foam::fv::actuatorSurfaceElement::readChordwisePressure()
             << exit(FatalIOError);
     }
 
+    sampleShift_ = cpDict.lookupOrDefault<bool>("sampleShift", false);
+    if (sampleShift_ and Pstream::master())
+    {
+        Info<< "actuatorSurfaceElement " << name_
+            << ": chordwise sample shift on" << endl;
+    }
+
     stripFractions_ = scalarField(nChordwise_, 1.0/nChordwise_);
     nFallback_ = List<label>(chordwisePressureTable::nStatus, 0);
 
@@ -196,6 +203,21 @@ Foam::scalar Foam::fv::actuatorSurfaceElement::calcProjectionEpsilon()
     projectionEpsilon_ = epsilon;
 
     return epsilon;
+}
+
+
+Foam::scalar Foam::fv::actuatorSurfaceElement::sampleShiftFraction
+(
+    const scalarField& w
+)
+{
+    scalar xc = 0.0;
+    forAll(w, k)
+    {
+        xc += w[k]*(k + 0.5)/w.size();
+    }
+
+    return xc - 0.5;
 }
 
 
@@ -360,10 +382,34 @@ void Foam::fv::actuatorSurfaceElement::calculateInflowVelocity
     vector velocitySum = vector(0.0, 0.0, 0.0);
     interpolationCellPoint<vector> UInterp(Uin);
 
+    // Opt-in: sample at the strip fractions moved by the force centroid of the
+    // previous step, f_k + (x_c - 0.5); chordPoint(k) is at
+    // position_ + (chordMount_ - f_k) c chordUnit, so the point moves by
+    // -(x_c - 0.5) c along chordUnit
+    vector sampleOffset = vector::zero;
+    if (sampleShift_)
+    {
+        const scalar shift = sampleShiftFraction(stripFractions_);
+        sampleOffset =
+            -shift*chordLength_*chordDirection_/mag(chordDirection_);
+
+        if (not sampleShiftLogged_ and Pstream::master() and mag(shift) > SMALL)
+        {
+            Info<< "actuatorSurfaceElement " << name_
+                << ": chordwise sample shift (x_c - 0.5) = " << shift
+                << " (first non-zero value)" << endl;
+            sampleShiftLogged_ = true;
+        }
+    }
+
     for (label k = 0; k < nChordwise_; k++)
     {
         vector sampleVelocity = vector(VGREAT, VGREAT, VGREAT);
         vector samplePoint = chordPoint(k);
+        if (sampleShift_)
+        {
+            samplePoint += sampleOffset;
+        }
 
         // Sample the velocity
         label sampleCellI = findCell(samplePoint);
@@ -420,6 +466,8 @@ Foam::fv::actuatorSurfaceElement::actuatorSurfaceElement
     shapeMaxAlphaGap_(1.0),
     shapeMinTotalCn_(0.1),
     stripFractions_(),
+    sampleShift_(false),
+    sampleShiftLogged_(false),
     nShape_(0),
     nFallback_(),
     chordwiseFile_()

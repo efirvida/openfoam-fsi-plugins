@@ -29,7 +29,7 @@ Description
     element (odd/tasks/asm-chordwise-pressure.md, T5), checked by
     tests/test_asm_chordwise_shape.py against the Python reference.
 
-    asmChordwiseShape [-alphaMax deg] <table> <nStrips> <alpha> <Re>
+    asmChordwiseShape [-alphaMax deg] [-sampleShift] <table> <nStrips> <alpha> <Re>
 
     Reads a chordwiseCp table (cpTableToFoam.py), asks for the strip weights
     at alpha (deg) and Re with the default guards (maxAlphaGap 1 deg,
@@ -37,7 +37,10 @@ Description
         status=<name> w=<w_0> ... <w_n-1> conservation=<residual>
     where conservation is max|sum_k strip_k - F| / |F| of
     actuatorSurfaceElement::shapedStripForces for a skew force and normal
-    (0 for a fallback, where the strips are the uniform split).
+    (0 for a fallback, where the strips are the uniform split). With
+    -sampleShift the line also carries shift=<x_c - 0.5>, the chordwise
+    sampling shift of actuatorSurfaceElement::sampleShiftFraction (0 for a
+    fallback; T7, S5).
 
 \*---------------------------------------------------------------------------*/
 
@@ -58,6 +61,7 @@ int main(int argc, char* argv[])
     argList::addArgument("alpha");
     argList::addArgument("Re");
     argList::addOption("alphaMax", "deg", "narrow the validity range");
+    argList::addBoolOption("sampleShift", "print the sampling shift of the weights");
     argList args(argc, argv);
 
     fileName path(args[1]);
@@ -99,7 +103,17 @@ int main(int argc, char* argv[])
             std::cout << (k ? " " : "") << w[k];
         }
     }
-    std::cout << " conservation=" << residual << std::endl;
+    std::cout << " conservation=" << residual;
+    if (args.found("sampleShift"))
+    {
+        scalar shift = 0.0;
+        if (s == fv::chordwisePressureTable::OK)
+        {
+            shift = fv::actuatorSurfaceElement::sampleShiftFraction(w);
+        }
+        std::cout << " shift=" << shift;
+    }
+    std::cout << std::endl;
 
     return 0;
 }
