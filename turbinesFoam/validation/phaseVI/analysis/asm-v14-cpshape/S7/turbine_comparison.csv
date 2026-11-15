@@ -1,0 +1,4 @@
+model,quantity,sim,experiment,delta_frac,band_frac,within_band,units
+asm,power,5.9286965,6.0304,-0.0168651,0.168651,yes,kW
+asm,torque,787.74643,801.265,-0.0168715,0.168715,yes,Nm
+asm,thrust,1160.2752,1149.5288,0.00934851,0.0934851,yes,N
