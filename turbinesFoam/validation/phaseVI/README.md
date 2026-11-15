@@ -930,7 +930,7 @@ EAERORFB deltas S5..S8/H7: -12.9/-5.0/-4.6/-8.4/-4.8 %.
 `scripts/runExtensionAnalysis.sh` runs every comparison (one log + out dir per comparison in `runs/analysis-extension`,
 `status.txt` lists the exit codes) and `python3 scripts/summarizeExtension.py --grid` prints the validation matrix
 (P, T, cn bands, root flap, drift, chordwise, probe). Verdicts use the r3 criteria (power/torque/thrust and cn +-10 %).
-Result of 2026-11-14, ALM v1.4, window rev 4..12 (blade-scope thrust; the root flap and probe are informational):
+Result of 2026-11-14, ALM v1.4, window rev 4..12 except H5/H6 (rev 12..20, see below; blade-scope thrust; the root flap and probe are informational):
 
 | quantity | result |
 |---|---|
@@ -944,10 +944,14 @@ Result of 2026-11-14, ALM v1.4, window rev 4..12 (blade-scope thrust; the root f
 Where the model fails: (1) inboard stall delay at 8-10 m/s (r/R 0.30/0.47 -15..-49 %; no rotational augmentation in v1.4);
 (2) low alpha (5-6 m/s at pitch >= 4 deg, J5 0/5 stations): a uniform lift under-prediction of the S809 polar;
 (3) pitch 0 deg at 9-10 m/s: stall earlier than the experiment. The 6-7 m/s root station over-predicts (+7..+19 %).
-**H5/H6 20-revolution reruns (`-r20`) do not remove the drift flag** (cp spread 2.06 -> 2.25 % and 1.39 -> 1.49 %, window
-4..20): the spread is the slow monotone decay of the early revolutions; the per-revolution cp changes by < 0.1 % over the last
-3 revolutions and the metrics move by < 0.5 pp (H5 P -5.8 -> -6.2 %, cn unchanged), so the result is converged and the flag
-is a property of the window start. The stall S 13-25 m/s table (`summarizeVariants.py --baseline v1.3`) is limitations only.
+**H5/H6 drift flag.** The 4..12 window of H5/H6 carries the cp drift flag (per-revolution spread 2.1 %/1.4 % > 1 %); the
+20-revolution reruns (`-r20`) over 4..20 did not clear it (2.25 %/1.49 %), because the spread is the slow monotone decay
+of the early revolutions. Owner decision (2026-11-15): discard 8 revolutions at the window start instead of relaxing the
+threshold. The reruns are reprocessed over **rev 12..20** (8 revolutions, `R20_START`/`R20_END` in `runExtensionAnalysis.sh`)
+and the flag clears (cp spread 0.13 % H5, 0.08 % H6; 8 and 8 revolutions averaged); `summarizeExtension.py` uses them in place of the
+4..12 cells. H5: P -5.8 -> -6.6 %, T -6.5 -> -6.9 %, cn 3/5 unchanged, root flap -11.0 -> -11.4 %; H6: P -3.1 -> -3.6 %,
+T +0.5 -> +0.2 %, cn 4/5 unchanged, root flap -5.1 -> -5.4 %. The totals (26/36, 29/36, 113/180) do not change.
+The stall S 13-25 m/s table (`summarizeVariants.py --baseline v1.3`) is limitations only.
 
 Chordwise Cp (ALM element cn/alpha + XFOIL table, 36 runs, in-validity stations = no `beyond-attached:alpha*` flag): RMS dCp
 0.20 upper / 0.14 lower, |x_cp/c error| 0.02, |suction peak error| 0.24; per station RMS upper 0.27/0.21/0.23/0.14/0.16 at
@@ -956,6 +960,67 @@ stations are outside the validity. The ASM v1.4 at H7 reproduces the ALM turbine
 because it deposits the load uniformly in the strips, gives the same reconstructed Cp as the ALM; it yields no resolved chordwise
 pressure today. The ASM S7 run timed out (11734434, degraded node pair, 0.213 s written) and has no usable window.
 
+
+## Validation status (v1.4)
+
+Closure of the load validation (`odd/tasks/phasevi-validation-extension.md` S7, L13-L14). Everything below is
+the recorded result, not a claim beyond it.
+
+### Frozen configuration
+
+| item | configuration |
+|---|---|
+| ALM reference | v1.4 = v1.3 + `nearTipCorrection` (F_Cl), registry variant `tip-pitch-dag-sorensen-neartip`; v1.3 stays reproducible (frozen copy) |
+| ASM | v1.4 with the uniform strip split (`nChordwise` 5), equivalent to the ALM at H7 and S7 (below); no chordwise pressure of its own |
+| deposited chordwise shape | experimental opt-in (`chordwisePressure`), **not** part of the validated configuration; its calibration (alpha sampling vs force centroid) is still under test (`odd/tasks/asm-chordwise-pressure.md` L10-L12) |
+
+ASM v1.4 vs ALM v1.4 vs experiment (r3, rev 4..12; `asm-chordwise-pressure.md` L6, L10):
+
+| case | ASM P / Q / T | ALM P / Q / T | cn bands (ASM) |
+|---|---|---|---|
+| H7 (L6) | -1.76 / -1.76 / +0.97 % | -1.69 / -1.69 / +0.94 % | 5/5; dcn 0.30..0.95 +9.8/-2.5/-2.0/+0.3/+5.6 % (ALM +9.9/-2.5/-1.9/+0.4/+5.6) |
+| S7 (rerun 11738311, L10) | -1.69 / -1.69 / +0.93 % | -1.6 / -1.6 / +0.9 % (matrix) | 4/5; dcn +11.3/-1.5/-1.8/-0.1/+7.9 % (root out of band, as in the ALM) |
+
+### Matrix verdicts (ALM v1.4, S/H/I/T/U/J x 5-10 m/s, 36 runs, r3 +-10 %)
+
+Source: `python3 scripts/summarizeExtension.py --grid` over `runs/analysis-extension` (log entry L13, H5/H6 updated per the window above).
+
+| quantity | within +-10 % |
+|---|---|
+| power | 26/36 (torque 25/36) |
+| blade thrust | 29/36 |
+| spanwise cn | 113/180 station-cases (per station r/R 0.30/0.47/0.63/0.80/0.95: 8/17/25/32/31 of 36) |
+| root flap vs EAERORFB (informational) | 17/30, mean abs delta 9.7 %, always under-predicted |
+
+Failures are concentrated at the 8-9 m/s stall onset (S8, S9, H9, I8, T8, T9, U9: P -10.4..-15.1 %) and at the low
+alpha end of the pitched cases (J5, J6 at 5-6 m/s: P -21.9/-11.0 %, J5 0/5 stations); I9, I10 (T -13.6/-23.0 %) and the
+10 m/s thrust of S, H, T add misses. Four cases are fully inside the band (P, T and 5/5 stations): I5 (+3.0/+3.2 %), T5 (+2.0/-3.2 %), H7 (-1.7/+0.9 %) and J8 (-1.6/+2.4 %). It is therefore **not**
+true that all attached cases agree within 10 %: 10 of 36 cases miss on power.
+
+### Reproduce
+
+```sh
+cd turbinesFoam/validation/phaseVI
+sh scripts/runExtensionAnalysis.sh            # one log + out dir per comparison in runs/analysis-extension (status.txt: exit codes)
+python3 scripts/summarizeExtension.py --grid  # the matrix above
+python3 scripts/summarizeSpanwise.py runs/analysis-extension/phasevi-H7 runs/analysis-extension/pitch-J5   # spanwise matrix for chosen cases
+python3 scripts/comparePhaseVI.py --alm-dir runs/alm-U5-coarse-var-tip-pitch-dag-sorensen-total-neartip-r20 \
+  --experiment data/experiment/uae6-archive --speed 5 --sequence H --revolutions 12 20 --criteria r3 --out results/H5-r20
+```
+
+### Limits
+
+| limit | what the data show | source |
+|---|---|---|
+| root station r/R 0.30 | 3D rotational flow is not modelled; cn over-predicted about +10 % at 6-7 m/s (+7..+19 %), under-predicted -11..-49 % once the inboard stalls (>= 8 m/s) | L9, L13 |
+| stall above ~10 m/s | method valid for attached flow up to 8 m/s, 9-10 m/s depends on the inboard stall; S 13-25 m/s is limitations only. F_Cl lowers P by 3.5-14 pp relative to v1.3 (P error v1.3 -> v1.4: S10 -2.3 -> -5.8 %, S13 -23.5 -> -30.2, S15 -56.0 -> -67.8, S20 -72.9 -> -85.1, S25 -50.2 -> -64.1) while cn at r/R 0.95 improves by 16-24 pp | L6, L13 |
+| tip | residual of the Dag/Sorensen tip model after F_Cl: cn at r/R 0.95 within +-10 % in 31/36 runs (+5.6..+9.0 % at H7/H8) | L13, L6 |
+| tunnel blockage | not simulated: the validation runs do not model the tunnel walls, so blockage is not part of the agreement shown | L14 (owner closure list) |
+| root gauge radius | 0.5083 m assumed (blade-root attachment, TP-500-29955 p73), not documented; root flap is informational | L3 |
+| probe flow angle | ALM alpha is 1.4-8.9 deg below the 5-hole-probe angle (mean 2.4 deg at 5 m/s to 5.9 deg at 10 m/s); the probe upwash correction is not available (`compareProbeInflow.py`), so the probe is diagnostic, not a metric | L2, L13 |
+| yaw | not implemented in the renderer; out of scope of this validation | L7 |
+
+Open items outside this closure: ASM S7/H7 chordwise-shape A/B runs, the T5 deposition adoption and the root flap beyond S8.
 
 ## Comparison
 

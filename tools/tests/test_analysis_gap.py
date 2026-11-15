@@ -162,3 +162,13 @@ def test_probe_inflow_and_root_moment_tools_cover_element_csv_against_experiment
     assert analysis_gap.covered_by(("element-csv",)) == "compareProbeInflow.py"
     assert analysis_gap.covered_by(("experiment-ref", "case-output")) == "compareNacelle.py"
     assert analysis_gap.covered_by(("experiment-ref", "element-csv", "turbine-csv")) is None
+
+
+def test_phasevi_extension_tools_are_registered_and_cover_their_shapes() -> None:
+    for tool in ("compareChordwiseCp.py", "summarizeSpanwise.py", "summarizeExtension.py"):
+        assert tool in analysis_gap.KNOWN_TOOLS
+        assert tool in analysis_gap.TOOL_COVERAGE
+    # a shape only the matrix summary covers is attributed to it, not left as a gap
+    assert analysis_gap.covered_by(("experiment-ref", "case-output", "element-csv")) == "summarizeExtension.py"
+    assert analysis_gap.covered_by(("experiment-ref", "case-output")) == "compareNacelle.py"
+    assert analysis_gap.covered_by(("experiment-ref", "turbine-csv", "pdf-page")) is None

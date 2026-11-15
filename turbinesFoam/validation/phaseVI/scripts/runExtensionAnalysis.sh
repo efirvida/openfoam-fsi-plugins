@@ -51,13 +51,20 @@ for u in 5 6 7 8 9 10; do
     run "g2-rootmoment-H$u" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --out "$OUT/root-H$u"
 done
 
-# G2b: H5/H6 20-revolution reruns (-r20; drift fix), window 4..20 rev.
+# G2b: H5/H6 20-revolution reruns (-r20). The 4..12 window of H5/H6 carries the
+# cp drift flag (per-revolution spread 2.1 %/1.4 % > 1 %, slow decay from the
+# early revolutions). Owner decision (phasevi-validation-extension L14): discard
+# 8 revolutions at the window start instead of relaxing the threshold, so the
+# window is 12..20 (8 revolutions). summarizeExtension.py uses these runs in
+# place of the 4..12 base cells.
+R20_START=12
+R20_END=20
 for u in 5 6; do
     d=runs/alm-U$u-coarse-$NT-r20
     test -d "$d" || continue
-    run "g2b-phasevi-H${u}r20" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions 4 20 --criteria r3 --out "$OUT/phasevi-H${u}r20"
-    run "g2b-probe-H${u}r20" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions 4 20 --allow-drift --report "$OUT/probe-H${u}r20.md"
-    run "g2b-rootmoment-H${u}r20" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --revolutions 4 20 --out "$OUT/root-H${u}r20"
+    run "g2b-phasevi-H${u}r20" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions $R20_START $R20_END --criteria r3 --out "$OUT/phasevi-H${u}r20"
+    run "g2b-probe-H${u}r20" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions $R20_START $R20_END --allow-drift --report "$OUT/probe-H${u}r20.md"
+    run "g2b-rootmoment-H${u}r20" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --revolutions $R20_START $R20_END --out "$OUT/root-H${u}r20"
 done
 
 # G6: stall limitations, S 10-25 m/s, v1.4 (near-tip on) vs v1.3. Each arm

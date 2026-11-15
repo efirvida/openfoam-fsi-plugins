@@ -117,6 +117,9 @@ KNOWN_TOOLS: tuple[str, ...] = (
     "make_olaf_reference.py",
     "compareProbeInflow.py",
     "compareRootMoment.py",
+    "compareChordwiseCp.py",
+    "summarizeSpanwise.py",
+    "summarizeExtension.py",
 )
 
 #: Which evidence tags each repository tool already answers. A cluster whose tags
@@ -131,6 +134,9 @@ TOOL_COVERAGE: dict[str, frozenset[str]] = {
     "compareNacelle.py": frozenset({"experiment-ref", "case-output"}),
     "compareProbeInflow.py": frozenset({"experiment-ref", "element-csv"}),
     "compareRootMoment.py": frozenset({"experiment-ref", "element-csv"}),
+    "compareChordwiseCp.py": frozenset({"experiment-ref", "element-csv"}),
+    "summarizeSpanwise.py": frozenset({"experiment-ref", "case-output"}),
+    "summarizeExtension.py": frozenset({"experiment-ref", "case-output", "element-csv"}),
 }
 
 #: `validation/<area>` identifies which campaign a command belongs to.

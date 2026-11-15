@@ -16,6 +16,9 @@ feature document needs (odd/tasks/phasevi-validation-extension.md, T8):
   the attached-flow validity (no ``beyond-attached:alpha*`` flag);
 * probe flow angle (``probe-H<U>[r20].md``): mean exp - ALM and ALM - exp delta.
 
+A ``-r20`` rerun (window start moved by 8 revolutions, T12) supersedes its 4..12
+base case when both exist: it is the matrix cell and the one the totals count;
+the base stays listed as ``<case> (superseded by <case>r20)``.
 A directory without a comparison is listed as ``-``. Exit 2 when the analysis
 directory is missing. Errors are (sim - exp) / exp in percent.
 """
@@ -65,7 +68,7 @@ def discover(root: Path) -> list[tuple[str, int, bool, Path]]:
 
 
 def turbine_row(directory: Path, root: Path, seq: str, speed: int, r20: bool) -> dict:
-    row = {"label": case_label(seq, speed, r20), "pitch": PITCH[seq]}
+    row = {"label": case_label(seq, speed, r20), "pitch": PITCH[seq], "seq": seq, "speed": speed, "r20": r20}
     for r in read_csv(directory / "turbine_comparison.csv"):
         if r["model"] != "alm":
             continue
@@ -86,6 +89,17 @@ def turbine_row(directory: Path, root: Path, seq: str, speed: int, r20: bool) ->
     return row
 
 
+def mark_primary(rows: list[dict]) -> None:
+    """Set ``primary``: the case that carries the matrix cell and the totals."""
+    labels = {r["label"] for r in rows}
+    for r in rows:
+        if r["r20"]:
+            r["primary"] = case_label(r["seq"], r["speed"], False) in labels
+        else:
+            r["primary"] = case_label(r["seq"], r["speed"], True) not in labels
+            r["superseded"] = not r["primary"]
+
+
 def fmt(value, signed=True, digits=1) -> str:
     if value is None:
         return "-"
@@ -102,19 +116,20 @@ def turbine_table(rows: list[dict]) -> list[str]:
     out = ["## Turbine level, spanwise bands, root flap (v1.4 ALM; * = outside the r3 +-10 % band)", "",
            "| case | pitch | P % | Q % | T % | cn in band | root flap % | drift |", "|---|---|---|---|---|---|---|---|"]
     for r in rows:
-        out.append(f"| {r['label']} | {r['pitch']} | {cell(r.get('power'))} | {cell(r.get('torque'))} | "
+        label = f"{r['label']} (superseded by {r['label']}r20)" if r.get("superseded") else r["label"]
+        out.append(f"| {label} | {r['pitch']} | {cell(r.get('power'))} | {cell(r.get('torque'))} | "
                    f"{cell(r.get('thrust'))} | {r['cn_ok']}/{r['cn_n']} | {fmt(r.get('root'))} | "
                    f"{'yes' if r['drift'] else 'no'} |")
-    primary = [r for r in rows if not r["label"].endswith("r20")]
+    primary = [r for r in rows if r["primary"]]
     for quantity in ("power", "torque", "thrust"):
         pairs = [r[quantity] for r in primary if quantity in r]
         out.append("")
         out.append(f"{quantity}: {sum(1 for p in pairs if p[1])}/{len(pairs)} cases within +-10 % "
-                   f"(excluding the -r20 reruns)")
+                   f"(a -r20 rerun counts in place of its 4..12 base)")
     cn_ok = sum(r["cn_ok"] for r in primary)
     cn_n = sum(r["cn_n"] for r in primary)
     out.append("")
-    out.append(f"cn: {cn_ok}/{cn_n} station-cases within +-10 % over {len(primary)} runs (excluding the -r20 reruns)")
+    out.append(f"cn: {cn_ok}/{cn_n} station-cases within +-10 % over {len(primary)} runs (a -r20 rerun counts in place of its 4..12 base)")
     roots = [abs(r["root"]) for r in primary if "root" in r]
     if roots:
         out.append(f"root flap vs EAERORFB: {len(roots)} runs, mean |delta| {sum(roots) / len(roots):.1f} %, "
@@ -148,13 +163,14 @@ def station_table(root: Path) -> list[str]:
 
 def grid_table(rows: list[dict]) -> list[str]:
     """Sequence x speed grid; cell = P / T / cn in band / root flap (the feature-document matrix)."""
-    speeds = sorted({int(re.sub(r"\D", "", r["label"][1:].replace("r20", ""))) for r in rows})
+    rows = [r for r in rows if r["primary"]]
+    speeds = sorted({r["speed"] for r in rows})
     out = ["## Matrix: sequence x speed, cell = P % / T % / cn in band / root flap % (* = outside r3 band)", "",
            "| seq (pitch) | " + " | ".join(f"{u} m/s" for u in speeds) + " |", "|---|" + "---|" * len(speeds)]
     for seq in SEQ_ORDER:
         line = []
         for u in speeds:
-            r = next((x for x in rows if x["label"] == f"{seq}{u}"), None)
+            r = next((x for x in rows if x["seq"] == seq and x["speed"] == u), None)
             if r is None:
                 line.append("-")
                 continue
@@ -254,6 +270,7 @@ def main(argv=None) -> int:
         print(f"{root}: analysis directory not found", file=sys.stderr)
         return 2
     rows = [turbine_row(path, root, seq, speed, r20) for seq, speed, r20, path in discover(root)]
+    mark_primary(rows)
     lines = (grid_table(rows) + [""] if args.grid else []) + turbine_table(rows) + [""] + chordwise_table(root) + [""] + probe_table(root)
     print("\n".join(lines))
     return 0

@@ -99,3 +99,24 @@ def test_grid_option_prints_compact_matrix(tmp_path):
     assert "| 5 m/s | 7 m/s |" in result.stdout
     assert "| H (-) | - | -1.7 / +0.9 / 5/5 / -4.7 |" in result.stdout
     assert "| J (6) | -21.9* / -19.0* / 0/5 / - | - |" in result.stdout
+
+
+def test_reprocessed_r20_supersedes_drift_flagged_base(tmp_path):
+    """T12: when a -r20 rerun (window start moved by 8 revolutions) exists next to
+    its 4..12 base case, the rerun is the matrix cell and the totals count it
+    instead of the base; both stay listed in the case table."""
+    make_case(tmp_path, "phasevi-H5", -0.058, -0.065, [-0.114, -0.071, -0.102, -0.094, 0.004], drift=True)
+    make_case(tmp_path, "phasevi-H5r20", -0.062, -0.068, [-0.11, -0.07, -0.09, -0.09, 0.0])
+    make_case(tmp_path, "phasevi-H7", -0.017, 0.009, [0.099, -0.025, -0.019, 0.004, 0.056])
+    make_root(tmp_path, "root-H5", -11.0)
+    make_root(tmp_path, "root-H5r20", -11.4)
+    make_root(tmp_path, "root-H7", -4.7)
+    result = run(tmp_path, "--grid")
+    assert result.returncode == 0, result.stderr
+    out = result.stdout
+    assert "| H (-) | -6.2 / -6.8 / 4/5 / -11.4 | -1.7 / +0.9 / 5/5 / -4.7 |" in out
+    assert "| H5 (superseded by H5r20) |" in out
+    assert "| H5r20 | - | -6.2 | -6.2 | -6.8 | 4/5 | -11.4 | no |" in out
+    # totals: H5r20 and H7 (2 cases); the superseded 4..12 base is not counted
+    assert "power: 2/2 cases within +-10 %" in out
+    assert "cn: 9/10 station-cases within +-10 % over 2 runs" in out

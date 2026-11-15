@@ -23,6 +23,27 @@ uniform split and counts the fallbacks. The tangential force stays uniform. Abse
 `postProcessing/actuatorLineElementsChordwise`; `compareChordwiseCp.py` reads them. `runPhaseVI.sh --chordwise-pressure on`
 enables it in a rendered ASM run.
 
+### Documentation
+
+#### Phase VI v1.4 load validation: closure, H5/H6 window and registered tools
+
+**Files:** `turbinesFoam/validation/phaseVI/README.md` ("Validation status (v1.4)"),
+`.../scripts/{runExtensionAnalysis.sh,summarizeExtension.py}`, `.../tests/test_summarize_extension.py`,
+`turbinesFoam/validation/tools/README.md`, `tools/analysis_gap.py`, `tools/tests/test_analysis_gap.py`.
+
+**Problem:** the v1.4 validation matrix (36 runs, S/H/I/T/U/J x 5-10 m/s) had no statement of the frozen configuration
+or its limits, the H5/H6 cells carried a cp drift flag (rev 4..12 spread 2.1 %/1.4 % > 1 %, not cleared by the 4..20
+reruns), and `summarizeSpanwise.py`, `summarizeExtension.py` and `compareChordwiseCp.py` were not registered.
+
+**Fix:** README section with the frozen configuration (ALM v1.4 = `tip-pitch-dag-sorensen-neartip`; ASM v1.4 uniform split,
+equivalent to the ALM at H7/S7; deposited chordwise shape experimental opt-in), the matrix verdicts as recorded (power within
++-10 % in 26/36, blade thrust 29/36, cn 113/180; failures at the 8-9 m/s stall onset and J 5/6 m/s), the reproduction commands
+and a limits table (root, stall above ~10 m/s, tip, blockage, gauge radius, probe upwash, yaw). The H5/H6 reruns are
+reprocessed over rev 12..20 (8 revolutions discarded at the window start instead of relaxing the threshold; flag clears,
+cp spread 0.13 %/0.08 %; totals unchanged). `summarizeExtension.py` lets a `-r20` rerun supersede its 4..12 base in the
+matrix and the totals (1 test, RED then GREEN). The three tools are in the validation tools README and in
+`KNOWN_TOOLS`/`TOOL_COVERAGE` (1 test).
+
 ## [Unreleased] — 2026-10-01
 
 ### Documentation
