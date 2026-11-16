@@ -146,6 +146,9 @@ protected:
         //  displacement) appended every step, for the correctness checker
         word fsiDebugFile_;
 
+        //- Significant digits of the debug file (default 6, the stream default)
+        label fsiDebugPrecision_;
+
         //- Owning FSI registry fields; created only when the layer is active
         autoPtr<vectorIOField> fsiCoordFieldPtr_;
         autoPtr<vectorIOField> fsiForceFieldPtr_;

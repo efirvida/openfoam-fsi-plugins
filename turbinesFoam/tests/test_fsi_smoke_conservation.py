@@ -254,6 +254,43 @@ def test_element_patches_match_csv_force(tmp_path, capsys):
     assert "element 0" in out and "element 2" in out
 
 
+def write_station_csv(directory, pts, F, moment_scale=1.0, force_scale=1.0):
+    """bladeSurface station CSV of the pressure export: SI, pivot = element position."""
+    directory.mkdir(parents=True, exist_ok=True)
+    about = [(0.0, ey, 0.02 * ey) for ey in ELEMENT_Y]
+    sums = patch_sums(pts, F, about)
+    rows = ["time,station,root_dist,area,force_x,force_y,force_z,c_ref_n,c_ref_t,"
+            "f_ref_n,f_ref_t,pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason"]
+    for k in range(N_WIN):
+        t = DT * (k + 1)
+        for e, (fs, ms) in enumerate(sums):
+            rows.append(
+                f"{t},{ELEMENT_Y[e]},0.5,1,"
+                + ",".join(repr(force_scale * c) for c in fs) + ",0,0,0,0,"
+                + ",".join(repr(c) for c in about[e]) + ","
+                + ",".join(repr(moment_scale * c) for c in ms) + ",1,ok")
+    (directory / "turbine.blade1.surface.csv").write_text("\n".join(rows) + "\n")
+
+
+def test_station_csv_of_pressure_export_is_read(tmp_path, capsys):
+    """No element CSV: the station CSV (SI, quarter-chord pivot, mx..mz) is the source."""
+    pts, F = matching_run(tmp_path)
+    write_station_csv(tmp_path / "stations", pts, F)
+    assert run_check(tmp_path, "--static", "--conservation",
+                     "--elements", str(tmp_path / "stations"), "--rho", "2.5") == 0
+    out = capsys.readouterr().out
+    assert "moment vs CSV" in out and "element 1" in out
+    assert "moment columns" not in out  # not skipped
+
+
+def test_station_csv_moment_mismatch_fails(tmp_path, capsys):
+    pts, F = matching_run(tmp_path)
+    write_station_csv(tmp_path / "stations", pts, F, moment_scale=1.01)
+    assert run_check(tmp_path, "--static", "--conservation",
+                     "--elements", str(tmp_path / "stations"), "--rho", "2.5") == 1
+    assert "patch moment vs element CSV" in capsys.readouterr().out
+
+
 def test_element_csv_force_mismatch_fails(tmp_path, capsys):
     pts, F = matching_run(tmp_path)
     write_element_csvs(tmp_path / "elements", pts, F, force_scale=1.01)

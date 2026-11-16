@@ -577,6 +577,80 @@ application points of the load actually applied; adding the element moment
 would double count the same force. The per-node CSV is the audit source for
 the reported torque.
 
+### FSI force export distribution (opt-in)
+
+With an `fsi { ... }` sub-dictionary in the blade dictionary the sampler
+publishes the per-vertex force (`surfaceForces`, newtons, global frame) to the
+preCICE adapter. `forceDistribution` selects how the force of an element is
+split over the faces of its patch **in that exported field only**; the flow
+deposition (Eq. 18), the reported torque and every other output are unchanged
+whatever the value.
+
+```cpp
+fsi
+{
+    forceDistribution areaUniform;   // default: area share, bitwise the delivered export
+    // forceDistribution pressure;   // pressure-weighted export, needs the keys below
+    cpTable     "system/S809_Re1M_cp.foam";  // chordwisePressureTable (cpTableToFoam.py)
+    alphaMin    -5;     // optional table limits, as in chordwisePressure of the ASM
+    alphaMax    14;
+    maxAlphaGap 1.0;    // default 1.0
+    minTotalCn  0.1;    // default 0.1
+    debugFile   "fsiForce.dat";  // optional per-vertex trace
+    debugPrecision 6;            // significant digits of the trace (default 6)
+}
+```
+
+`pressure`, per element patch (faces partitioned by the radial patch):
+
+1. every face has its LE-based chord fraction `x/c` (the sampler `chord_fraction`
+   label, a material coordinate that survives the FSI deformation), its side —
+   upper when its normal points to the element planform normal (the side the
+   positive-alpha lift points to; faces in the section plane, i.e. at the edges,
+   use the side of their position about the chord line) — its outward normal `n`
+   and area `A`;
+2. the table is read once (`chordwisePressureTable`) and queried at the
+   element's current angle of attack and chord Reynolds number
+   (`|U_rel| c / nu`, `nu` from `transportProperties`);
+3. raw face force `f_i = -kappa Cp_i A_i n_i`; `kappa` (the dynamic pressure, a
+   common factor that cancels) makes the normal component of the patch sum
+   equal the element normal force; the remainder of the element force (the
+   tangential, chordwise share) is spread by area;
+4. **two-constraint correction.** With `r_i = X_i - p_q`, `p_q` the element
+   quarter-chord point and weights `A_i`, the minimal-norm correction
+   (minimising `sum |d_i|^2 / A_i`) that makes `sum f_i = F_e` and
+   `sum r_i x f_i = M_e` is `d_i = A_i (lambda + mu x r_i)`: a uniform traction
+   plus a force field linear in position (in the section plane, the load
+   linear in chord). `lambda, mu` solve one 6 x 6 symmetric system per element
+   and step. `F_e` is the element force in newtons and `M_e` the element moment
+   about `p_q`, `0.5 c^2 L cm |U_rel|^2 rho` along the span axis plus
+   `(position - p_q) x F_e`, with `rho` the blade `rho` (compressible: the
+   element-local density). The patch force and moment equal `F_e`, `M_e` to
+   roundoff; the centre of pressure of the export is therefore set by the
+   polar `cm`, and the table sets the chordwise and upper/lower shape;
+5. **fallback**: a table status other than OK (`alphaRange`, `alphaGap`,
+   `reRange`, `lowLoad`, `notFinite`), no `cpTable` (`noTable`), a zero normal
+   load (`noNormalLoad`), a wrong-signed `kappa` (`normalSign`) or a patch that
+   cannot carry the six constraints, e.g. a single face (`singular`, plain area
+   split, no correction) give the area split corrected to the same force and
+   moment. The first occurrence per element and reason is printed and the
+   counts per reason are reported at the end of the run (`pressure export used
+   N times, uniform fallback M (reason k, ...)`), like the ASM chordwise shape.
+
+Compressible overload: the pressure export uses the element force, which
+already carries the element-local density, instead of the node-local density
+of the area split.
+
+Additional output with `forceDistribution pressure` only (the default modes
+write the schemas above byte for byte): the station CSV gains
+`pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason` (the quarter-chord pivot,
+the element moment about it in N m — the constraint of the exported patch — and
+whether the table was used with the fallback reason), and the per-node CSV
+(`writeNodePerf`) gains `exp_fx,exp_fy,exp_fz`, the exported face force in
+newtons, global frame. `fsi-smoke/scripts/check_coupling.py --elements` reads
+the station CSV when no element CSV exists, so patch force and moment
+conservation (fluid vs solid vs element) can be verified end to end.
+
 ### Notes
 
 - **Rotating frame:** `rotate`, `translate` and both `pitch` overloads are
@@ -604,7 +678,11 @@ the reported torque.
   `tests/bladeSurface` fixture (partition of unity, default path, suppression,
   CSV schemas, two-rank totals, Gaussian conservation, STL failure paths) and
   the minimal rotating `tests/bladeSurfaceAFTAL` fixture (rotation lockstep
-  and the D8 surface moment against `turbine.csv`).
+  and the D8 surface moment against `turbine.csv`);
+  `tests/test_fsi_force_units.py` and `tests/test_fsi_pressure_export.py` cover
+  the FSI export (units/frame, pressure-weighted export: patch force and
+  quarter-chord moment to roundoff, table shape, fallbacks, flow and default
+  bitwise unchanged).
 
 ## References
 

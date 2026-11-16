@@ -27,7 +27,12 @@ Opt-in extensions (the checks above and their defaults are unchanged):
                    first matched time) on the fluid and on the solid side;
                    fluid patch force sum vs the CSV fx,fy,fz (times --rho),
                    patch moment about the element position vs CSV mx,my,mz
-                   when those columns exist.
+                   when those columns exist. With no element CSV the
+                   bladeSurface station CSV of the pressure export
+                   (DIR/*blade<i>.surface.csv, forceDistribution pressure) is
+                   read instead: its force_x..z, mx..mz are SI (divided by
+                   --rho here) and the moment is about its quarter-chord
+                   pivot pivot_x..z, which is used as the element position.
   --rigid SPEC     rigid-body displacement mode (dummy solid --rigid SPEC): the
                    displacement read by the fluid must equal the rigid motion
                    at the reference position of each fluid vertex.
@@ -181,10 +186,54 @@ def read_solid_positions(run: Path, mesh: str, solid_file: Path):
     return None
 
 
-def read_element_csvs(directory: Path, blade: int):
-    """{element index: [(time, (x,y,z), (fx,fy,fz), (mx,my,mz) | None)]}."""
+def read_station_csv(directory: Path, blade: int, rho: float):
+    """Element rows from the bladeSurface station CSV of the pressure export.
+
+    `<owner>.surface.csv` (forceDistribution pressure) carries one row per
+    element per time (element order) with the SI patch force `force_x..z`,
+    the quarter-chord pivot `pivot_x..z` and the element moment `mx..mz`
+    about it (N m). The pivot is the point the moment is about, so it plays
+    the role of the element CSV position (for chordMount 0.25 they coincide).
+    The values are SI; they are divided by `rho` so the caller's common
+    `rho *` comparison of the (kinematic) element CSVs applies unchanged.
+    Same return shape as read_element_csvs, {} when no such file exists.
+    """
+    pat = re.compile(rf"blade{blade}\.surface\.csv$")
+    for f in sorted(directory.glob("*.csv")):
+        if not pat.search(f.name):
+            continue
+        out: dict = {}
+        count: dict = {}
+        with f.open() as fh:
+            rd = csv.DictReader(fh)
+            need = ("pivot_x", "pivot_y", "pivot_z", "mx", "my", "mz")
+            if not rd.fieldnames or not all(k in rd.fieldnames for k in need):
+                continue
+            for r in rd:
+                t = r["time"]
+                k = count.get(t, 0)
+                count[t] = k + 1
+                out.setdefault(k, []).append((
+                    float(t),
+                    (float(r["pivot_x"]), float(r["pivot_y"]), float(r["pivot_z"])),
+                    tuple(float(r[c]) / rho for c in ("force_x", "force_y", "force_z")),
+                    tuple(float(r[c]) / rho for c in ("mx", "my", "mz"))))
+        if out:
+            return out
+    return {}
+
+
+def read_element_csvs(directory: Path, blade: int, rho: float = 1.0):
+    """{element index: [(time, (x,y,z), (fx,fy,fz), (mx,my,mz) | None)]}.
+
+    Element CSVs `*blade<i>.element<k>.csv` (kinematic loads, position =
+    element location); without them the bladeSurface station CSV of the
+    pressure export (`*blade<i>.surface.csv`, SI, pivot = quarter chord).
+    """
     out = {}
     pat = re.compile(rf"blade{blade}\.element(\d+)\.csv$")
+    if not any(pat.search(f.name) for f in directory.glob("*.csv")):
+        return read_station_csv(directory, blade, rho)
     for f in sorted(directory.glob("*.csv")):
         m = pat.search(f.name)
         if not m:
@@ -289,7 +338,7 @@ def conservation(args, run, solid_file, fluid, solid, axis, origin) -> bool:
 
 def element_patches(args, idx, blocks, fpos, spos, ssteps) -> bool:
     ok = True
-    elems = read_element_csvs(args.elements, idx)
+    elems = read_element_csvs(args.elements, idx, args.rho)
     if not elems:
         print(f"  FAIL: Blade{idx}: no element CSV in {args.elements}")
         return False

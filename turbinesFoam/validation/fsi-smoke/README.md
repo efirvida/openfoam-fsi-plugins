@@ -137,9 +137,18 @@ non-zero displacement, rotation. Extensions, all opt-in:
 
 Moments use the reference positions (first fluid window): the preCICE meshes are
 fixed at their initial coordinates even when the rotor turns. The element CSV
-written by `actuatorLineElement` currently has `fx,fy,fz` but no cm / moment
-columns, so the moment-vs-CSV comparison activates only once those columns are
-exported under the names `mx,my,mz`.
+written by `actuatorLineElement` has `fx,fy,fz` but no cm / moment columns, so
+with it the moment-vs-CSV comparison is skipped. The moment columns come with the
+pressure export (`fsi { forceDistribution pressure; }`, see the turbinesFoam
+README): the bladeSurface station CSV `postProcessing/bladeSurface/<owner>.surface.csv`
+then carries `pivot_x..z`, `mx..mz` and the SI `force_x..z`, and `--elements` reads
+it (`--elements postProcessing/bladeSurface --rho <blade rho>`) when the directory has
+no `*blade<i>.element<k>.csv`. The values are SI (the checker divides by `--rho` so the
+common comparison applies) and the moment is about the **quarter-chord pivot**
+(`pivot_x..z`, used as the element position for the patch assignment and the moment
+about it); for `chordMount 0.25` that is the element CSV position, otherwise it differs
+from it by `(chordMount - 0.25) c` along the chord, which is why the pivot columns are
+the pivot of record.
 
 ## Rigid-body displacement mode
 

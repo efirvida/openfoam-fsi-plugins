@@ -118,6 +118,7 @@ Foam::fv::surfaceSamplerBase::surfaceSamplerBase
     fsiDispFieldName_(word::null),
     fsiCoordFileName_(fileName::null),
     fsiDebugFile_(word::null),
+    fsiDebugPrecision_(6),
     fsiCoordFieldPtr_(),
     fsiForceFieldPtr_(),
     fsiDispFieldPtr_(),
@@ -227,6 +228,8 @@ void Foam::fv::surfaceSamplerBase::createFsiFields(const dictionary& dict)
         fsiDict.getOrDefault<fileName>("coordinateFile", fileName::null);
     fsiDebugFile_ =
         fsiDict.getOrDefault<word>("debugFile", word::null);
+    fsiDebugPrecision_ =
+        fsiDict.getOrDefault<label>("debugPrecision", 6);
 
     const Time& runTime = mesh_.time();
 
@@ -364,6 +367,8 @@ void Foam::fv::surfaceSamplerBase::writeFsiDebug()
     {
         return;
     }
+
+    os.precision(fsiDebugPrecision_);
 
     const vectorIOField& F = *fsiForceFieldPtr_;
     const vectorIOField& u = *fsiDispFieldPtr_;

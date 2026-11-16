@@ -20,6 +20,30 @@ rho x element force in the global frame.
 
 ### Features
 
+#### Asm-mesh FSI export: pressure-weighted nodal forces conserving element force and pitching moment (opt-in)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{C,H}`,
+`turbinesFoam/src/fvOptions/nacelleSurface/surfaceSamplerBase.{C,H}`,
+`turbinesFoam/validation/fsi-smoke/scripts/check_coupling.py`,
+`turbinesFoam/tests/{test_fsi_pressure_export.py,test_fsi_smoke_conservation.py}`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/fsi-smoke/README.md`.
+
+**Problem:** the exported `surfaceForces` split each element force by face area: the force was conserved per element but
+the pitching moment was not (cm was never imposed) and the chordwise/upper-lower load had no relation to the airfoil
+pressure, which a shell structure reacts to (`odd/tasks/fsi-surface-pressure-forces.md`, T4).
+
+**Fix:** `fsi { forceDistribution areaUniform|pressure; cpTable ...; }` (default `areaUniform`, bitwise the previous
+export, flow and every default output unchanged). `pressure` weights the face forces by `-Cp A n` from the airfoil table
+(`chordwisePressureTable::sideProfileAt` at the element alpha and Re, per face chord fraction and side), spreads the
+tangential remainder by area and applies the minimal-norm correction `d_i = A_i (lambda + mu x r_i)` so the patch sum
+equals the element force and its moment about the quarter chord equals the element pitching moment (cm), to roundoff.
+Fallbacks (table status, no table, zero normal load, wrong-signed scale, singular patch) give the area split corrected
+to the same constraints and are counted by reason. Only the exported copy changes, never the deposition. The station CSV
+gains `pivot_x..z,mx..mz,cp_used,cp_reason` and the node CSV `exp_fx..fz` in this mode; `fsi.debugPrecision` sets the
+significant digits of the debug trace (default 6, unchanged). `check_coupling.py --elements` reads the station CSV
+(SI, quarter-chord pivot) when there is no element CSV. Tests: `test_fsi_pressure_export.py` (16, per-patch force and
+moment, table shape, fallbacks, default bitwise), two station-CSV cases in `test_fsi_smoke_conservation.py`.
+
 #### chordwisePressureTable: Cp_upper / Cp_lower accessor at (x/c, alpha, Re)
 
 **Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/chordwisePressureTable.{C,H}`,

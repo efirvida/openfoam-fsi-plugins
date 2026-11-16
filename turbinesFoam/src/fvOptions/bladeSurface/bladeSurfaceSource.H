@@ -81,6 +81,37 @@ Description
     the distribution result is unchanged. The schema is
     \c time,nodes,candidates,mean_candidates,max_candidates,seconds.
 
+    FSI force export distribution (fsi-surface-pressure-forces T4, opt-in).
+    The 'fsi' sub-dictionary key \c forceDistribution selects how the element
+    force is split over the faces of its patch in the EXPORTED nodal force
+    field only (the copy handed to writeForceField); the flow deposition
+    (\c distributed above) and the reported torque are never touched:
+
+    - \c areaUniform (default): the area share, bitwise the delivered export;
+    - \c pressure: per face f_i = -kappa Cp_i A_i n_i (Cp of the face side at
+      its chord fraction from the airfoil table at the element alpha and Re,
+      key \c cpTable plus the ASM chordwise limits \c alphaMin, \c alphaMax,
+      \c maxAlphaGap, \c minTotalCn), kappa fixing the normal component of the
+      patch sum to the element force, the remainder of the element force
+      spread by area (the tangential share), then the minimal-norm
+      correction below. Any table status but OK, a missing table, a zero
+      normal load or a wrong-signed kappa falls back to the area split
+      corrected the same way; fallbacks are counted by reason.
+
+    Two-constraint correction. With r_i = X_i - p_q (p_q the element quarter
+    chord point, position + (chordMount - 1/4)*chord along the chord line) and
+    weights A_i, the correction d_i minimising sum |d_i|^2/A_i subject to
+    sum d_i = F_e - sum f_i and sum r_i x d_i = M_e - sum r_i x f_i is
+    d_i = A_i (lambda + mu x r_i): a uniform traction plus a force field
+    linear in position (the rigid-rotation pattern, which in the section plane
+    is the load linear in chord). lambda, mu solve the 6 x 6 symmetric system
+    [ A I, -[S]x ; [S]x, J ] (lambda, mu) = (dF, dM), S = sum A_i r_i,
+    J = sum A_i (|r_i|^2 I - r_i r_i). F_e is the element force in N and M_e
+    the element moment about p_q (cm term: 0.5 c^2 L cm |U|^2 rho along the
+    span axis, plus (position - p_q) x F_e), all with the reference density
+    (compressible: the element-local density). The patch force and moment of
+    the export equal F_e and M_e to roundoff.
+
     Reference: [YangSotiropoulos2018] X. Yang, F. Sotiropoulos, "A new class of
     actuator surface models for wind turbines", Wind Energy (2018),
     doi:10.1002/we.2162, arXiv:1702.02108v4 (journal volume/pages not
@@ -99,6 +130,7 @@ SourceFiles
 #include "bladeSurfaceSampler.H"
 #include "volFields.H"
 #include "OFstream.H"
+#include "chordwisePressureTable.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -156,6 +188,38 @@ class bladeSurfaceSource
         //- Wall seconds of the last distribute()
         scalar lastSeconds_;
 
+        //- Pressure-weighted FSI export (forceDistribution pressure)
+        bool pressureExport_;
+
+        //- Airfoil Cp table of the pressure export (null: none given)
+        const fv::chordwisePressureTable* cpTable_;
+
+        //- Table validity limits (same keys as the ASM chordwise feature)
+        scalar cpAlphaMin_;
+        scalar cpAlphaMax_;
+        scalar cpMaxAlphaGap_;
+        scalar cpMinTotalCn_;
+
+        //- Kinematic viscosity for the element Reynolds number
+        scalar nu_;
+
+        //- Faces of every element patch
+        List<List<label>> patchFaces_;
+
+        //- Exported SI face forces of the last distribute() (pressure export)
+        List<vector> exportedForces_;
+
+        //- Per element: quarter chord pivot, element moment about it (N m),
+        //  table used flag and fallback reason of the last distribute()
+        List<point> elementPivot_;
+        List<vector> elementMoment_;
+        List<label> elementShapeUsed_;
+        List<label> elementReason_;
+
+        //- Fallback counters by reason per element, and shape used count
+        List<List<label>> nFallback_;
+        label nShape_;
+
 
     // Private Member Functions
 
@@ -176,6 +240,19 @@ class bladeSurfaceSource
 
         //- Write the per-node CSV
         void writeNodeCsv();
+
+        //- Replace the exported face forces by the pressure-weighted
+        //  distribution of every element patch (see the class description).
+        //  \c elementRho is the density scaling the element moment.
+        void pressureExport
+        (
+            List<vector>& exported,
+            const List<scalar>& elementRho,
+            const bool compressible
+        );
+
+        //- Name of a fallback reason index (table status or export reason)
+        static word reasonName(const label i);
 
 
 public:
