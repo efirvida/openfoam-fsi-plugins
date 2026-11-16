@@ -334,6 +334,16 @@ end-effect angle phi. The blade STL comes from the fem-shell mesher
 --element-size E`, with `module load glu gcc/14.2.0_sequana` or
 `LD_LIBRARY_PATH=/scratch/app/glu/9.0.2_gnu/lib:/scratch/app/gcc/14.2.0/lib64`).
 
+Diagnosis helpers (T7 collapse, no FSI): `scripts/prepare_iea_nofsi.py` +
+`scripts/slurm/iea-nofsi-matrix.slurm` (plain `pimpleFoam` cases of the same
+template with a chosen surface, kernel, variant ALM/ASM/ASM-MESH),
+`scripts/slurm/iea-diag-chain.slurm`, and in `iea15mw/tools`:
+`element_span_ratio.py` (spanwise alpha drop), `surface_placement_check.py`
+(frame-f surface vs ALM element line), `stl_section_le.py` (chord axis / leading
+edge side of an STL section). `run_case.sh` stops both participants when the fluid
+log shows a floating point exception (exit 5) or the fluid exits (`WATCHDOG_POLL`,
+`WATCHDOG_GRACE`). `prepare_iea_case.sh` takes `KERNEL=gaussian MESHFACTOR=x`.
+
 ## Run
 
 Launch the two participants concurrently (the adapter waits for the solid). On

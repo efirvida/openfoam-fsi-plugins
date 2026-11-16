@@ -94,9 +94,46 @@ echo "run_case.sh: starting the dummy solid"
 "$DUMMY" precice-config.xml Solid solid-meshes.dat solid-trace.dat ${DUMMY_ARGS:-} > log.solid 2>&1 &
 SOLID=$!
 
-# ---- Wait for both --------------------------------------------------------
+# ---- Wait for both, with a watchdog ----------------------------------------
+# A rank that dies of a floating point exception leaves mpirun and the solid
+# waiting for each other until the walltime: stop both when the fluid log shows
+# the trap (exit 5), and stop the solid when the fluid has exited (or the fluid
+# when the solid has, abnormally, for longer than WATCHDOG_GRACE seconds).
+POLL="${WATCHDOG_POLL:-10}"
+GRACE="${WATCHDOG_GRACE:-60}"
 FLUID_STATUS=0
+CRASHED=0
+SOLID_GONE=0
+while kill -0 "$FLUID" 2>/dev/null; do
+    if grep -q -E 'sigFpe::sigHandler|FOAM FATAL' log.pimpleFoam 2>/dev/null; then
+        sleep "$POLL"   # let the other ranks flush their traces
+        echo "run_case.sh: the fluid crashed (floating point exception or FOAM FATAL ERROR in log.pimpleFoam); stopping the job" >&2
+        kill "$FLUID" 2>/dev/null || true
+        CRASHED=1
+        break
+    fi
+    if ! kill -0 "$SOLID" 2>/dev/null; then
+        SOLID_GONE=$((SOLID_GONE + POLL))
+        if [ "$SOLID_GONE" -gt "$GRACE" ]; then
+            echo "run_case.sh: the solid exited and the fluid did not follow within ${GRACE} s; stopping the fluid" >&2
+            kill "$FLUID" 2>/dev/null || true
+            CRASHED=6
+            break
+        fi
+    fi
+    sleep "$POLL"
+done
 wait "$FLUID" || FLUID_STATUS=$?
+if [ "$CRASHED" -ne 0 ]; then
+    FLUID_STATUS=$((CRASHED == 1 ? 5 : CRASHED))
+fi
+# the fluid is gone: the solid gets WATCHDOG_GRACE seconds to finish, then it is stopped
+waited=0
+while kill -0 "$SOLID" 2>/dev/null && [ "$waited" -lt "$GRACE" ]; do
+    sleep "$POLL"
+    waited=$((waited + POLL))
+done
+kill "$SOLID" 2>/dev/null || true
 wait "$SOLID" || true
 
 echo "run_case.sh: fluid exit=$FLUID_STATUS"

@@ -40,6 +40,7 @@ THETA0="${THETA0:-0}"
 OMEGA="${OMEGA:-$(awk 'BEGIN { printf "%.10g", 7.518 * 2 * 3.14159265358979 / 60 }')}"
 COUPLING="${COUPLING:-implicit}"
 export CONTRACT ROOT_OFFSET COUPLING
+export KERNEL="${KERNEL:-}" MESHFACTOR="${MESHFACTOR:-}"
 MODES="${MODES:-uniform pressure}"
 VENV="${VENV:-/scratch/leahk/eduardo.donestevez/venv}"
 

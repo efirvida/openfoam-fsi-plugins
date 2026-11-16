@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Per-time range of the end-effect angle phi over the element CSVs of one run.
 
-Usage: element_phi_scan.py <run-dir> [--blade N]
+Usage: element_phi_scan.py <run-dir> [--blade N] [--element E]
 
 Reads `postProcessing/actuatorLineElements/*/turbine.blade<N>.element*.csv`
 (columns time, root_dist, rel_vel_mag, end_effect_factor, end_effect_phi_deg,
@@ -21,6 +21,8 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run_dir", type=Path)
     ap.add_argument("--blade", type=int, default=1)
+    ap.add_argument("--element", type=int, default=None,
+                    help="also print the time trace (|relVel|, alpha, phi, fy) of this element")
     args = ap.parse_args(argv[1:])
     files = sorted(args.run_dir.glob(
         f"postProcessing/actuatorLineElements/*/turbine.blade{args.blade}.element*.csv"))
@@ -42,6 +44,13 @@ def main(argv):
         print(f"t {t}: {len(rows)} elements, phi {lo[0]:.3f}..{max(phi)[0]:.3f} deg "
               f"(min at element {lo[1]}, rootDist {lo[2]:.3f}), |relVel| {min(rv):.2f}..{max(rv):.2f}, "
               f"end-effect factor {min(ef):.4f}..{max(ef):.4f}")
+    if args.element is not None:
+        print(f"element {args.element}: time |relVel| alpha_deg phi_deg fy")
+        for t in sorted(per_time, key=float):
+            for i, r in per_time[t]:
+                if i == args.element:
+                    print(f"  {t} {float(r['rel_vel_mag']):.2f} {float(r['alpha_deg']):.3f} "
+                          f"{float(r['end_effect_phi_deg']):.3f} {float(r['fy']):.0f}")
     return 0
 
 

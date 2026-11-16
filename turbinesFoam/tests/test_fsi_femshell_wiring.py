@@ -589,3 +589,146 @@ def test_theta_follow_in_implicit_traces_uses_one_theta_per_window(tmp_path):
     p = run_theta(run)
     assert p.returncode == 0, p.stdout
     assert "5 steps compared" in p.stdout
+
+
+# --- plain (no-FSI) diagnostic preparer (T7 collapse diagnosis) --------------
+
+NOFSI = SMOKE / "scripts" / "prepare_iea_nofsi.py"
+
+
+def nofsi(tmp_path, *extra):
+    tpl = make_template(tmp_path)
+    (tpl / "constant" / "triSurface").mkdir()
+    (tpl / "constant" / "transportProperties").write_text("x\n")
+    stl = tmp_path / "b.stl"
+    stl.write_text("solid b\nendsolid b\n")
+    run = tmp_path / "plain"
+    p = subprocess.run([sys.executable, "-I", str(NOFSI), str(tpl), str(run),
+                        "--stl", str(stl), *extra], capture_output=True, text=True)
+    return p, run
+
+
+def test_nofsi_run_has_no_preCICE_and_keeps_the_azimuth_integration(tmp_path):
+    p, run = nofsi(tmp_path, "--steps", "7")
+    assert p.returncode == 0, p.stderr
+    text = (run / "system" / "fvOptions").read_text()
+    assert "fsi" not in text and "bladeRoot" not in text
+    cd = (run / "system" / "controlDict").read_text()
+    assert "preCICE" not in cd and "libpreciceAdapter" not in cd
+    assert "startFrom startTime;" in cd and "startTime 0;" in cd and "endTime 0.1309;" in cd
+    assert not (run / "precice-config.xml").exists()
+    assert (run / "constant" / "triSurface" / "iea15mw_blade.stl").read_text().startswith("solid b")
+    assert (run / "constant" / "polyMesh").is_symlink()
+
+
+def test_nofsi_blade_root_frame_and_requirements(tmp_path):
+    p, run = nofsi(tmp_path, "--frame", "bladeRoot", "--root-offset", "3.97")
+    assert p.returncode == 0, p.stderr
+    b1 = block((run / "system" / "fvOptions").read_text(), "blade1")
+    assert "surfaceFrame      bladeRoot;" in b1 and "surfaceRootOffset 3.97;" in b1
+    p2, run2 = nofsi(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path, "--frame", "bladeRoot")
+    assert p2.returncode != 0 and "needs --root-offset" in p2.stderr
+
+
+# --- run_case.sh watchdog (a crashed fluid must not hang the job) ------------
+
+RUN_CASE = SMOKE / "scripts" / "run_case.sh"
+
+
+def watchdog_setup(tmp_path, fluid_body, solid_body):
+    harness = tmp_path / "harness"
+    (harness / "dummy-solid").mkdir(parents=True)
+    dummy = harness / "dummy-solid" / "solverdummy"
+    dummy.write_text("#!/bin/sh\n" + solid_body)
+    dummy.chmod(0o755)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fluid = bindir / "pimpleFoam"
+    fluid.write_text("#!/bin/sh\n" + fluid_body)
+    fluid.chmod(0o755)
+    case = tmp_path / "case"
+    (case / "constant" / "polyMesh").mkdir(parents=True)
+    (case / "constant" / "polyMesh" / "faces").write_text("0\n")
+    (case / "0.org").mkdir()
+    (case / "system").mkdir()
+    (case / "system" / "controlDict").write_text("deltaT 0.1;\nendTime 1;\n")
+    (case / "precice-config.xml").write_text('<max-time-windows value="50" />\n')
+    env = dict(os.environ, HARNESS=str(harness), PATH=f"{bindir}:{os.environ['PATH']}",
+               WATCHDOG_POLL="1", WATCHDOG_GRACE="3")
+    return case, env
+
+
+def test_run_case_watchdog_stops_a_hung_job_after_a_fluid_floating_point_crash(tmp_path):
+    # the fluid prints the FOAM trap and then hangs, as mpirun did after a rank's SIGFPE
+    case, env = watchdog_setup(
+        tmp_path,
+        "touch coords-blade1.dat\necho 'Foam::sigFpe::sigHandler(int)'\nsleep 600\n",
+        "sleep 600\n")
+    p = subprocess.run(["sh", str(RUN_CASE), str(case)], capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert p.returncode == 5, p.stdout + p.stderr
+    assert "run_case.sh: the fluid crashed (floating point exception" in p.stderr
+
+
+def test_run_case_watchdog_stops_the_solid_when_the_fluid_exits(tmp_path):
+    case, env = watchdog_setup(
+        tmp_path, "touch coords-blade1.dat\nsleep 2\nexit 3\n", "sleep 600\n")
+    p = subprocess.run(["sh", str(RUN_CASE), str(case)], capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert p.returncode == 3, p.stdout + p.stderr
+    assert "run_case.sh: fluid exit=3" in p.stdout
+
+
+def test_run_case_normal_completion_keeps_the_fluid_exit_status(tmp_path):
+    case, env = watchdog_setup(
+        tmp_path, "touch coords-blade1.dat\nsleep 2\necho done\n", "sleep 1\n")
+    p = subprocess.run(["sh", str(RUN_CASE), str(case)], capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_nofsi_variant_replace_and_blade_entry_options(tmp_path):
+    tpl = make_template(tmp_path)
+    (tpl / "constant" / "triSurface").mkdir()
+    (tpl / "system" / "fvOptions.ALM").write_text(
+        FVOPTIONS.replace("tipSpeedRatio 8.9;", "velocitySampleRadius 3.3;\n        tipSpeedRatio 8.9;"))
+    stl = tmp_path / "b.stl"
+    stl.write_text("solid b\nendsolid b\n")
+    run = tmp_path / "plain"
+    p = subprocess.run(
+        [sys.executable, "-I", str(NOFSI), str(tpl), str(run), "--stl", str(stl),
+         "--variant", "ALM", "--replace", "velocitySampleRadius 3.3", "velocitySampleRadius 6.6",
+         "--blade-entry", "kernel gaussian;"], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    text = (run / "system" / "fvOptions").read_text()
+    assert "velocitySampleRadius 6.6;" in text and "velocitySampleRadius 3.3" not in text
+    assert "kernel gaussian;" in block(text, "blade1")
+    # an unknown --replace pattern must not pass silently
+    run2 = tmp_path / "plain2"
+    p2 = subprocess.run(
+        [sys.executable, "-I", str(NOFSI), str(tpl), str(run2), "--stl", str(stl),
+         "--replace", "nothing here", "x"], capture_output=True, text=True)
+    assert p2.returncode != 0 and "--replace pattern not found" in p2.stderr
+
+
+def test_prepare_iea_kernel_and_mesh_factor_reach_blade1(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97",
+                     KERNEL="gaussian", MESHFACTOR="1.5")
+    assert p.returncode == 0, p.stderr
+    b1 = block((run / "system" / "fvOptions").read_text(), "blade1")
+    assert "kernel            gaussian;" in b1 and "meshFactor        1.5;" in b1
+    assert b1.index("surfaceRootOffset") < b1.index("kernel")
+
+
+def test_prepare_iea_default_has_no_kernel_entry(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97")
+    assert p.returncode == 0, p.stderr
+    text = (run / "system" / "fvOptions").read_text()
+    assert "kernel " not in text and "meshFactor" not in text
+
+
+def test_prepare_iea_kernel_is_femshell_only_and_validated(tmp_path):
+    p, _ = prepare(tmp_path, KERNEL="gaussian")
+    assert p.returncode == 2 and "KERNEL is a CONTRACT=femshell option" in p.stderr
+    p, _ = prepare(tmp_path / "k", CONTRACT="femshell", ROOT_OFFSET="3.97", KERNEL="bogus") if (tmp_path / "k").mkdir() is None else (None, None)
+    assert p.returncode == 2 and "unknown KERNEL 'bogus'" in p.stderr

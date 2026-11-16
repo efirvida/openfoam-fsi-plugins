@@ -23,6 +23,9 @@
 # COUPLING=implicit (default: the contract's parallel-implicit + Aitken) | explicit
 # (femshell only: parallel-explicit, no iterations; a smoke variant for turbine
 # sources that cannot be re-iterated within a window).
+# KERNEL=gaussian [MESHFACTOR=x] (femshell only): the blade surface kernel entries
+# added to blade1 (default: none, the sampler's cosine kernel). The cosine kernel
+# is too concentrated on the IEA mesh (T7 diagnosis, see the odd task log).
 set -e -u
 TEMPLATE="${1:?usage: prepare_iea_case.sh <template-run> <run-dir> uniform|pressure [tables-dir]}"
 RUN="${2:?missing run-dir}"
@@ -36,6 +39,18 @@ case "$CONTRACT" in
     legacy|femshell) ;;
     *) echo "prepare_iea_case.sh: unknown CONTRACT '$CONTRACT' (legacy|femshell)" >&2; exit 2 ;;
 esac
+KERNEL="${KERNEL:-}"
+MESHFACTOR="${MESHFACTOR:-}"
+if [ -n "$KERNEL" ] || [ -n "$MESHFACTOR" ]; then
+    if [ "$CONTRACT" != femshell ]; then
+        echo "prepare_iea_case.sh: KERNEL is a CONTRACT=femshell option" >&2
+        exit 2
+    fi
+    case "${KERNEL:-gaussian}" in
+        cosine|gaussian) ;;
+        *) echo "prepare_iea_case.sh: unknown KERNEL '$KERNEL' (cosine|gaussian)" >&2; exit 2 ;;
+    esac
+fi
 COUPLING="${COUPLING:-implicit}"
 case "$COUPLING" in
     implicit|explicit) ;;
@@ -95,6 +110,11 @@ fi
 DT=$(sed -n 's/^deltaT \([0-9.eE+-]*\);.*/\1/p' "$RUN/system/controlDict")
 sed -i "s/<time-window-size value=\"[0-9.eE+-]*\" \/>/<time-window-size value=\"${DT}\" \/>/" \
     "$RUN/precice-config.xml"
+if [ -n "$KERNEL" ] || [ -n "$MESHFACTOR" ]; then
+    entries="            kernel            ${KERNEL:-gaussian};"
+    [ -n "$MESHFACTOR" ] && entries="$entries\n            meshFactor        $MESHFACTOR;"
+    sed -i "/surfaceRootOffset/a\\$entries" "$RUN/system/fvOptions"
+fi
 if [ "$COUPLING" = explicit ]; then
     sed -i -e 's/parallel-implicit/parallel-explicit/g' \
         -e '/<max-iterations/d' -e '/<relative-convergence-measure/d' \
