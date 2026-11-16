@@ -52,6 +52,15 @@ Description
                    (the shape is ill defined near zero lift)
       NOT_FINITE   alpha or Re not finite
 
+    The same interpolation and the same statuses serve the pressure
+    coefficients themselves (FSI surface forces, odd/tasks/
+    fsi-surface-pressure-forces.md, T3): sideProfileAt() evaluates the Cp_upper
+    and Cp_lower rows at (alpha, Re) (rows interpolated linearly in alpha and
+    in log Re, so the profile at a tabulated alpha and Re is the stored row
+    exactly) into a sideProfile that a caller queries at many x/c, and
+    cpSides() is the one-point shortcut. The LOW_LOAD guard applies to the
+    bracketing rows exactly as in stripWeights (|cnInt| < minTotalCn).
+
 SourceFiles
     chordwisePressureTable.C
 
@@ -95,6 +104,75 @@ public:
     //- Number of status values
     static const label nStatus = 6;
 
+    //- Cp_upper(x/c) and Cp_lower(x/c) at one (alpha, Re), evaluated by
+    //  sideProfileAt(); piecewise linear on the table grid. References the
+    //  grid of the table that built it (the table must outlive it)
+    class sideProfile
+    {
+        const scalarField* x_;
+        scalarField cpUpper_;
+        scalarField cpLower_;
+        scalar cnInt_;
+
+    public:
+
+        sideProfile()
+        :
+            x_(nullptr),
+            cpUpper_(),
+            cpLower_(),
+            cnInt_(0.0)
+        {}
+
+        sideProfile
+        (
+            const scalarField& x,
+            const scalarField& cpUpper,
+            const scalarField& cpLower,
+            const scalar cnInt
+        )
+        :
+            x_(&x),
+            cpUpper_(cpUpper),
+            cpLower_(cpLower),
+            cnInt_(cnInt)
+        {}
+
+        //- True once built by sideProfileAt()
+        bool valid() const
+        {
+            return x_ != nullptr;
+        }
+
+        //- Integral of Cp_lower - Cp_upper over x/c in [0, 1] (the normal
+        //  force coefficient of the row pair, used for scaling)
+        scalar cnInt() const
+        {
+            return cnInt_;
+        }
+
+        //- Cp on the table grid
+        const scalarField& cpUpperRow() const
+        {
+            return cpUpper_;
+        }
+
+        const scalarField& cpLowerRow() const
+        {
+            return cpLower_;
+        }
+
+        //- Grid
+        const scalarField& x() const
+        {
+            return *x_;
+        }
+
+        //- Cp at chord fraction xOverC (clamped to [0, 1])
+        scalar cpUpper(const scalar xOverC) const;
+        scalar cpLower(const scalar xOverC) const;
+    };
+
 
 private:
 
@@ -120,6 +198,13 @@ private:
         //- dCp = Cp_lower - Cp_upper per Reynolds number and alpha
         List<List<scalarField>> dcp_;
 
+        //- Cp_upper and Cp_lower rows per Reynolds number and alpha
+        List<List<scalarField>> cpUpper_;
+        List<List<scalarField>> cpLower_;
+
+        //- Integral of dcp over x/c per Reynolds number and alpha
+        List<scalarField> cnInt_;
+
 
     // Private Member Functions
 
@@ -132,6 +217,28 @@ private:
             scalar maxAlphaGap,
             scalar minTotalCn,
             scalarField& w
+        ) const;
+
+        //- Bracketing alpha row i and fraction t of one Reynolds table;
+        //  ALPHA_GAP between rows further apart than maxAlphaGap
+        status bracket
+        (
+            label iRe,
+            scalar alphaDeg,
+            scalar maxAlphaGap,
+            label& i,
+            scalar& t
+        ) const;
+
+        //- Cp rows of one Reynolds table at alpha (linear in alpha)
+        status rowsAtRe
+        (
+            label iRe,
+            scalar alphaDeg,
+            scalar maxAlphaGap,
+            scalar minTotalCn,
+            scalarField& upper,
+            scalarField& lower
         ) const;
 
         //- Disallow default bitwise copy construction
@@ -210,6 +317,35 @@ public:
             scalar maxAlphaGap,
             scalar minTotalCn,
             scalarField& w
+        ) const;
+
+        //- Cp_upper/Cp_lower profile at alpha and Re under the same validity
+        //  rules and statuses as stripWeights. p is only set when OK
+        status sideProfileAt
+        (
+            scalar alphaDeg,
+            scalar Re,
+            scalar alphaMin,
+            scalar alphaMax,
+            scalar maxAlphaGap,
+            scalar minTotalCn,
+            sideProfile& p
+        ) const;
+
+        //- Cp_upper and Cp_lower at chord fraction xOverC for one query
+        //  (builds a sideProfile; use sideProfileAt for many x/c). Outputs
+        //  are only set when OK
+        status cpSides
+        (
+            scalar alphaDeg,
+            scalar Re,
+            scalar xOverC,
+            scalar alphaMin,
+            scalar alphaMax,
+            scalar maxAlphaGap,
+            scalar minTotalCn,
+            scalar& cpUpper,
+            scalar& cpLower
         ) const;
 };
 

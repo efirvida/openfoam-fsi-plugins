@@ -10,6 +10,12 @@ One CSV per Reynolds number (several CSVs give a multi-Re table, interpolated
 in log Re by the solver). Only converged alphas are written, so a gap in the
 `alpha` list is a non-converged region the solver will not interpolate across.
 
+The table carries Cp_upper and Cp_lower per alpha (not only their difference), so
+`chordwisePressureTable::sideProfileAt` / `cpSides` (FSI surface forces, odd/tasks/
+fsi-surface-pressure-forces.md T3) return the pressure of either side at any x/c with the
+same interpolation and status rules as the strip weights; `cn_int` and `cp_at` below are
+the Python references.
+
 Format (all keys required):
 
     profile  S809;
@@ -75,6 +81,28 @@ def strip_weights(x, dcp, n_strips):
     if abs(total) < 1e-12:
         raise ValueError("integral of the pressure jump is zero; no shape")
     return np.diff(c) / total
+
+
+def cn_int(x, cp_upper, cp_lower):
+    """Integral over x/c in [0, 1] of Cp_lower - Cp_upper (piecewise linear, trapezoid).
+
+    Reference for chordwisePressureTable::sideProfile::cnInt (C++): the normal-force
+    coefficient of a row pair, used to scale the tabulated pressures.
+    """
+    x = np.asarray(x, float)
+    dcp = np.asarray(cp_lower, float) - np.asarray(cp_upper, float)
+    return float(np.sum(0.5 * (dcp[1:] + dcp[:-1]) * np.diff(x)))
+
+
+def cp_at(x, cp, x_query):
+    """Piecewise-linear Cp at chord fractions x_query, clamped to [0, 1].
+
+    Reference for chordwisePressureTable::sideProfile::cpUpper / cpLower (C++). The
+    rows written by this script carry both sides, so Cp_upper(x/c; alpha, Re) and
+    Cp_lower(x/c; alpha, Re) are these rows interpolated linearly in alpha and in log Re
+    exactly like the strip weights.
+    """
+    return np.interp(np.asarray(x_query, float), np.asarray(x, float), np.asarray(cp, float))
 
 
 def read_table(path):

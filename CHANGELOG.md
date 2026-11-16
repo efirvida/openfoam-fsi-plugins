@@ -20,6 +20,23 @@ rho x element force in the global frame.
 
 ### Features
 
+#### chordwisePressureTable: Cp_upper / Cp_lower accessor at (x/c, alpha, Re)
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/chordwisePressureTable.{C,H}`,
+`turbinesFoam/validation/phaseVI/scripts/cpTableToFoam.py`, `turbinesFoam/tests/{chordwiseCpSides,test_chordwise_cp_sides.py}`,
+`turbinesFoam/validation/phaseVI/README.md`.
+
+**Problem:** the table exposed only strip fractions of dCp = Cp_lower - Cp_upper, so the FSI surface-force export
+(`odd/tasks/fsi-surface-pressure-forces.md`, T4) could not ask for the pressure of either side at an arbitrary chord
+fraction.
+
+**Fix:** the table already stores both rows per alpha (format unchanged, the committed S809 table regenerates byte for byte
+from its CSV); the class now keeps them and adds `sideProfileAt(...)` (a `sideProfile` with `cpUpper(x/c)`, `cpLower(x/c)`,
+`cnInt()`) and `cpSides(...)`, with the same interpolation (alpha linear, log Re linear) and statuses as `stripWeights`.
+`stripWeights` is unchanged (bracketing factored into a shared helper; outputs identical to the previous library on the S809
+table). Python references `cn_int` / `cp_at` in `cpTableToFoam.py`. Additive, no solver path calls it yet.
+
+
 #### ASM chordwise pressure deposition from a tabulated airfoil shape (opt-in)
 
 **Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/` (new),

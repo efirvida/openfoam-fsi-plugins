@@ -76,6 +76,70 @@ Foam::scalar cumulativeIntegral
 } // End anonymous namespace
 
 
+namespace
+{
+
+// Piecewise-linear value of row on the grid x at xc, clamped to the grid
+Foam::scalar linearOnGrid
+(
+    const Foam::scalarField& x,
+    const Foam::scalarField& row,
+    const Foam::scalar xc
+)
+{
+    using namespace Foam;
+
+    const label n = x.size();
+    if (not (xc > x[0]))
+    {
+        return row[0];
+    }
+    if (xc >= x[n - 1])
+    {
+        return row[n - 1];
+    }
+
+    label lo = 0;
+    label hi = n - 1;
+    while (hi - lo > 1)
+    {
+        const label mid = (lo + hi)/2;
+        if (x[mid] <= xc)
+        {
+            lo = mid;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+
+    const scalar s = (xc - x[lo])/(x[lo + 1] - x[lo]);
+
+    return (1.0 - s)*row[lo] + s*row[lo + 1];
+}
+
+} // End anonymous namespace
+
+
+Foam::scalar Foam::fv::chordwisePressureTable::sideProfile::cpUpper
+(
+    const scalar xOverC
+) const
+{
+    return linearOnGrid(*x_, cpUpper_, xOverC);
+}
+
+
+Foam::scalar Foam::fv::chordwisePressureTable::sideProfile::cpLower
+(
+    const scalar xOverC
+) const
+{
+    return linearOnGrid(*x_, cpLower_, xOverC);
+}
+
+
 // * * * * * * * * * * * * * * Static Member Functions * * * * * * * * * * * //
 
 bool Foam::fv::chordwisePressureTable::stripFractions
@@ -182,7 +246,10 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
     validAlphaMax_(0.0),
     re_(),
     alpha_(),
-    dcp_()
+    dcp_(),
+    cpUpper_(),
+    cpLower_(),
+    cnInt_()
 {
     IFstream is(path);
     if (!is.good())
@@ -239,6 +306,9 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
     re_.setSize(names.size());
     alpha_.setSize(names.size());
     dcp_.setSize(names.size());
+    cpUpper_.setSize(names.size());
+    cpLower_.setSize(names.size());
+    cnInt_.setSize(names.size());
 
     forAll(names, iRe)
     {
@@ -274,6 +344,9 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
         }
 
         dcp_[iRe].setSize(a.size());
+        cpUpper_[iRe] = upper;
+        cpLower_[iRe] = lower;
+        cnInt_[iRe].setSize(a.size());
         forAll(a, i)
         {
             if (upper[i].size() != x_.size() or lower[i].size() != x_.size())
@@ -285,6 +358,15 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
                     << exit(FatalIOError);
             }
             dcp_[iRe][i] = lower[i] - upper[i];
+
+            scalar integral = 0.0;
+            for (label k = 1; k < x_.size(); ++k)
+            {
+                integral +=
+                    0.5*(dcp_[iRe][i][k] + dcp_[iRe][i][k - 1])
+                   *(x_[k] - x_[k - 1]);
+            }
+            cnInt_[iRe][i] = integral;
         }
     }
 
@@ -304,6 +386,9 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
                 Foam::Swap(re_[i], re_[j]);
                 Foam::Swap(alpha_[i], alpha_[j]);
                 Foam::Swap(dcp_[i], dcp_[j]);
+                Foam::Swap(cpUpper_[i], cpUpper_[j]);
+                Foam::Swap(cpLower_[i], cpLower_[j]);
+                Foam::Swap(cnInt_[i], cnInt_[j]);
             }
         }
     }
@@ -313,19 +398,18 @@ Foam::fv::chordwisePressureTable::chordwisePressureTable(const fileName& path)
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
 
 Foam::fv::chordwisePressureTable::status
-Foam::fv::chordwisePressureTable::weightsAtRe
+Foam::fv::chordwisePressureTable::bracket
 (
     label iRe,
     scalar alphaDeg,
-    label nStrips,
     scalar maxAlphaGap,
-    scalar minTotalCn,
-    scalarField& w
+    label& i,
+    scalar& t
 ) const
 {
     const scalarField& a = alpha_[iRe];
 
-    label i = 0;
+    i = 0;
     label hi = a.size() - 1;
     while (hi - i > 1)
     {
@@ -340,7 +424,7 @@ Foam::fv::chordwisePressureTable::weightsAtRe
         }
     }
 
-    const scalar t = (alphaDeg - a[i])/(a[i + 1] - a[i]);
+    t = (alphaDeg - a[i])/(a[i + 1] - a[i]);
 
     // At a tabulated alpha the row is used as is: the gap to its neighbour
     // does not matter. Between rows the gap must be small (a larger one is a
@@ -349,6 +433,29 @@ Foam::fv::chordwisePressureTable::weightsAtRe
     if (interior and a[i + 1] - a[i] > maxAlphaGap + SMALL)
     {
         return ALPHA_GAP;
+    }
+
+    return OK;
+}
+
+
+Foam::fv::chordwisePressureTable::status
+Foam::fv::chordwisePressureTable::weightsAtRe
+(
+    label iRe,
+    scalar alphaDeg,
+    label nStrips,
+    scalar maxAlphaGap,
+    scalar minTotalCn,
+    scalarField& w
+) const
+{
+    label i = 0;
+    scalar t = 0.0;
+    const status sb = bracket(iRe, alphaDeg, maxAlphaGap, i, t);
+    if (sb != OK)
+    {
+        return sb;
     }
 
     scalarField w0;
@@ -389,6 +496,172 @@ Foam::fv::chordwisePressureTable::weightsAtRe
     }
 
     return OK;
+}
+
+
+Foam::fv::chordwisePressureTable::status
+Foam::fv::chordwisePressureTable::rowsAtRe
+(
+    label iRe,
+    scalar alphaDeg,
+    scalar maxAlphaGap,
+    scalar minTotalCn,
+    scalarField& upper,
+    scalarField& lower
+) const
+{
+    label i = 0;
+    scalar t = 0.0;
+    const status sb = bracket(iRe, alphaDeg, maxAlphaGap, i, t);
+    if (sb != OK)
+    {
+        return sb;
+    }
+
+    // Same guard as the strip weights: every row that is used
+    if
+    (
+        (t < 1.0 and mag(cnInt_[iRe][i]) < max(minTotalCn, VSMALL))
+     or (t > 0.0 and mag(cnInt_[iRe][i + 1]) < max(minTotalCn, VSMALL))
+    )
+    {
+        return LOW_LOAD;
+    }
+
+    if (t <= 0.0)
+    {
+        upper = cpUpper_[iRe][i];
+        lower = cpLower_[iRe][i];
+    }
+    else if (t >= 1.0)
+    {
+        upper = cpUpper_[iRe][i + 1];
+        lower = cpLower_[iRe][i + 1];
+    }
+    else
+    {
+        upper = (1.0 - t)*cpUpper_[iRe][i] + t*cpUpper_[iRe][i + 1];
+        lower = (1.0 - t)*cpLower_[iRe][i] + t*cpLower_[iRe][i + 1];
+    }
+
+    return OK;
+}
+
+
+Foam::fv::chordwisePressureTable::status
+Foam::fv::chordwisePressureTable::sideProfileAt
+(
+    scalar alphaDeg,
+    scalar Re,
+    scalar alphaMin,
+    scalar alphaMax,
+    scalar maxAlphaGap,
+    scalar minTotalCn,
+    sideProfile& p
+) const
+{
+    if (not std::isfinite(alphaDeg) or not std::isfinite(Re))
+    {
+        return NOT_FINITE;
+    }
+
+    if
+    (
+        alphaDeg < max(alphaMin, validAlphaMin_)
+     or alphaDeg > min(alphaMax, validAlphaMax_)
+    )
+    {
+        return ALPHA_RANGE;
+    }
+
+    scalarField upper;
+    scalarField lower;
+    status s = OK;
+
+    if (re_.size() == 1)
+    {
+        s = rowsAtRe(0, alphaDeg, maxAlphaGap, minTotalCn, upper, lower);
+    }
+    else
+    {
+        if (Re < re_[0] or Re > re_[re_.size() - 1])
+        {
+            return RE_RANGE;
+        }
+
+        label j = 0;
+        while (j < re_.size() - 2 and re_[j + 1] <= Re)
+        {
+            ++j;
+        }
+
+        scalarField upperA;
+        scalarField lowerA;
+        scalarField upperB;
+        scalarField lowerB;
+        s = rowsAtRe(j, alphaDeg, maxAlphaGap, minTotalCn, upperA, lowerA);
+        if (s == OK)
+        {
+            s = rowsAtRe
+            (
+                j + 1, alphaDeg, maxAlphaGap, minTotalCn, upperB, lowerB
+            );
+        }
+        if (s == OK)
+        {
+            const scalar t = Foam::log(Re/re_[j])/Foam::log(re_[j + 1]/re_[j]);
+            upper = (1.0 - t)*upperA + t*upperB;
+            lower = (1.0 - t)*lowerA + t*lowerB;
+        }
+    }
+
+    if (s != OK)
+    {
+        return s;
+    }
+
+    // Integral of the interpolated pair (linear in the rows)
+    scalar cn = 0.0;
+    for (label k = 1; k < x_.size(); ++k)
+    {
+        cn +=
+            0.5*((lower[k] - upper[k]) + (lower[k - 1] - upper[k - 1]))
+           *(x_[k] - x_[k - 1]);
+    }
+
+    p = sideProfile(x_, upper, lower, cn);
+
+    return OK;
+}
+
+
+Foam::fv::chordwisePressureTable::status
+Foam::fv::chordwisePressureTable::cpSides
+(
+    scalar alphaDeg,
+    scalar Re,
+    scalar xOverC,
+    scalar alphaMin,
+    scalar alphaMax,
+    scalar maxAlphaGap,
+    scalar minTotalCn,
+    scalar& cpUpper,
+    scalar& cpLower
+) const
+{
+    sideProfile p;
+    const status s = sideProfileAt
+    (
+        alphaDeg, Re, alphaMin, alphaMax, maxAlphaGap, minTotalCn, p
+    );
+
+    if (s == OK)
+    {
+        cpUpper = p.cpUpper(xOverC);
+        cpLower = p.cpLower(xOverC);
+    }
+
+    return s;
 }
 
 

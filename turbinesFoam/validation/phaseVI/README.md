@@ -890,6 +890,18 @@ profileData { S809 { ...  chordwisePressure { active on; table "system/S809_Re1M
   writes it from the XFOIL CSV(s), keeping converged alphas only. Committed:
   `data/airfoil-cp/S809_Re1M_cp.foam` (valid alpha -5..14 deg, the attached range of the
   T4 evidence).
+- Pressure of each side (FSI surface forces, `odd/tasks/fsi-surface-pressure-forces.md` T3):
+  the same table is read for `Cp_upper(x/c; alpha, Re)` and `Cp_lower(x/c; alpha, Re)`, no
+  format change. `chordwisePressureTable::sideProfileAt(alpha, Re, alphaMin, alphaMax,
+  maxAlphaGap, minTotalCn, profile)` evaluates the two rows once (linear in alpha between the
+  bracketing converged rows, linear in log Re for multi-Re tables; the stored row at a
+  tabulated alpha and Re) into a `sideProfile` queried cheaply at any chord fraction with
+  `cpUpper(x/c)` / `cpLower(x/c)` (piecewise linear on the table grid, clamped to 0..1) and
+  `cnInt()` = integral of Cp_lower - Cp_upper (for scaling); `cpSides(alpha, Re, x/c, ...,
+  cpUpper, cpLower)` is the one-point shortcut. Same statuses as `stripWeights`
+  (`ALPHA_RANGE`, `ALPHA_GAP`, `RE_RANGE`, `LOW_LOAD` on the used bracketing rows,
+  `NOT_FINITE`); outputs are set only on `OK`. Python references: `cpTableToFoam.cn_int`,
+  `cpTableToFoam.cp_at`. Tests: `tests/test_chordwise_cp_sides.py`.
 - Guard: the shape is used only if alpha is inside `validAlpha` (and the optional
   `alphaMin/alphaMax`), the two bracketing tabulated alphas are at most `maxAlphaGap` apart
   (a non-converged hole is never interpolated), multi-Re Re is inside the tabulated range,
