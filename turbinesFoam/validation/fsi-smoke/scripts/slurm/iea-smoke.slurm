@@ -15,6 +15,14 @@
 # Optional: STEPS (default 8 time steps), TABLES (default iea15mw/data/airfoil-cp),
 # MODES (default "uniform pressure"), RHO (blade rho, default 1: incompressible,
 # `rho` not set), ROTOR_ORIGIN (default 0,0,0), ROTOR_AXIS (default 0,-1,0).
+# CONTRACT=femshell (default legacy, unchanged): the fem-shell contract (S8/S10/S11,
+# T7 live integration). prepare_iea_case.sh wires blade 1 (frame f, ROOT_OFFSET =
+# hub radius, default 3.97), blades 2/3 copy its deformation, and the dummy runs
+# `--contract femshell --omega OMEGA --theta0 THETA0` (rad/s, rad; default the rated
+# 7.518 rpm and 0) so Theta drives the rotor. Checks per run: `check_coupling.py
+# --contract femshell --force-lag 1 --relaxed-displacement` and check_theta_follow.py
+# (turbine azimuth vs Theta; COUPLING=explicit selects the parallel-explicit variant); compare_fsi_exports.py is legacy-only (it reads the
+# legacy solid trace) and is skipped.
 # Submit from the fsi-smoke directory.
 #SBATCH --job-name=iea-fsi-smoke
 #SBATCH --time=00:20:00
@@ -26,6 +34,12 @@ OUT="${OUT:?OUT (output directory) required}"
 LIB_DIR="${LIB_DIR:?LIB_DIR (libturbinesFoam.so directory) required}"
 ADAPTER_DIR="${ADAPTER_DIR:?ADAPTER_DIR (libpreciceAdapterFunctionObject.so directory) required}"
 STEPS="${STEPS:-8}"
+CONTRACT="${CONTRACT:-legacy}"
+ROOT_OFFSET="${ROOT_OFFSET:-3.97}"
+THETA0="${THETA0:-0}"
+OMEGA="${OMEGA:-$(awk 'BEGIN { printf "%.10g", 7.518 * 2 * 3.14159265358979 / 60 }')}"
+COUPLING="${COUPLING:-implicit}"
+export CONTRACT ROOT_OFFSET COUPLING
 MODES="${MODES:-uniform pressure}"
 VENV="${VENV:-/scratch/leahk/eduardo.donestevez/venv}"
 
@@ -47,7 +61,12 @@ mkdir -p "$OUT"
 for mode in $MODES; do
     run="$OUT/$mode"
     sh "$HARNESS/scripts/prepare_iea_case.sh" "$TEMPLATE" "$run" "$mode" ${TABLES:+"$TABLES"}
-    RANKS="${SLURM_NTASKS:-1}" DUMMY_ARGS="--rigid 0,0,0,0,0,1,0,0,0,0" \
+    if [ "$CONTRACT" = femshell ]; then
+        DUMMY_RUN_ARGS="--contract femshell --omega $OMEGA --theta0 $THETA0"
+    else
+        DUMMY_RUN_ARGS="--rigid 0,0,0,0,0,1,0,0,0,0"
+    fi
+    RANKS="${SLURM_NTASKS:-1}" DUMMY_ARGS="$DUMMY_RUN_ARGS" \
         sh "$HARNESS/scripts/run_case.sh" "$run" "$MAXTIME"
     rm -rf "$run"/processor*
 done
@@ -59,6 +78,23 @@ ROTOR_ORIGIN="${ROTOR_ORIGIN:-0,0,0}"
 ROTOR_AXIS="${ROTOR_AXIS:-0,-1,0}"
 TOOLS="$(cd "$HARNESS/../tools" && pwd)"
 FAILED=0
+if [ "$CONTRACT" = femshell ]; then
+    for mode in $MODES; do
+        run="$OUT/$mode"
+        python3 "$HARNESS/scripts/check_coupling.py" "$run" --contract femshell --force-lag 1 --relaxed-displacement --tol-rel 1e-5 \
+            > "$run/log.check_coupling" 2>&1 \
+            || { echo "check_coupling failed for $mode (see $run/log.check_coupling)"; FAILED=1; }
+        # explicit: the fluid applies the Theta of the previous window (lag 1); implicit:
+        # the first window reads the initial Theta and Aitken leaves ~1e-3 deg unconverged
+        if [ "$COUPLING" = explicit ]; then THETA_ARGS="--lag 1"; else THETA_ARGS="--skip 1 --tol-deg 1e-2"; fi
+        # shellcheck disable=SC2086
+        python3 "$HARNESS/scripts/check_theta_follow.py" "$run" $THETA_ARGS \
+            > "$run/log.check_theta_follow" 2>&1 \
+            || { echo "check_theta_follow failed for $mode (see $run/log.check_theta_follow)"; FAILED=1; }
+    done
+    echo "iea-smoke: done in $OUT ($CONTRACT contract, checks failed: $FAILED)"
+    exit "$FAILED"
+fi
 for mode in $MODES; do
     run="$OUT/$mode"
     pivots=""

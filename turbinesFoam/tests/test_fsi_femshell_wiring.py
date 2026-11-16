@@ -378,3 +378,214 @@ def test_check_relaxed_displacement_skips_pointwise_equality(tmp_path, capsys):
     assert run_fs(run) == 1
     assert "displacement does not match the fluid field" in capsys.readouterr().out
     assert run_fs(run, "--relaxed-displacement") == 0
+
+
+# --- IEA smoke driver pass-through (fsi-surface-pressure-forces T7) ----------
+
+PREPARE = SMOKE / "scripts" / "prepare_iea_case.sh"
+SLURM = SMOKE / "scripts" / "slurm" / "iea-smoke.slurm"
+THETA = SMOKE / "scripts" / "check_theta_follow.py"
+
+
+def make_template(tmp_path):
+    tpl = tmp_path / "tpl"
+    (tpl / "system").mkdir(parents=True)
+    (tpl / "system" / "fvOptions").write_text(FVOPTIONS)
+    (tpl / "system" / "controlDict").write_text(
+        'startFrom latestTime;\nstartTime 5;\ndeltaT 0.0187;\nendTime 1;\n'
+        'libs\n(\n    "libturbinesFoam.so"\n);\n')
+    (tpl / "system" / "decomposeParDict").write_text("numberOfSubdomains 4;\n")
+    (tpl / "constant" / "polyMesh").mkdir(parents=True)
+    (tpl / "constant" / "polyMesh" / "faces").write_text("0\n")
+    (tpl / "0.org").mkdir()
+    return tpl
+
+
+def prepare(tmp_path, mode="uniform", **env):
+    tpl = make_template(tmp_path)
+    run = tmp_path / "run"
+    e = {k: v for k, v in os.environ.items() if k not in ("CONTRACT", "ROOT_OFFSET")}
+    e.update(env)
+    p = subprocess.run(["sh", str(PREPARE), str(tpl), str(run), mode],
+                       capture_output=True, text=True, env=e)
+    return p, run
+
+
+def test_prepare_iea_femshell_passes_contract_and_root_offset(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97")
+    assert p.returncode == 0, p.stderr
+    text = (run / "system" / "fvOptions").read_text()
+    assert "surfaceFrame      bladeRoot;" in text and "surfaceRootOffset 3.97;" in text
+    assert "contract          femShell;" in block(text, "blade1")
+    assert "deformationFrom  blade1;" in block(text, "blade2")
+    assert "deformationFrom  blade1;" in block(text, "blade3")
+    assert "fsiRotor" in text
+    xml = (run / "precice-config.xml").read_text()
+    assert "GlobalSolidMesh" in xml
+    assert '<time-window-size value="0.0187" />' in xml
+    assert "Solid-Mesh" in (run / "solid-meshes.dat").read_text()
+    assert (run / "system" / "preciceDict").is_file()
+
+
+def test_prepare_iea_default_contract_is_legacy_unchanged(tmp_path):
+    p, run = prepare(tmp_path)
+    assert p.returncode == 0, p.stderr
+    text = (run / "system" / "fvOptions").read_text()
+    assert "femShell" not in text and "fsiRotor" not in text and "bladeRoot" not in text
+    xml = (run / "precice-config.xml").read_text()
+    assert "GlobalSolidMesh" not in xml
+    assert '<time-window-size value="0.0187" />' in xml
+    assert "Blade1-Solid" in (run / "solid-meshes.dat").read_text()
+
+
+def test_prepare_iea_femshell_requires_root_offset(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell")
+    assert p.returncode == 2
+    assert "prepare_iea_case.sh: CONTRACT=femshell needs ROOT_OFFSET" in p.stderr
+    assert not run.exists()
+
+
+def test_prepare_iea_rejects_unknown_contract(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="bogus")
+    assert p.returncode == 2
+    assert "unknown CONTRACT 'bogus'" in p.stderr
+    assert not run.exists()
+
+
+def test_iea_smoke_slurm_femshell_arguments():
+    text = SLURM.read_text()
+    assert subprocess.run(["sh", "-n", str(SLURM)]).returncode == 0
+    assert 'CONTRACT="${CONTRACT:-legacy}"' in text
+    assert "--contract femshell --omega" in text and "--theta0" in text
+    assert "--contract femshell --force-lag 1 --relaxed-displacement" in text
+    assert "check_theta_follow.py" in text
+    # the legacy branch keeps its rigid zero-motion dummy and its checks
+    assert '--rigid 0,0,0,0,0,1,0,0,0,0' in text
+    assert "--conservation --co-rotate" in text
+
+
+def theta_run(tmp_path, offset_deg=0.0, scale=1.0, lag=0):
+    run = tmp_path / "th"
+    (run / "postProcessing" / "turbines" / "0").mkdir(parents=True)
+    solid = ["# step mesh point Fx Fy Fz ux uy uz x y z th Fbx Fby Fbz ubx uby ubz"]
+    rows = ["time,angle_deg,tsr,cp"]
+    for k in range(5):
+        th = OMEGA * DT * (k + 1)
+        solid.append(f"{k} Solid-Mesh 0 " + " ".join(["0"] * 9) + f" {th!r} " + " ".join(["0"] * 6))
+        kk = max(k - lag, 0)
+        ang = math.degrees(OMEGA * DT * (kk + 1)) * scale + offset_deg
+        rows.append(f"{DT * (k + 1)},{ang % 360.0!r},8.9,0.5")
+    (run / "solid-trace.dat").write_text("\n".join(solid) + "\n")
+    (run / "postProcessing" / "turbines" / "0" / "turbine.csv").write_text("\n".join(rows) + "\n")
+    return run
+
+
+def run_theta(run, *extra):
+    return subprocess.run([sys.executable, "-I", str(THETA), str(run), *extra],
+                          capture_output=True, text=True)
+
+
+def test_theta_follow_passes_when_rotor_follows_solid_theta(tmp_path):
+    p = run_theta(theta_run(tmp_path))
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "theta follow: PASS" in p.stdout
+
+
+def test_theta_follow_fails_on_wrong_rate_and_reports_error(tmp_path):
+    p = run_theta(theta_run(tmp_path, scale=1.5))
+    assert p.returncode == 1
+    assert "theta follow: FAIL" in p.stdout
+
+
+def test_theta_follow_lag_option(tmp_path):
+    run = theta_run(tmp_path, lag=1)
+    assert run_theta(run).returncode == 1
+    assert run_theta(run, "--lag", "1").returncode == 0
+
+
+def test_theta_follow_offset_option(tmp_path):
+    run = theta_run(tmp_path, offset_deg=120.0)
+    assert run_theta(run).returncode == 1
+    assert run_theta(run, "--offset-deg", "120").returncode == 0
+
+
+def test_prepare_iea_default_coupling_is_the_contract_implicit_scheme(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97")
+    assert p.returncode == 0, p.stderr
+    xml = (run / "precice-config.xml").read_text()
+    assert "coupling-scheme:parallel-implicit" in xml
+    assert "<acceleration:aitken>" in xml and "<max-iterations" in xml
+
+
+def test_prepare_iea_explicit_coupling_drops_the_iteration_machinery(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97", COUPLING="explicit")
+    assert p.returncode == 0, p.stderr
+    xml = (run / "precice-config.xml").read_text()
+    assert "coupling-scheme:parallel-explicit" in xml
+    assert "parallel-implicit" not in xml
+    for gone in ("acceleration", "max-iterations", "relative-convergence-measure"):
+        assert gone not in xml
+    # exchanges, window size and the initial global data stay
+    assert xml.count("<exchange ") == 4 and 'initialize="true"' in xml
+    assert '<time-window-size value="0.0187" />' in xml
+    assert xml.count("<coupling-scheme:") == 1 and xml.count("</coupling-scheme:") == 1
+
+
+def test_prepare_iea_rejects_unknown_coupling(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97", COUPLING="bogus")
+    assert p.returncode == 2 and "unknown COUPLING 'bogus'" in p.stderr
+    assert not run.exists()
+
+
+def test_prepare_iea_explicit_coupling_is_femshell_only(tmp_path):
+    p, run = prepare(tmp_path, COUPLING="explicit")
+    assert p.returncode == 2 and "COUPLING=explicit is a CONTRACT=femshell variant" in p.stderr
+    assert not run.exists()
+
+
+def test_theta_follow_takes_the_last_iteration_of_each_time(tmp_path):
+    run = theta_run(tmp_path)
+    csvf = run / "postProcessing" / "turbines" / "0" / "turbine.csv"
+    lines = csvf.read_text().splitlines()
+    # implicit coupling writes one row per iteration: earlier iterations of a
+    # time carry a not yet converged angle and must be ignored
+    out = [lines[0]]
+    for ln in lines[1:]:
+        t, ang, rest = ln.split(",", 2)
+        out.append(f"{t},{float(ang) - 0.3!r},{rest}")
+        out.append(ln)
+    csvf.write_text("\n".join(out) + "\n")
+    p = run_theta(run)
+    assert p.returncode == 0, p.stdout
+    assert "5 steps compared" in p.stdout
+
+
+def test_theta_follow_skip_option_ignores_the_first_rows(tmp_path):
+    run = theta_run(tmp_path)
+    csvf = run / "postProcessing" / "turbines" / "0" / "turbine.csv"
+    lines = csvf.read_text().splitlines()
+    t, _, rest = lines[1].split(",", 2)
+    lines[1] = f"{t},0.0,{rest}"   # the first window reads the initial Theta
+    csvf.write_text("\n".join(lines) + "\n")
+    assert run_theta(run).returncode == 1
+    p = run_theta(run, "--skip", "1")
+    assert p.returncode == 0 and "4 steps compared" in p.stdout
+
+
+def test_theta_follow_in_implicit_traces_uses_one_theta_per_window(tmp_path):
+    run = theta_run(tmp_path)
+    solid = (run / "solid-trace.dat").read_text().splitlines()
+    # implicit coupling: the solid trace has one step per iteration, with the
+    # same Theta throughout a window
+    out = [solid[0]]
+    n = 0
+    for ln in solid[1:]:
+        for _ in range(3):
+            v = ln.split()
+            v[0] = str(n)
+            out.append(" ".join(v))
+            n += 1
+    (run / "solid-trace.dat").write_text("\n".join(out) + "\n")
+    p = run_theta(run)
+    assert p.returncode == 0, p.stdout
+    assert "5 steps compared" in p.stdout

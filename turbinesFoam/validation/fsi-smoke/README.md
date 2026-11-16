@@ -315,6 +315,25 @@ equality, which Aitken/IQN relaxation breaks. `tests/test_fsi_femshell_wiring.py
 builds the dummy and `fluidstub` into a temp directory and runs them against
 `precice-config-femshell.xml` (skipped without preCICE/GCC 14).
 
+### IEA-15 smoke in the fem-shell contract (T7)
+
+`scripts/slurm/iea-smoke.slurm` with `CONTRACT=femshell` (default `legacy`,
+unchanged) runs OpenFOAM + adapter + `solverdummy --contract femshell --omega
+$OMEGA --theta0 $THETA0` on a rendered IEA asm-mesh template (3 blades, blade 1
+coupled, blades 2/3 `deformationFrom blade1`, `fsiRotor` driven by Theta).
+`prepare_iea_case.sh` takes `CONTRACT`, `ROOT_OFFSET` (hub radius, 3.97 for
+IEA-15) and `COUPLING=implicit|explicit` (explicit = `parallel-explicit`, no
+iterations; a femshell-only smoke variant). Checks per run:
+`check_coupling.py --contract femshell --force-lag 1 --relaxed-displacement
+--tol-rel 1e-5` (the fluid trace prints 6 significant digits) and
+`scripts/check_theta_follow.py` (turbine azimuth from `turbine.csv` vs the
+solid's Theta; `--lag 1` for explicit coupling, `--skip 1` for implicit).
+`iea15mw/tools/element_phi_scan.py` lists the per-time range of the Glauert
+end-effect angle phi. The blade STL comes from the fem-shell mesher
+(`aeroelast mesh blade IEA-15-240-RWT.yaml --out blade.stl --no-webs
+--element-size E`, with `module load glu gcc/14.2.0_sequana` or
+`LD_LIBRARY_PATH=/scratch/app/glu/9.0.2_gnu/lib:/scratch/app/gcc/14.2.0/lib64`).
+
 ## Run
 
 Launch the two participants concurrently (the adapter waits for the solid). On

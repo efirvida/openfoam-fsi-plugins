@@ -14,12 +14,41 @@
 # 'pressure' adds forceDistribution pressure with the per-station tables of
 # tables-dir (default iea15mw/data/airfoil-cp). The preCICE time window is set
 # to the case deltaT. Run it afterwards with run_case.sh (RANKS, DUMMY_ARGS).
+#
+# Environment: CONTRACT=legacy (default, unchanged) | femshell. femshell wires
+# the fem-shell contract (wire_case.py --contract femshell: blade 1 coupled in
+# the blade frame f, blades 2/3 copy its deformation, fsiRotor, preCICE config
+# precice-config-femshell.xml) and needs ROOT_OFFSET, the hub radius in m
+# (surfaceRootOffset, e.g. 3.97 for the IEA-15 blade STL of the fem-shell mesher).
+# COUPLING=implicit (default: the contract's parallel-implicit + Aitken) | explicit
+# (femshell only: parallel-explicit, no iterations; a smoke variant for turbine
+# sources that cannot be re-iterated within a window).
 set -e -u
 TEMPLATE="${1:?usage: prepare_iea_case.sh <template-run> <run-dir> uniform|pressure [tables-dir]}"
 RUN="${2:?missing run-dir}"
 MODE="${3:?missing mode (uniform|pressure)}"
 HARNESS="$(cd "${0%/*}/.." && pwd)"
 TABLES="${4:-$HARNESS/../iea15mw/data/airfoil-cp}"
+
+CONTRACT="${CONTRACT:-legacy}"
+ROOT_OFFSET="${ROOT_OFFSET:-}"
+case "$CONTRACT" in
+    legacy|femshell) ;;
+    *) echo "prepare_iea_case.sh: unknown CONTRACT '$CONTRACT' (legacy|femshell)" >&2; exit 2 ;;
+esac
+COUPLING="${COUPLING:-implicit}"
+case "$COUPLING" in
+    implicit|explicit) ;;
+    *) echo "prepare_iea_case.sh: unknown COUPLING '$COUPLING' (implicit|explicit)" >&2; exit 2 ;;
+esac
+if [ "$COUPLING" = explicit ] && [ "$CONTRACT" != femshell ]; then
+    echo "prepare_iea_case.sh: COUPLING=explicit is a CONTRACT=femshell variant" >&2
+    exit 2
+fi
+if [ "$CONTRACT" = femshell ] && [ -z "$ROOT_OFFSET" ]; then
+    echo "prepare_iea_case.sh: CONTRACT=femshell needs ROOT_OFFSET (hub radius in m)" >&2
+    exit 2
+fi
 
 case "$MODE" in
     uniform|pressure) ;;
@@ -50,14 +79,25 @@ ln -s "$CONSTANT" "$RUN/constant"
 cp -r "$BASE/0.org" "$RUN/0.org"
 sed -i 's/^startFrom .*/startFrom startTime;/; s/^startTime .*/startTime 0;/' "$RUN/system/controlDict"
 
+WIRE_ARGS="--blades 1 --keep-unwired"
+if [ "$CONTRACT" = femshell ]; then
+    WIRE_ARGS="$WIRE_ARGS --contract femshell --root-offset $ROOT_OFFSET"
+fi
 if [ "$MODE" = pressure ]; then
-    python3 "$HARNESS/scripts/wire_case.py" --run-dir "$RUN" --blades 1 --keep-unwired \
+    # shellcheck disable=SC2086  # WIRE_ARGS is a word list on purpose
+    python3 "$HARNESS/scripts/wire_case.py" --run-dir "$RUN" $WIRE_ARGS \
         --pressure-tables "$TABLES"
 else
-    python3 "$HARNESS/scripts/wire_case.py" --run-dir "$RUN" --blades 1 --keep-unwired
+    # shellcheck disable=SC2086
+    python3 "$HARNESS/scripts/wire_case.py" --run-dir "$RUN" $WIRE_ARGS
 fi
 
 DT=$(sed -n 's/^deltaT \([0-9.eE+-]*\);.*/\1/p' "$RUN/system/controlDict")
 sed -i "s/<time-window-size value=\"[0-9.eE+-]*\" \/>/<time-window-size value=\"${DT}\" \/>/" \
     "$RUN/precice-config.xml"
-echo "prepare_iea_case.sh: $MODE run in $RUN (deltaT $DT, constant -> $CONSTANT)"
+if [ "$COUPLING" = explicit ]; then
+    sed -i -e 's/parallel-implicit/parallel-explicit/g' \
+        -e '/<max-iterations/d' -e '/<relative-convergence-measure/d' \
+        -e '/<acceleration:aitken>/,/<\/acceleration:aitken>/d' "$RUN/precice-config.xml"
+fi
+echo "prepare_iea_case.sh: $MODE run ($CONTRACT contract) in $RUN (deltaT $DT, constant -> $CONSTANT)"
