@@ -491,6 +491,8 @@ surfaceGeometry       "constant/triSurface/phaseVI_blade.stl"; // required; pres
 surfaceOrigin         (0 0 0);        // construction frame; injected by AFTAL
 surfaceSpanDirection  (0 0 1);        // outward root -> tip; injected by AFTAL
 surfaceChordDirection (0 -1 0);       // trailing -> leading; injected by AFTAL
+surfaceFrame          canonical;      // canonical (default) | bladeRoot: input frame of the file
+surfaceRootOffset     0.0;            // bladeRoot only (required there): hub radius, m
 kernel                cosine;         // cosine (default) | gaussian (ablation)
 meshFactor            1.0;            // gaussian kernel only (inert for cosine); fallback below
 rho                   1.0;            // reference density for the SI contract/CSV
@@ -510,6 +512,28 @@ resolution). `axialFlowTurbineALSource` injects `surfaceOrigin`,
 (trailing -> leading, before element pitch) from the blade construction frame
 after cone/azimuth; a standalone source supplies them itself, and a user
 `bodyOrigin`/`bodyAxis` overrides the body-frame defaults.
+
+**Input frame of the surface file (`surfaceFrame`).** The default,
+`surfaceFrame canonical`, is the legacy convention: the file is in the
+canonical generation frame (+z span from the rotor origin, +y chord trailing ->
+leading, +x = y ^ z) and every existing case is unchanged (bitwise).
+`surfaceFrame bladeRoot` reads a file in the blade frame *f* of the
+fem-shell/WindIO v2 mesh: +z span with the origin at the blade **root**, +x
+chord trailing -> leading, +y suction/downwind, twist and prebend baked in, no
+cone, tilt or pitch. `surfaceRootOffset` (required with `bladeRoot`) is the
+distance along the span from the rotor origin to that root, i.e. the hub
+radius (the hub centre is at `(0 0 -hubRadius)` in *f*). *f* -> canonical is
+`Rz(+90 deg)` plus the shift,
+
+```
+x_c = -y_f,   y_c = x_f,   z_c = z_f + surfaceRootOffset
+```
+
+and the canonical frame is then placed by the injected construction frame as
+before, so the cone, the prebend tilt, the azimuth and the static
+azimuth/tilt/yaw/pitch act on it. A frame-*f* file therefore gives the same
+centroids and normals as the equivalent canonical file read with the default.
+A missing `surfaceRootOffset` or an unknown `surfaceFrame` is fatal.
 
 **`projectElementForce` (suppression semantics):** when the surface is active,
 the blade source injects `projectElementForce false` into every element dict
@@ -576,6 +600,29 @@ the torque, `ct` and `cp`. The reported torque therefore reflects the
 application points of the load actually applied; adding the element moment
 would double count the same force. The per-node CSV is the audit source for
 the reported torque.
+
+### FSI vertex cloud and placement (S9)
+
+The preCICE point cloud (`surfaceCoords`, the optional `coordinateFile`, the
+reference of the per-step geometry rebuild and of the per-element rigid fit) is
+the **placed** vertex cloud: the file vertices mapped by the very transform the
+face centroids go through (`surfaceFrame` mapping, construction frame, static
+azimuth/tilt/yaw/pitch), in the global frame. At zero displacement the
+per-step centroids and normals of an FSI run therefore equal those of the same
+case without `fsi`, at every step (`tests/test_blade_surface_frame.py`); the
+nacelle sampler, which never places its surface, keeps the raw file vertices.
+The exported coordinates and forces stay in the global frame; this change does
+not implement the fem-shell exchange contract.
+
+For a structural participant that works in the file frame (T13 of
+`odd/tasks/fsi-surface-pressure-forces.md`) the sampler exposes
+`rawSurfacePoints()` (the vertices exactly as read, same index order as the
+placed cloud), `placementRotation()` / `placementTranslation()` (the affine
+raw -> global map at the FSI reference, `placed = R & raw + t`, with every static
+transform composed in) and, for the blade, `bladeRootFrame()` / `rootOffset()`.
+The rotor rotation accumulated after the reference (`fsiTotalAngle_` about
+`fsiRotationAxis_` through `fsiRotationPoint_`, applied in `fsiUpdateGeometry`)
+is protected state; T13 adds an accessor if it needs it.
 
 ### FSI force export distribution (opt-in)
 

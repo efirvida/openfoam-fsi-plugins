@@ -169,6 +169,18 @@ protected:
         //- True once the FSI geometry reference has been captured
         bool fsiGeometryInitialized_;
 
+        //- Surface vertices after the owner's placement transform (global
+        //  frame, same order as the raw file). Empty for a sampler that
+        //  never places its surface (nacelle): surfacePoints() then falls
+        //  back to the raw file vertices
+        pointField placedPoints_;
+
+        //- Placement transform, raw file vertex -> global (static rotor
+        //  placement: construction frame, azimuth, tilt, yaw, pitch):
+        //      placed = placementRotation_ & raw + placementTranslation_
+        tensor placementRotation_;
+        vector placementTranslation_;
+
 
     // Protected Member Functions
 
@@ -200,6 +212,17 @@ protected:
 
         //- Refresh the body-frame positions/normals from the global lists
         void updateBodyFrame();
+
+        //- Set the placement transform raw vertex -> global and recompute
+        //  the placed vertex cloud (the FSI reference and the preCICE
+        //  coordinates are taken from it, S9)
+        void setPlacement(const tensor& R, const vector& t);
+
+        //- Compose a rigid rotation about a point into the placement
+        void rotatePlacement(const point& rotationPoint, const tensor& RM);
+
+        //- Compose a translation into the placement
+        void translatePlacement(const vector& translation);
 
         //- Create the optional FSI registry fields from the 'fsi' sub-dict;
         //  no-op when the sub-dict is absent (the coupling layer stays off)
@@ -247,8 +270,23 @@ public:
             //- Number of nodes (face centroids)
             inline label nNodes() const;
 
-            //- Surface mesh vertices in the global frame (the FSI point cloud)
+            //- Surface mesh vertices in the global frame (the FSI point
+            //  cloud): the placed vertices when the owner placed the
+            //  surface, otherwise the raw file vertices
             inline const pointField& surfacePoints() const;
+
+            //- Surface vertices exactly as read from the file (the owner's
+            //  input frame, e.g. the structural mesh frame)
+            inline const pointField& rawSurfacePoints() const;
+
+            //- Placement rotation, raw vertex -> global (identity if the
+            //  surface was never placed). Together with
+            //  placementTranslation() this is the transform the FSI
+            //  reference cloud was built with
+            inline const tensor& placementRotation() const;
+
+            //- Placement translation, raw vertex -> global
+            inline const vector& placementTranslation() const;
 
             //- Node positions in the body frame
             inline const List<point>& positions() const;

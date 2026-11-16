@@ -40,6 +40,13 @@ Description
                  + y_gen*surfaceChordDirection
                  + x_gen*(surfaceChordDirection ^ surfaceSpanDirection)
 
+    With \c surfaceFrame bladeRoot the file is instead read in the blade-root
+    frame f of the fem-shell/WindIO v2 mesh (+z span from the root, +x chord
+    trailing -> leading, +y suction) and mapped to the canonical frame by
+    x_c = -y_f, y_c = x_f, z_c = z_f + surfaceRootOffset (Rz(+90 deg) and the
+    hub-radius shift) before the placement above. The FSI vertex cloud goes
+    through the same transform as the centroids.
+
     Every face centroid becomes a node carrying the S1 sampling assets
     (area weight, outward normal, stable surface order). Each node is then
     associated once with an actuator line element:
@@ -212,6 +219,15 @@ class bladeSurfaceSampler
         //- Gaussian width factor (meshFactor), D7 fallback chain
         scalar meshFactor_;
 
+        //- Input frame of the surface file: false = canonical generation
+        //  frame (legacy default), true = blade-root frame f of the
+        //  structural/WindIO v2 mesh (surfaceFrame bladeRoot)
+        bool bladeRootFrame_;
+
+        //- Distance along the span from the rotor origin to the blade-root
+        //  origin of frame f, m (surfaceRootOffset; the hub radius)
+        scalar rootOffset_;
+
         //- FSI element state: reference geometry and the per-element vertex
         //  sets (built from the face patch partition at FSI init)
         List<point> fsiElementRefPos_;
@@ -229,7 +245,14 @@ class bladeSurfaceSampler
         //- No copy assignment
         void operator=(const bladeSurfaceSampler&) = delete;
 
-        //- Place the canonical STL nodes through the construction frame
+        //- Map a raw-file point/vector into the canonical generation frame
+        //  (identity for the canonical frame; f -> canonical = Rz(+90 deg)
+        //  plus the root offset along the span for the blade-root frame)
+        point rawToCanonical(const point& p) const;
+        vector rawToCanonicalVector(const vector& v) const;
+
+        //- Place the raw STL nodes and vertices through the (canonical)
+        //  construction frame
         void placeCanonicalNodes();
 
         //- Station/chord association and the 1-D Voronoi patch partition
@@ -314,8 +337,15 @@ public:
 
         // Access
 
-            //- Node positions in the canonical generation frame
+            //- Node positions in the canonical generation frame (for the
+            //  blade-root frame, after the f -> canonical mapping)
             inline const List<point>& canonicalNodes() const;
+
+            //- Input surface frame is the blade-root frame f
+            inline bool bladeRootFrame() const;
+
+            //- Root offset of frame f along the span, m (0 for canonical)
+            inline scalar rootOffset() const;
 
             //- Span station of every node, m
             inline const List<scalar>& station() const;

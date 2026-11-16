@@ -4,6 +4,20 @@
 
 ### Features
 
+#### Blade surface in the fem-shell frame; FSI cloud keeps the placement (T12)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`,
+`turbinesFoam/src/fvOptions/nacelleSurface/surfaceSamplerBase{.H,.C,I.H}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_blade_surface_frame.py`.
+
+**Problem:** the blade STL had to be in the canonical generation frame (+y chord), while the fem-shell/WindIO v2 mesher
+writes the blade frame *f* (+x chord, +z span from the root); and in FSI runs `fsiUpdateGeometry` rebuilt the centroids
+from the raw file points, undoing the placement (cone, azimuth, hub offset).
+
+**Fix:** `surfaceFrame canonical|bladeRoot` (default `canonical`, bitwise unchanged) with `surfaceRootOffset` (hub
+radius, required with `bladeRoot`); the raw -> global placement is one affine map used for the flow centroids and the
+FSI vertex cloud at every step. Unknown frame or missing offset is fatal.
+
 #### FSI smoke on IEA rotors: three-blade wiring, pressure tables and export comparison (T7)
 
 **Files:** `turbinesFoam/validation/fsi-smoke/scripts/{wire_case.py,prepare_iea_case.sh,slurm/iea-smoke.slurm}`,

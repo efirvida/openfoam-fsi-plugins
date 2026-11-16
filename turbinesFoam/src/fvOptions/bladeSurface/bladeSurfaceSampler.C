@@ -62,10 +62,52 @@ static dictionary bladeBaseDict(const dictionary& dict)
 } // End namespace Foam
 
 
+Foam::point Foam::fv::bladeSurfaceSampler::rawToCanonical(const point& p) const
+{
+    if (!bladeRootFrame_)
+    {
+        return p;
+    }
+
+    // Frame f (+z span from the blade root, +x chord TE->LE, +y suction) to
+    // the canonical frame (+z span from the rotor origin, +y chord TE->LE,
+    // +x = y ^ z): Rz(+90 deg), x_c = -y_f, y_c = x_f, z_c = z_f + offset
+    return point(-p.y(), p.x(), p.z() + rootOffset_);
+}
+
+
+Foam::vector Foam::fv::bladeSurfaceSampler::rawToCanonicalVector
+(
+    const vector& v
+) const
+{
+    if (!bladeRootFrame_)
+    {
+        return v;
+    }
+
+    return vector(-v.y(), v.x(), v.z());
+}
+
+
 void Foam::fv::bladeSurfaceSampler::placeCanonicalNodes()
 {
-    // Raw STL centroids in the canonical generation frame (design 4.4)
+    // Raw STL centroids in the canonical generation frame (design 4.4); a
+    // blade-root-frame file is first mapped to it
     canonicalNodes_ = positions_;
+
+    if (bladeRootFrame_)
+    {
+        forAll(canonicalNodes_, i)
+        {
+            canonicalNodes_[i] = rawToCanonical(canonicalNodes_[i]);
+        }
+
+        forAll(normals_, i)
+        {
+            normals_[i] = rawToCanonicalVector(normals_[i]);
+        }
+    }
 
     // Columns are the construction axes expressed in the global frame:
     // X_global = surfaceOrigin + x_gen*normal + y_gen*chord + z_gen*span
@@ -85,6 +127,24 @@ void Foam::fv::bladeSurfaceSampler::placeCanonicalNodes()
     {
         normals_[i] = canonicalToGlobal & normals_[i];
     }
+
+    // The FSI vertex cloud goes through the very same transform as the
+    // centroids (S9): raw -> canonical -> global, kept as one affine map
+    // (R, t) so the structural participant can reproduce it
+    tensor rawToCanonicalR = tensor::I;
+    vector rawToCanonicalT = vector::zero;
+
+    if (bladeRootFrame_)
+    {
+        rawToCanonicalR = tensor(0, -1, 0, 1, 0, 0, 0, 0, 1);
+        rawToCanonicalT = vector(0, 0, rootOffset_);
+    }
+
+    setPlacement
+    (
+        canonicalToGlobal & rawToCanonicalR,
+        surfaceOrigin_ + (canonicalToGlobal & rawToCanonicalT)
+    );
 
     updateBodyFrame();
 }
@@ -474,6 +534,9 @@ void Foam::fv::bladeSurfaceSampler::rotateGeometry
         normals_[i] = RM & normals_[i];
     }
 
+    // The FSI vertex cloud follows the same rigid motion as the centroids
+    rotatePlacement(rotationPoint, RM);
+
     // The pitch frame is rigidly attached to the surface
     pitchPoint_ = rotationPoint + (RM & (pitchPoint_ - rotationPoint));
     pitchAxis_ = RM & pitchAxis_;
@@ -638,8 +701,39 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     pitchAxis_(vector(0, 0, 1)),
     pitchPoint_(vector::zero),
     kernelMode_(dict.lookupOrDefault<word>("kernel", "cosine")),
-    meshFactor_(1.0)
+    meshFactor_(1.0),
+    bladeRootFrame_(false),
+    rootOffset_(0.0)
 {
+    // Input frame of the surface file (default: the legacy canonical frame)
+    {
+        const word frame = dict.getOrDefault<word>("surfaceFrame", "canonical");
+
+        if (frame == "bladeRoot")
+        {
+            bladeRootFrame_ = true;
+
+            if (!dict.found("surfaceRootOffset"))
+            {
+                FatalIOErrorInFunction(dict)
+                    << "surfaceFrame bladeRoot requires 'surfaceRootOffset', "
+                    << "the distance in metres along the span from the rotor "
+                    << "origin to the blade-root origin of the surface file "
+                    << "(the hub radius)" << nl
+                    << exit(FatalIOError);
+            }
+
+            rootOffset_ = dict.get<scalar>("surfaceRootOffset");
+        }
+        else if (frame != "canonical")
+        {
+            FatalIOErrorInFunction(dict)
+                << "Unknown surfaceFrame '" << frame << "'" << nl
+                << "Valid frames: canonical (default), bladeRoot" << nl
+                << exit(FatalIOError);
+        }
+    }
+
     if (elements.size() == 0)
     {
         FatalErrorInFunction
@@ -827,6 +921,8 @@ void Foam::fv::bladeSurfaceSampler::translate(const vector& translation)
     {
         positions_[i] += translation;
     }
+
+    translatePlacement(translation);
 
     pitchPoint_ += translation;
 

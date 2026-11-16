@@ -34,7 +34,33 @@ inline Foam::label Foam::fv::surfaceSamplerBase::nNodes() const
 inline const Foam::pointField&
 Foam::fv::surfaceSamplerBase::surfacePoints() const
 {
+    if (placedPoints_.size())
+    {
+        return placedPoints_;
+    }
+
     return surface_->points();
+}
+
+
+inline const Foam::pointField&
+Foam::fv::surfaceSamplerBase::rawSurfacePoints() const
+{
+    return surface_->points();
+}
+
+
+inline const Foam::tensor&
+Foam::fv::surfaceSamplerBase::placementRotation() const
+{
+    return placementRotation_;
+}
+
+
+inline const Foam::vector&
+Foam::fv::surfaceSamplerBase::placementTranslation() const
+{
+    return placementTranslation_;
 }
 
 

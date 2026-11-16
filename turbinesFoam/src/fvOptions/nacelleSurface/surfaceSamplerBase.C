@@ -92,6 +92,54 @@ void Foam::fv::surfaceSamplerBase::createBodyFrame
 }
 
 
+void Foam::fv::surfaceSamplerBase::setPlacement
+(
+    const tensor& R,
+    const vector& t
+)
+{
+    placementRotation_ = R;
+    placementTranslation_ = t;
+
+    const pointField& raw = surface_->points();
+
+    placedPoints_.setSize(raw.size());
+
+    forAll(raw, i)
+    {
+        placedPoints_[i] = (R & raw[i]) + t;
+    }
+}
+
+
+void Foam::fv::surfaceSamplerBase::rotatePlacement
+(
+    const point& rotationPoint,
+    const tensor& RM
+)
+{
+    placementRotation_ = RM & placementRotation_;
+    placementTranslation_ =
+        rotationPoint + (RM & (placementTranslation_ - rotationPoint));
+
+    forAll(placedPoints_, i)
+    {
+        placedPoints_[i] = rotationPoint + (RM & (placedPoints_[i] - rotationPoint));
+    }
+}
+
+
+void Foam::fv::surfaceSamplerBase::translatePlacement(const vector& translation)
+{
+    placementTranslation_ += translation;
+
+    forAll(placedPoints_, i)
+    {
+        placedPoints_[i] += translation;
+    }
+}
+
+
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
 Foam::fv::surfaceSamplerBase::surfaceSamplerBase
@@ -127,7 +175,10 @@ Foam::fv::surfaceSamplerBase::surfaceSamplerBase
     fsiRotationPoint_(vector::zero),
     fsiRotationAxis_(vector(0, 0, 1)),
     fsiTotalAngle_(0.0),
-    fsiGeometryInitialized_(false)
+    fsiGeometryInitialized_(false),
+    placedPoints_(),
+    placementRotation_(tensor::I),
+    placementTranslation_(vector::zero)
 {
     if (!dict.found(geometryKey))
     {
@@ -420,8 +471,10 @@ void Foam::fv::surfaceSamplerBase::initializeFsiGeometry()
         return;
     }
 
-    // The reference is the post-setup configuration: the imported vertices
-    // and face centroids after the static azimuth/tilt/yaw transforms
+    // The reference is the post-setup configuration: the placed vertices
+    // (surfacePoints(): the owner's placement and the static azimuth/tilt/
+    // yaw/pitch transforms, the same ones the face centroids went through)
+    // and the face centroids
     fsiReferencePoints_ = surfacePoints();
     fsiReferenceCentroids_ = positions_;
 

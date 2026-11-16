@@ -32,6 +32,18 @@ Foam::fv::bladeSurfaceSampler::canonicalNodes() const
 }
 
 
+inline bool Foam::fv::bladeSurfaceSampler::bladeRootFrame() const
+{
+    return bladeRootFrame_;
+}
+
+
+inline Foam::scalar Foam::fv::bladeSurfaceSampler::rootOffset() const
+{
+    return rootOffset_;
+}
+
+
 inline const Foam::List<Foam::scalar>&
 Foam::fv::bladeSurfaceSampler::station() const
 {
