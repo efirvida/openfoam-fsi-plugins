@@ -19,6 +19,9 @@
 # loft and findCell fixes). A cell whose run directory already holds a
 # run.json is skipped. Partitions rotate over PARTITIONS (default the four
 # long-job partitions) so no partition is filled while another is free.
+# LABEL_SUFFIX (default empty) is appended to the run label and job name,
+# e.g. LABEL_SUFFIX=-pitchfix LIB_DIR=.../lib-v15-pitchfix-6f27aad for the
+# v1.5 pitch-fix cells (matrix M6).
 set -eu
 
 MODEL=${1:?usage: submit-v14-matrix.sh MODEL [--dry-run] [--only CELLS]}
@@ -39,7 +42,8 @@ FROZEN=${FROZEN:-$ROOT/.worktrees/g3-runs}
 PHASEVI=$FROZEN/turbinesFoam/validation/phaseVI
 LIB_DIR=${LIB_DIR:-$ROOT/turbinesFoam/validation/phaseVI/runs/lib-neartip-6f27aad}
 VARIANT=tip-pitch-dag-sorensen-neartip
-LABEL=var-tip-pitch-dag-sorensen-total-neartip
+LABEL_SUFFIX=${LABEL_SUFFIX:-}
+LABEL=var-tip-pitch-dag-sorensen-total-neartip$LABEL_SUFFIX
 PARTITIONS=${PARTITIONS:-"sequana_cpu sequana_cpu_bigmem sequana_cpu_long sequana_cpu_bigmem_long"}
 EXCLUDE=${EXCLUDE:-"sdumont[6029-6030]"}
 
@@ -88,7 +92,7 @@ for cell in $CELLS; do
     idx=$((i % NPART + 1))
     eval "part=\${$idx}"
     i=$((i + 1))
-    name=m14-$MODEL-$cell
+    name=m14-$MODEL-$cell$LABEL_SUFFIX
     cmd="sbatch --parsable -p $part -J $name --time=$wall --exclude=$EXCLUDE \
 --export=ALL,MODEL=$MODEL,SPEED=$speed,SEQUENCE=$seq,VARIANT=$VARIANT,LABEL=$label,END_REVS=$revs,LIB_DIR=$LIB_DIR \
 --output=runs/$name.out --error=runs/$name.err scripts/slurm/variant-run.slurm"
