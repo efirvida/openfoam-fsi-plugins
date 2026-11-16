@@ -4,6 +4,19 @@
 
 ### Features
 
+#### IEA rotors turn the physical way (T11)
+
+**Files:** `turbinesFoam/validation/iea{15,22}mw/tools/{generate_case.py,blade_geometry.py}`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions*`, `turbinesFoam/validation/iea{15,22}mw/README.md`,
+`turbinesFoam/validation/iea15mw/PROVENANCE.md`, `turbinesFoam/tests/test_iea_rotation_sense.py`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`, `turbinesFoam/tests/test_iea15mw_nacelle.py`.
+
+**Problem:** the rendered IEA rotors used an upwind rotor axis, so they turned counter-clockwise seen from upwind: the
+mirror image of the real rotor (and of the fem-shell frame), which a rotation cannot map to the structural mesh.
+
+**Fix:** the rotor axis is the downwind axis (clockwise seen from upwind); cone `-4`, prebend, sweep, curve angle and
+tower overhang signs follow. Earlier IEA runs are aerodynamically equivalent mirror images.
+
 #### Blade surface in the fem-shell frame; FSI cloud keeps the placement (T12)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`,

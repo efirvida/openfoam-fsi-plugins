@@ -88,7 +88,7 @@ is the 4 deg precone projection of the blade onto the rotor plane.
 | column | meaning |
 |---|---|
 | `r_over_R` | projected radius / R_published; tip -> 1.0 |
-| `radius_m` | `HubRad + BlSpn` (along-blade; tip 120.9699 m). Feed this to the ALM `radius` column together with `coneAngle 4`. |
+| `radius_m` | `HubRad + BlSpn` (along-blade; tip 120.9699 m). Feed this to the ALM `radius` column together with `coneAngle -4` (downwind axis). |
 | `span_m` | AeroDyn `BlSpn` (0 .. 116.99993 m) |
 | `chord_m` | AeroDyn `BlChord` |
 | `twist_deg` | AeroDyn `BlTwist`, positive nose-up towards feather |
@@ -243,14 +243,15 @@ readiness note's proposed 9.0786 is *not* reproduced: it implies 7.6575 rpm, not
 the rated 7.518 rpm (the tests assert both the computed value and this
 discrepancy).
 
-### Precone decision — option (b): physical radius + `coneAngle 4`
+### Precone decision — option (b): physical radius + `coneAngle -4`
 
 The 15 MW rotor has a 4 deg precone. Two representations were considered:
 
 - **(a)** flatten the rotor in-plane: put the *projected* radius in `elementData`
   and set `rotorRadius 120.675`;
 - **(b)** keep the *physical* along-blade radius (`HubRad + BlSpn`, tip
-  120.9699 m) and render `coneAngle 4`, letting the source project it.
+  120.9699 m) and render `coneAngle -4` (negative: the rotor axis is the
+  downwind axis, so the precone leans upwind), letting the source project it.
 
 **Chosen: (b).** `axialFlowTurbineALSource` supports the cone directly —
 `coneAngle` is a documented `lookupOrDefault` key
@@ -278,13 +279,14 @@ by the physics still matches the P0 table.
   set; the **7th `curveAngle`** is an additive turbinesFoam extension (absent in
   legacy 6-column tables) that tilts the element section frame:
   - `radius = HubRad + BlSpn` (physical along-blade radius; cone via
-    `coneAngle 4`);
-  - `axialDistance = -BlCrvAC` (prebend, up to 3.999 m at the tip; `+axis_` is
-    upwind);
-  - `azimuth = asin(BlSwpAC / radius)` (sweep);
+    `coneAngle -4`);
+  - `axialDistance = +BlCrvAC` (prebend, up to 3.999 m upwind at the tip; `+axis_`
+    is downwind);
+  - `azimuth = -asin(BlSwpAC / radius)` (sweep; +BlSwpAC is opposite to the
+    rotation, and the azimuth rotates along it);
   - `chordMount` = section aerodynamic centre; `pitch = -(twist + collective)`
     (AeroDyn also negates `BlTwist`);
-  - `curveAngle = BlCrvAng` (the local prebend slope, up to -5.77 deg at the
+  - `curveAngle = -BlCrvAng` (the local prebend slope, up to -5.77 deg at the
     tip), applied as a rotation of the element frame about the local tangential
     axis.
 
@@ -307,15 +309,35 @@ One `axialFlowTurbineALSource` at `origin (0 0 0)` (the rotor/hub at the
 origin), `verticalDirection (0 0 1)`. `generate_case.py --flow-axis` selects the
 orientation:
 
-- **`y` (default, Aeroelast/FSI)** — `axis (0 -1 0)`, `freeStreamVelocity (0
-  10.659 0)`: fluid in **+Y**, rotor axis **−Y**, blade axis **+Z**, profiles in
+- **`y` (default, Aeroelast/FSI)** — `axis (0 1 0)`, `freeStreamVelocity (0
+  10.659 0)`: fluid in **+Y**, rotor axis **+Y** (downwind), blade axis **+Z**, profiles in
   the XY plane — the Aeroelast frame, so the fluid and structural meshes
   coincide for FSI. The domain is the `R_z(+90°)` image (Y the 20D axis, X the
   8D one).
-- **`x` (OpenFAST/AeroDyn)** — `axis (-1 0 0)`, `freeStreamVelocity (10.659 0
+- **`x` (OpenFAST/AeroDyn)** — `axis (1 0 0)`, `freeStreamVelocity (10.659 0
   0)`: fluid and rotor axis along X, domain elongated in X.
 
 The `elementData` is rotor-relative and does **not** change with the flow axis.
+
+**Rotation sense and frame (S7).** The rendered axis is the **downwind** axis and
+`rotationDirection` stays `1`, so the rotor turns **clockwise seen from upwind**
+(right-handed about the downwind axis): with the wind along +y and +z up the top
+blade moves to **+x**, the leading edge goes first, and `+BlSwpAC` (opposite to
+the rotation) lies at −x. This is the real IEA-15 sense and the fem-shell
+convention (frame `f`: +x chord TE→LE, +y downwind, +z span). Prebend and
+precone lean upwind (−y), the tower stands downwind (`axialDistance =
++overhang`) and the power keeps its sign (omega positive about the axis). The
+committed CSV keeps the legacy upwind-axis columns (`axial_distance_m =
+-BlCrvAC`, `azimuth_deg = +asin(BlSwpAC/r)`, `curve_angle_deg = +BlCrvAng`);
+`blade_geometry.element_rows` maps them to the rendered rows.
+`--rotation cw` (`rotationDirection -1`) only reverses omega without mirroring
+the blade and is not a physical option. Pinned by
+`tests/test_iea_rotation_sense.py`.
+
+> **Runs made before this change are the mirror image** (axis upwind, rotor
+> counter-clockwise seen from upwind, top blade to −x). They are aerodynamically
+> equivalent (inflow, shear, tower and tilt are symmetric about x = 0) but cannot
+> be mapped to the structural frame by a rotation; use the new render for FSI.
 Neutral baseline (both orientations):
 
 - `dynamicStall { active off; }`
@@ -418,7 +440,7 @@ structure the comparison measures:
 
 Both wake regions run one level below the disk (level 2, ~1.9 m at the default
 3) so the wake and the tower shadow are comparable. Downstream is
-`-rotor_axis` — the rotor axis points upwind — so the cylinder points +y for the
+the rotor axis — it points downwind — so the cylinder points +y for the
 default Aeroelast axis and +x for `--flow-axis x`.
 
 **ASM and ASM+mesh on the Dag & Sorensen arm** (`scripts/submit_v14_asm_ds.sh`,

@@ -180,13 +180,15 @@ class TestAlmConventions:
         assert all(len(row) == 7 for row in rows)
         geometry = blade_geometry.read_geometry(GEOMETRY)
         for element, row in zip(rows, geometry, strict=True):
-            assert element[0] == pytest.approx(row["axial_distance_m"], abs=1e-9)
+            # S7: downwind rotor axis, so the prebend, sweep and curve angle
+            # take the opposite sign of the legacy (upwind-axis) CSV columns.
+            assert element[0] == pytest.approx(-row["axial_distance_m"], abs=1e-9)
             assert element[1] == pytest.approx(row["radius_m"], abs=1e-9)
-            assert element[2] == pytest.approx(row["azimuth_deg"], abs=1e-9)
+            assert element[2] == pytest.approx(-row["azimuth_deg"], abs=1e-9)
             assert element[3] == pytest.approx(row["chord_m"], abs=1e-9)
             assert element[4] == pytest.approx(row["chord_mount"], abs=1e-9)
             assert element[5] == pytest.approx(row["pitch_deg"], abs=1e-9)
-            assert element[6] == pytest.approx(row["curve_angle_deg"], abs=1e-9)
+            assert element[6] == pytest.approx(-row["curve_angle_deg"], abs=1e-9)
 
     def test_blade_shape_columns_match_aerodyn(self):
         rows = blade_geometry.read_geometry(GEOMETRY)
@@ -219,22 +221,27 @@ class TestAlmConventions:
         station (``chord_mount == 0.25``) must match to < 5 mm.
         """
         precone = math.radians(-4.0)
-        cone = 4.0
         hub = blade_geometry.HUB_RADIUS
         source = blade_geometry.read_blade_table()
         rows = blade_geometry.read_geometry(GEOMETRY)
-        axis, radial, tangential = (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
-        for row, station in zip(rows, source, strict=True):
+        # S7: OpenFAST frame (wind +x), the rotor axis is DOWNWIND (+x) and the
+        # tangential axis ^ vertical = -y is the (clockwise) direction of motion;
+        # the element rows are the rendered ones (prebend +BlCrvAC, azimuth
+        # -asin(BlSwpAC/r)) and the rendered cone is -4 (upwind).
+        cone = -4.0
+        axis, radial, tangential = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)
+        elements = blade_geometry.element_rows(GEOMETRY)
+        for element, row, station in zip(elements, rows, source, strict=True):
             point = _v_add(
-                _v_scale(axis, row["axial_distance_m"]),
-                _v_scale(radial, row["radius_m"]),
+                _v_scale(axis, element[0]),
+                _v_scale(radial, element[1]),
             )
             point = _v_add(
                 point,
                 _v_scale(tangential, -(row["chord_mount"] - 0.25) * row["chord_m"]),
             )
             point = _v_rot(point, tangential, math.radians(-cone))
-            point = _v_rot(point, axis, math.radians(row["azimuth_deg"]))
+            point = _v_rot(point, axis, math.radians(element[2]))
             aerodyn = _v_add(
                 _v_rot((0.0, 0.0, hub), (0.0, 1.0, 0.0), precone),
                 _v_rot(
@@ -577,7 +584,8 @@ class TestFvOptions:
         assert float(coeffs["rotorRadius"]) == pytest.approx(RATED_RADIUS, abs=1e-4)
         assert [float(v) for v in coeffs["freeStreamVelocity"]] == [0.0, 10.659, 0.0]
         assert [float(v) for v in coeffs["origin"]] == [0.0, 0.0, 0.0]
-        assert [float(v) for v in coeffs["axis"]] == [0.0, -1.0, 0.0]
+        # S7: the DOWNWIND axis (clockwise seen from upwind, physical sense).
+        assert [float(v) for v in coeffs["axis"]] == [0.0, 1.0, 0.0]
         assert [float(v) for v in coeffs["verticalDirection"]] == [0.0, 0.0, 1.0]
 
     def test_three_blades_120_apart(self, fvoptions):
@@ -611,14 +619,14 @@ class TestFvOptions:
         for element, row in zip(rows, geometry, strict=True):
             assert len(element) == 7
             assert float(element[0]) == pytest.approx(
-                row["axial_distance_m"], abs=1e-6
+                -row["axial_distance_m"], abs=1e-6
             )
             assert float(element[1]) == pytest.approx(row["radius_m"], abs=1e-6)
-            assert float(element[2]) == pytest.approx(row["azimuth_deg"], abs=1e-6)
+            assert float(element[2]) == pytest.approx(-row["azimuth_deg"], abs=1e-6)
             assert float(element[3]) == pytest.approx(row["chord_m"], abs=1e-6)
             assert float(element[4]) == pytest.approx(row["chord_mount"], abs=1e-6)
             assert float(element[5]) == pytest.approx(row["pitch_deg"], abs=1e-6)
-            assert float(element[6]) == pytest.approx(row["curve_angle_deg"], abs=1e-6)
+            assert float(element[6]) == pytest.approx(-row["curve_angle_deg"], abs=1e-6)
 
     def test_element_twist_sign(self, fvoptions):
         rows = _coeffs(fvoptions)["blades"]["blade1"]["elementData"]
@@ -636,7 +644,8 @@ class TestFvOptions:
         # Option (b): the physical along-blade radius, coned by 4 deg.
         assert tip == pytest.approx(120.9699, abs=1e-3)
         assert tip > float(coeffs["rotorRadius"])
-        assert float(coeffs["coneAngle"]) == pytest.approx(4.0)
+        # S7: downwind rotor axis, so the upwind precone is negative.
+        assert float(coeffs["coneAngle"]) == pytest.approx(-4.0)
         projected = tip * math.cos(math.radians(4.0))
         assert projected == pytest.approx(float(coeffs["rotorRadius"]), abs=1e-3)
 
@@ -733,14 +742,14 @@ class TestCaseSkeleton:
         )
 
     def test_flow_axis_y_points_flow_and_rotor_along_y(self, tmp_path):
-        """The Aeroelast/FSI orientation: fluid +Y, rotor axis -Y, blade axis +Z."""
+        """The Aeroelast/FSI orientation: fluid +Y, rotor axis +Y (downwind), blade axis +Z."""
         case_dir = tmp_path / "y"
         assert (
             generate_case.main(["--case-dir", str(case_dir), "--flow-axis", "y"])
             == 0
         )
         fv = (case_dir / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (0 -1 0);" in fv
+        assert "axis (0 1 0);" in fv
         assert "verticalDirection (0 0 1);" in fv
         assert "freeStreamVelocity (0 10.659 0);" in fv
         u = (case_dir / "0.org" / "U").read_text(encoding="utf-8")
@@ -758,7 +767,7 @@ class TestCaseSkeleton:
 
     def test_default_flow_axis_is_aeroelast_y(self):
         fv = (CASE_DIR / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (0 -1 0);" in fv
+        assert "axis (0 1 0);" in fv
         assert "freeStreamVelocity (0 10.659 0);" in fv
 
     def test_tower_alm_is_included_from_the_windio_tower(self, fvoptions):
@@ -786,17 +795,17 @@ class TestCaseSkeleton:
 
     def test_tower_is_offset_downwind_by_the_windio_overhang(self, fvoptions):
         # Rotor at the origin: the tower (yaw axis) is one WindIO overhang
-        # downwind, so axialDistance = -overhang (the rotor axis points upwind).
+        # downwind, so axialDistance = +overhang (the rotor axis points downwind).
         overhang = blade_geometry.read_tower_overhang()
         assert overhang == pytest.approx(12.0313, abs=1e-3)
         rows = _coeffs(fvoptions)["tower"]["elementData"]
         for row in rows:
-            assert float(row[0]) == pytest.approx(-overhang, abs=1e-9)
+            assert float(row[0]) == pytest.approx(overhang, abs=1e-9)
 
     def test_rotation_defaults_to_ccw(self, tmp_path):
-        # The physical rotation sense is not yet pinned to the CCBlade label (a
-        # naive flip inverts the rotor thrust), so the default stays the
-        # turbinesFoam ccw convention; --rotation cw is available but unused.
+        # rotationDirection +1 about the downwind axis is the physical sense
+        # (clockwise seen from upwind, S7); --rotation cw only reverses omega
+        # without mirroring the blade and is not a physical option.
         fv = (CASE_DIR / "system" / "fvOptions").read_text(encoding="utf-8")
         assert "rotationDirection 1;" in fv
         case_dir = tmp_path / "cw"
@@ -1120,7 +1129,7 @@ class TestCaseSkeleton:
             == 0
         )
         fv = (case_dir / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (-1 0 0);" in fv
+        assert "axis (1 0 0);" in fv
         assert "freeStreamVelocity (10.659 0 0);" in fv
         u = (case_dir / "0.org" / "U").read_text(encoding="utf-8")
         assert "uniform (10.659 0 0)" in u

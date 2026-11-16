@@ -289,20 +289,28 @@ def element_rows(
 
     The radius is the along-blade radius (``HubRad + span``); the case should
     apply ``coneAngle`` 4 deg so the ALM projects it onto the rotor plane.
-    ``axialDistance`` is the prebend (``-BlCrvAC``), ``azimuth`` the sweep and
+    ``axialDistance`` is the prebend (``+BlCrvAC``), ``azimuth`` the sweep and
     ``curveAngle`` the AeroDyn ``BlCrvAng`` section tilt (the 7th column is
     additive: a 6-column table keeps the legacy zero curve angle).
+
+    The rotor axis is the DOWNWIND axis (S7: the rotor turns clockwise seen
+    from upwind, right-handed about the downwind axis), so ``+axis`` is
+    downwind and ``azimuth``/``curveAngle`` (rotations about the axis and about
+    the tangential ``axis ^ vertical``, both along the rotation) take the sign
+    opposite to the committed CSV columns ``axial_distance_m``, ``azimuth_deg``
+    and ``curve_angle_deg``, which keep the legacy upwind-axis convention
+    (``-BlCrvAC``, ``+asin(BlSwpAC/r)``): +BlSwpAC is opposite to the rotation.
     """
     rows = read_geometry(path)
     return [
         [
-            row["axial_distance_m"],
+            -row["axial_distance_m"],
             row["radius_m"],
-            row["azimuth_deg"],
+            -row["azimuth_deg"],
             row["chord_m"],
             row["chord_mount"],
             -(row["twist_deg"] + collective_pitch_deg),
-            row["curve_angle_deg"],
+            -row["curve_angle_deg"],
         ]
         for row in rows
     ]

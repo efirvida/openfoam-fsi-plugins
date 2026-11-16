@@ -76,9 +76,13 @@ horizontal, the tower is kept; `generate_case.py --shaft-tilt on` tilts the nace
 ## Conventions (identical to IEA-15)
 
 - ALM element rows `(axialDistance radius azimuth chord chordMount pitch
-  curveAngle)`, radius = `HubRad + BlSpn` with `coneAngle 4`.
+  curveAngle)`, radius = `HubRad + BlSpn` with `coneAngle -4` (downwind rotor axis, upwind precone).
 - `chordMount` = section aerodynamic centre (0.5 root cylinder, 0.25 airfoils).
-- `pitch = -(BlTwist + collective)`; prebend `axialDistance = -BlCrvAC`.
+- `pitch = -(BlTwist + collective)`; prebend `axialDistance = +BlCrvAC`, `azimuth = -asin(BlSwpAC/r)`,
+  `curveAngle = -BlCrvAng` (S7: the rotor axis is the downwind axis, the rotor turns
+  clockwise seen from upwind, top blade to +x with the wind along +y; runs made
+  before this change are the mirror image, aerodynamically equivalent; see
+  `../iea15mw/README.md`, "Rotation sense and frame").
 - `Cm` passed through unchanged; `liftReCorrExp 0` in every polar.
 
 ## OpenFAST code-to-code reference (T2)

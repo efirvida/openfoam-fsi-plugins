@@ -229,16 +229,21 @@ def element_rows(
 ) -> list[list[float]]:
     """turbinesFoam blade rows ``(axialDistance radius azimuth chord chordMount
     pitch curveAngle)`` for the committed geometry (along-blade radius, to be
-    used with ``coneAngle 4``)."""
+    used with ``coneAngle -4``: upwind precone about the downwind rotor axis).
+
+    The rotor axis is the downwind axis (S7, clockwise seen from upwind), so the
+    prebend is ``+BlCrvAC`` and the azimuth (sweep) and curveAngle rotations
+    take the sign opposite to the legacy CSV columns (see the IEA-15
+    ``blade_geometry.element_rows``)."""
     return [
         [
-            row["axial_distance_m"],
+            -row["axial_distance_m"],
             row["radius_m"],
-            row["azimuth_deg"],
+            -row["azimuth_deg"],
             row["chord_m"],
             row["chord_mount"],
             -(row["twist_deg"] + collective_pitch_deg),
-            row["curve_angle_deg"],
+            -row["curve_angle_deg"],
         ]
         for row in read_geometry(path)
     ]

@@ -231,7 +231,7 @@ def test_generated_case_is_not_stale():
 def test_generated_case_uses_iea22_values():
     text = (PACKAGE / "case" / "system" / "fvOptions").read_text(encoding="utf-8")
     assert "rotorRadius 142;" in text
-    assert "coneAngle 4;" in text
+    assert "coneAngle -4;" in text  # S7: downwind axis, upwind precone
     assert "freeStreamVelocity (0 11.134927 0);" in text
     assert "tipSpeedRatio 9.1532" in text
     assert text.count("polar_") >= 59 and "polar_58" in text and "polar_59" not in text

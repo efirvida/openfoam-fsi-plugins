@@ -47,3 +47,17 @@ python turbinesFoam/validation/iea15mw/scripts/buildPolars.py --check
 - The AirfoilInfo polars are the 2-D tables, with **no** 3-D stall-delay
   correction (the WindIO sections say so explicitly). The 3-D-corrected HAWC2
   polars are a separate sensitivity file and are not used here.
+
+## Rotation sense (S7, fsi-surface-pressure-forces T11)
+
+The case generator renders the rotor axis downwind (`axis` = inflow direction,
+`rotationDirection 1`, `coneAngle -4`, `axialDistance = +BlCrvAC`, `azimuth =
+-asin(BlSwpAC/r)`, `curveAngle = -BlCrvAng`, tower `axialDistance =
++overhang`), so the rotor turns clockwise seen from upwind like the real IEA-15
+and the fem-shell structural model. Every run rendered before this change (axis
+upwind, counter-clockwise from upwind, top blade to -x) is the **mirror image**
+of the real rotor: aerodynamically equivalent (inflow, shear, tower and tilt are
+symmetric about x = 0), so existing results, the v1.4 record included, stay
+valid, but their geometry cannot be mapped to the structural frame by a
+rotation. The committed `data/iea15mw_blade.csv` is unchanged (legacy columns);
+`blade_geometry.element_rows` applies the sign mapping.
