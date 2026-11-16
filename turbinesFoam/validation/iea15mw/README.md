@@ -561,3 +561,7 @@ coefficients, the outboard tangential excess).
 See `PROVENANCE.md`: the `Re = 3.0e6` header is nominal for all 50 stations
 (the WindIO per-section Re differs), and the polars are the 2-D tables with no
 3-D stall-delay correction.
+
+## Chordwise Cp tables (FSI surface forces)
+
+`data/airfoil-cp/` holds XFOIL Cp_upper/Cp_lower tables per airfoil of the WindIO yaml (`chordwiseCp` format) and `stations_airfoils.csv`, the per-station airfoil pair and blend weight; thick, flatback and circular airfoils have no table (fallback list in `fallback.csv`). See `data/airfoil-cp/PROVENANCE.md`.

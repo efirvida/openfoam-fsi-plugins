@@ -17,6 +17,9 @@ Output : one CSV, one row per (alpha, re, surface, station):
          A non-converged alpha has converged=0 and EMPTY cp/cl/cd/cm/cn_int:
          it is flagged, never filled.
 
+--smooth runs XFOIL's MDES FILT/EXEC on the loaded coordinates (default off, so
+existing tables are unchanged).
+
 Solver lookup: --xfoil, $XFOIL_BIN, <repo>/.tools/xfoil/bin/xfoil, PATH.
 Install with turbinesFoam/validation/tools/install_xfoil.sh.
 Exit codes: 0 ok (non-converged alphas are reported on stderr), 2 usage or
@@ -140,9 +143,11 @@ def march_order(alphas):
     return pos, neg
 
 
-def build_script(geom, cp_files, polar, re, mach, ncrit, xtr, panels, iters, branch):
+def build_script(geom, cp_files, polar, re, mach, ncrit, xtr, panels, iters, branch, smooth=False):
     s = ["plop", "g", ""]
     s += [geom[0]]
+    if smooth:  # XFOIL MDES Hanning filter of the Fourier spectrum (noisy CFD-derived coordinates)
+        s += ["mdes", "filt", "exec", ""]
     if panels:
         s += ["ppar", f"n {panels}", "", ""]
     s += ["pane", "oper", f"mach {mach:g}", f"visc {re:.0f}", f"iter {iters}",
@@ -206,7 +211,7 @@ def run_one_re(solver, geom, re, alphas, a, tmp, timeout):
             write_selig(*geom[1], bt / "airfoil.dat")
         script = build_script(geom, cp_files, polar, re, a.mach, a.ncrit,
                               (a.xtr_upper, a.xtr_lower) if a.forced else None,
-                              a.panels, a.iter, branch)
+                              a.panels, a.iter, branch, a.smooth)
         try:
             subprocess.run([solver], input=script, text=True, cwd=bt, timeout=timeout,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
@@ -242,6 +247,9 @@ def main(argv=None):
     p.add_argument("--stations", type=int, default=101, help="x/c stations, cosine spaced 0..1 (default 101)")
     p.add_argument("--panels", type=int, default=160, help="XFOIL panel count (default 160, 0 = keep)")
     p.add_argument("--iter", type=int, default=200, help="viscous iterations per alpha (default 200)")
+    p.add_argument("--smooth", action="store_true",
+                   help="smooth the coordinates with XFOIL MDES FILT before paneling (default off); "
+                        "needed for noisy CFD-derived shapes at Re > 1e6, changes the geometry slightly")
     p.add_argument("--timeout", type=float, default=900, help="solver timeout per Re, s")
     p.add_argument("--xfoil", help="path to xfoil binary")
     p.add_argument("-o", "--output", required=True, help="output CSV")

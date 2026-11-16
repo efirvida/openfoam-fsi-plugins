@@ -221,3 +221,24 @@ listed on stderr. Options: `--mach`, `--ncrit`, `--xtr-upper/--xtr-lower` (force
 transition), `--panels`, `--iter`, `--xfoil`/`$XFOIL_BIN`. Missing solver: exit 2
 with install hint. Used by `phaseVI/data/airfoil-cp/` (S809, see its
 `PROVENANCE.md`). Tests: `turbinesFoam/tests/test_airfoil_cp_table.py`.
+
+Option `--smooth` runs XFOIL's `MDES FILT` on the loaded coordinates before paneling
+(default off, tables unchanged); needed for CFD-derived shapes at Re >= 3e6.
+
+### `windio_airfoils.py` — WindIO airfoils to per-airfoil Cp tables and the span map
+
+```sh
+python3 turbinesFoam/validation/tools/windio_airfoils.py list IEA-15-240-RWT.yaml
+python3 turbinesFoam/validation/tools/windio_airfoils.py export  W.yaml OUTDIR
+python3 turbinesFoam/validation/tools/windio_airfoils.py stations W.yaml --blade-csv iea15mw/data/iea15mw_blade.csv -o st.csv --rpm 7.518 --wind 10.659
+python3 turbinesFoam/validation/tools/windio_airfoils.py tables  W.yaml --out-dir DIR --re 3e6,6e6,1e7,1.5e7,2e7 --alpha-start -8 --alpha-stop 16 --smooth
+```
+
+Reads WindIO 1.x (`outer_shape_bem.airfoil_position`) and 2.x (`outer_shape.airfoils[]`).
+`list` gives relative thickness, trailing-edge gap and table/fallback status
+(`circular`, `thick` > 0.35, `flatback` gap > 0.03 c; no table, never closed);
+`export` writes normalised coordinates; `stations` writes per blade station the
+airfoil pair and linear blend weight; `tables` runs `airfoil_cp_table.py` per eligible
+airfoil and Re and writes `<name>_cp.csv/.foam`, `convergence.csv`, `fallback.csv`.
+Used by `iea15mw/data/airfoil-cp/` and `iea22mw/data/airfoil-cp/` (see their
+`PROVENANCE.md`). Tests: `turbinesFoam/validation/tools/tests/`.

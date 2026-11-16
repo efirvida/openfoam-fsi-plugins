@@ -142,3 +142,7 @@ per-step cost grows with the wake (1.1 s at step 68, 4.2 s at step 377), 917 s f
 
 BEM rated reference (fast, 4 s): `analysis/spanwise-references.csv` (`openfast-bem` block, 177 rows) and
 `analysis/bem-rated-metrics.json` (Cp 0.45243, Ct 0.64171).
+
+## Chordwise Cp tables (FSI surface forces)
+
+`data/airfoil-cp/` holds XFOIL Cp_upper/Cp_lower tables per airfoil of the WindIO yaml (`chordwiseCp` format) and `stations_airfoils.csv`, the per-station airfoil pair and blend weight; thick, flatback and circular airfoils have no table (fallback list in `fallback.csv`). See `data/airfoil-cp/PROVENANCE.md`.

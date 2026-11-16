@@ -1,0 +1,10 @@
+airfoil,relative_thickness,te_gap,reason
+FFA-W3-360,0.360,0.0290,thick
+SNL-FFA-W3-420FB,0.420,0.0905,flatback;thick
+SNL-FFA-W3-480FB,0.468,0.1400,flatback;thick
+SNL-FFA-W3-560FB,0.563,0.2000,flatback;thick
+FB60,0.600,0.2360,flatback;thick
+FB70,0.700,0.3380,flatback;thick
+FB80,0.800,0.3900,flatback;thick
+FB90,0.900,0.3198,flatback;thick
+circular,1.000,0.0040,circular
