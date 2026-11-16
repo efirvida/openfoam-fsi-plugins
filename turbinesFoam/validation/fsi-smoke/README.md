@@ -21,8 +21,10 @@ stable. It is not a validation of the structural response.
 
 ```
 precice-config.xml          two participants, nearest-neighbor mapping
+precice-config-femshell.xml fem-shell contract (Fluid/Solid, Global*Mesh)
 dummy-solid/
     solverdummy.cpp         mock structural participant (preCICE)
+    fluidstub.cpp           fluid stand-in for the fem-shell contract tests
     build.sh                build with GCC 14 (matching libstdc++)
 tools/
     stl_vertices.py         unique binary-STL vertices -> coordinates file
@@ -244,6 +246,74 @@ On top of the rendered ASM-MESH base case:
        }
    }
    ```
+
+## Fem-shell contract (`--contract femshell`, opt-in)
+
+The fluid side of `contract femShell` (S8/S10/S11/S12 of
+`odd/tasks/fsi-surface-pressure-forces.md`) and the fem-shell solver
+(`fem-shell/tests/exp_feedback_off/precice-config.xml`) exchange, with the
+names of that file (Velocity is not used):
+
+| mesh | data | direction | mapping |
+|---|---|---|---|
+| `Fluid-Mesh` / `Solid-Mesh` | `Force` (N, inertial axes expressed in the frame f axes at theta = 0) | Fluid -> Solid | nearest-neighbor, conservative |
+| | `Displacement` (elastic `R_s(th) u`, no rigid rotation) | Solid -> Fluid | nearest-neighbor, consistent |
+| `GlobalFluidMesh` / `GlobalSolidMesh` (one vertex at 0 0 0) | `Theta` (rad), `AngularVelocity` (rad/s) | Solid -> Fluid, `initialize="true"` | nearest-neighbor |
+
+`precice-config-femshell.xml` is `parallel-implicit` (Fluid first) with Aitken
+on `Displacement`. The fluid mesh is blade 1 in the blade frame f at theta = 0,
+written by the sampler to `coords-blade1.dat`; the solid mesh is the same
+coordinates (exact nearest-neighbor mapping). `R_s(th)` is the right-handed
+Rodrigues rotation about the solid axis (default 0 1 0), no translation.
+
+```sh
+# case: blade 1 coupled, blades 2/3 copy its deformation, Theta drives the rotor
+python3 scripts/wire_case.py --run-dir <run> --blades 1 --contract femshell --root-offset <hubRadius>
+```
+
+`wire_case.py --contract femshell` writes into `system/fvOptions`: blade 1
+`surfaceFrame bladeRoot; surfaceRootOffset <hubRadius>;` and
+`fsi { contract femShell; coordinateFile ...; ... }` (inherited by blades 2/3),
+which then get `#remove fsi; fsi { contract femShell; deformationFrom blade1; }`;
+the turbine coefficients get `fsiRotor { thetaField Theta; omegaField
+AngularVelocity; }`. `system/preciceDict` (participant `Fluid`) has the
+`Fluid-Mesh` pointCloud interface (Force write, Displacement read) and a
+`globalData` interface on `GlobalFluidMesh` reading `Theta` and
+`AngularVelocity` into the Time-registry fields of those names. It requires
+`--blades 1`, `--root-offset` and the default nearest-neighbor mapping, and
+needs the `axialFlowTurbineALSourceCoeffs` block; the legacy path is unchanged.
+
+Dummy solid:
+
+```sh
+solverdummy precice-config.xml Solid solid-meshes.dat solid-trace.dat \
+    --contract femshell [--omega <rad/s>] [--theta0 <rad>] [--solid-axis 0,1,0] [--rigid SPEC]
+```
+
+The meshes file names the blade mesh `Solid-Mesh` (wire_case does). The dummy
+publishes `Theta = theta0 + omega * t_end_of_window` and `AngularVelocity =
+omega` (initial data theta0/omega), reads `Force`, takes
+`F_body = R_s(th)^T F`, `u_body = 1e-6 F_body` (clamped at 1e-2 m; with
+`--rigid` the rigid motion is defined in the body frame) and writes
+`Displacement = R_s(th) u_body`. Its trace (17 significant digits) appends
+`th Fbx Fby Fbz ubx uby ubz` to the legacy columns; the legacy trace is
+unchanged.
+
+```sh
+python3 scripts/check_coupling.py <run> --contract femshell --force-lag 1 --relaxed-displacement
+```
+
+checks in the body frame: the solid's body force sum and moment (about the
+origin of f) equal the fluid-side ones (fluid trace forces, assumed to be the
+written `Force`, rotated by `R_s(th)^T` with the solid's `th`, reference
+coordinates from `coords-blade1.dat`); the solid mesh coordinates equal the
+coordinate file; `Displacement == R_s(th) u_body`. The fluid cloud does not
+rotate in this contract, so the rotation check is skipped. `--force-lag 1`
+accounts for the parallel scheme (the solid's first iteration reads zero);
+`--relaxed-displacement` skips the point-wise fluid-vs-solid displacement
+equality, which Aitken/IQN relaxation breaks. `tests/test_fsi_femshell_wiring.py`
+builds the dummy and `fluidstub` into a temp directory and runs them against
+`precice-config-femshell.xml` (skipped without preCICE/GCC 14).
 
 ## Run
 

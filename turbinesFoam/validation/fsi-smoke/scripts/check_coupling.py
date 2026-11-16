@@ -65,6 +65,26 @@ the solid trace): the preCICE meshes are fixed at their initial coordinates.
                    has only force columns (the uniform export): the moment vs
                    CSV is then skipped.
 
+  --relaxed-displacement  skip the point-wise fluid-vs-solid displacement
+                   equality (acceleration relaxes what the fluid reads).
+  --force-lag N    solid reads the force the fluid wrote N trace blocks earlier
+                   (parallel-implicit: 1); default 0, unchanged.
+  --contract femshell   fem-shell contract run (dummy solid --contract femshell,
+                   fluid `contract femShell`; mesh Solid-Mesh, blade 1 only).
+                   The fluid vertices stay in the blade frame f (no rotation
+                   check) and, in the body frame f (F_body = R_s(th)^T F, th
+                   and the body columns from the solid trace, R_s the
+                   right-handed rotation about --solid-axis, default 0,1,0):
+                     - the solid's body-frame force sum and moment about the
+                       origin of f equal the fluid-side totals computed from
+                       the fluid trace and the reference cloud
+                       (--tol-force-sum, --tol-moment);
+                     - the solid mesh coordinates are identical to the fluid
+                       coordinate file coords-blade1.dat (exact nearest-
+                       neighbor mapping, --tol-coords);
+                     - the written Displacement equals R_s(th) u_body
+                       (--tol-disp-frame).
+
 Exit code 0 if every check passes, 1 otherwise.
 
 Usage:
@@ -74,6 +94,8 @@ Usage:
         [--co-rotate [--pivots-from DIR] [--tol-partition R] [--tol-cum R]
          [--tol-peak R] [--tol-patch-moment R]]
         [--rigid SPEC [--tol-rigid M]]
+        [--contract femshell [--solid-axis x,y,z] [--tol-coords M]
+         [--tol-disp-frame M]]
 """
 
 from __future__ import annotations
@@ -718,6 +740,107 @@ def rigid_check(args, rigid, fluid) -> bool:
     return ok
 
 
+def read_femshell_solid_trace(path: Path):
+    """{mesh: {step: [dict(F, u, x, th, Fb, ub)]}} of a femshell solid trace.
+
+    Columns: step mesh point Fx Fy Fz ux uy uz x y z th Fbx Fby Fbz ubx uby ubz
+    """
+    out: dict[str, dict[int, list]] = {}
+    for line in path.read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        v = line.split()
+        if len(v) < 19:
+            raise SystemExit(
+                "check_coupling: --contract femshell needs the 19-column "
+                "solid trace of 'solverdummy --contract femshell'")
+        f = [float(x) for x in v[3:]]
+        out.setdefault(v[1], {}).setdefault(int(v[0]), []).append({
+            "F": tuple(f[0:3]), "u": tuple(f[3:6]), "x": tuple(f[6:9]),
+            "th": f[9], "Fb": tuple(f[10:13]), "ub": tuple(f[13:16])})
+    return out
+
+
+def femshell_check(args, run, fluid, solid_file, solid_axis) -> bool:
+    """Body-frame checks of the fem-shell contract (module doc)."""
+    ok = True
+    solid = read_femshell_solid_trace(solid_file)
+    for idx, blocks in fluid.items():
+        if idx != 1:
+            print(f"  FAIL: Blade{idx}: the fem-shell contract couples blade 1 only")
+            ok = False
+            continue
+        ssteps = solid.get("Solid-Mesh", {})
+        if not ssteps:
+            print("FAIL: no solid trace for Solid-Mesh")
+            return False
+        ref = read_reference_cloud(run, idx)
+        if ref is None:
+            print(f"FAIL: coords-blade{idx}.dat (the fluid coordinate file) not found")
+            return False
+
+        worst_c = worst_fs = worst_m = worst_d = 0.0
+        n_checked = 0
+        for step in sorted(ssteps):
+            rows = ssteps[step]
+            if step >= len(blocks):
+                break
+            if step < args.force_lag:
+                continue  # parallel scheme: the solid has not received a force yet
+            t, _, F, _ = blocks[step - args.force_lag]
+            if len(rows) != len(ref) or len(F) != len(ref):
+                print(f"FAIL: step {step}: {len(F)} fluid / {len(rows)} solid "
+                      f"vertices vs {len(ref)} in the coordinate file")
+                return False
+            th = rows[0]["th"]
+            # coordinates: exact nearest-neighbor mapping
+            for r, p in zip(rows, ref):
+                worst_c = max(worst_c, vnorm(vsub(r["x"], p)))
+            # displacement = R_s(th) u_body
+            for r in rows:
+                worst_d = max(worst_d, vnorm(vsub(
+                    r["u"], _rot(r["ub"], solid_axis, th))))
+            # force sum and moment about the origin of f, body frame
+            fb_fluid = [_rot(f, solid_axis, -th) for f in F]
+            fs_f = [sum(c[d] for c in fb_fluid) for d in range(3)]
+            fs_s = [sum(r["Fb"][d] for r in rows) for d in range(3)]
+            m_f = [0.0] * 3
+            m_s = [0.0] * 3
+            fscale = max(sum(vnorm(f) for f in fb_fluid), 1e-12)
+            mscale = max(sum(vnorm(p) * vnorm(f) for p, f in zip(ref, fb_fluid)), 1e-12)
+            for p, f, r in zip(ref, fb_fluid, rows):
+                m_f = vadd(m_f, vcross(p, f))
+                m_s = vadd(m_s, vcross(r["x"], r["Fb"]))
+            worst_fs = max(worst_fs, vnorm(vsub(fs_f, fs_s)) / fscale)
+            worst_m = max(worst_m, vnorm(vsub(m_f, m_s)) / mscale)
+            n_checked += 1
+
+        print(f"  Blade{idx} (femshell, {n_checked} windows): body force sum "
+              f"error {worst_fs:.3e}, body moment error {worst_m:.3e}, "
+              f"solid vs fluid coordinates {worst_c:.3e} m, "
+              f"Displacement vs R(th)u_body {worst_d:.3e} m")
+        if n_checked == 0:
+            print(f"  FAIL: Blade{idx} no common window to check")
+            ok = False
+        if worst_fs > args.tol_force_sum:
+            print(f"  FAIL: Blade{idx} body-frame force sum differs between "
+                  f"fluid and solid ({worst_fs:.3e} > {args.tol_force_sum:.3e})")
+            ok = False
+        if worst_m > args.tol_moment:
+            print(f"  FAIL: Blade{idx} body-frame moment differs between "
+                  f"fluid and solid ({worst_m:.3e} > {args.tol_moment:.3e})")
+            ok = False
+        if worst_c > args.tol_coords:
+            print(f"  FAIL: Blade{idx} solid mesh coordinates differ from the "
+                  f"fluid coordinate file ({worst_c:.3e} > {args.tol_coords:.3e} m)")
+            ok = False
+        if worst_d > args.tol_disp_frame:
+            print(f"  FAIL: Blade{idx} Displacement is not R_s(th) u_body "
+                  f"({worst_d:.3e} > {args.tol_disp_frame:.3e} m)")
+            ok = False
+    return ok
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run_dir", type=Path)
@@ -728,6 +851,14 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--disp-lag", type=int, default=1,
                     help="window lag between the solid's written and the "
                          "fluid's read displacement (1 for serial-explicit)")
+    ap.add_argument("--force-lag", type=int, default=0,
+                    help="window lag between the force the fluid writes and "
+                         "the one the solid reads (1 for a parallel scheme, "
+                         "where the solid's first iteration reads zero)")
+    ap.add_argument("--relaxed-displacement", action="store_true",
+                    help="the coupling accelerates Displacement (Aitken/IQN): "
+                         "the fluid reads the relaxed value, so skip the "
+                         "point-wise fluid-vs-solid displacement equality")
     ap.add_argument("--non-matching", action="store_true",
                     help="the solid mesh is not the fluid cloud: skip the "
                          "point-wise force/displacement comparisons")
@@ -770,7 +901,19 @@ def main(argv: list[str]) -> int:
                     help="rigid-body displacement mode, see the module doc")
     ap.add_argument("--tol-rigid", type=float, default=1e-9,
                     help="absolute rigid displacement error [m]")
+    ap.add_argument("--contract", choices=("legacy", "femshell"), default="legacy",
+                    help="femshell: fem-shell contract body-frame checks")
+    ap.add_argument("--solid-axis", default="0,1,0",
+                    help="--contract femshell: rotation axis of R_s")
+    ap.add_argument("--tol-coords", type=float, default=1e-9,
+                    help="--contract femshell: solid vs fluid coordinates [m]")
+    ap.add_argument("--tol-disp-frame", type=float, default=1e-12,
+                    help="--contract femshell: |Displacement - R_s u_body| [m]")
     args = ap.parse_args(argv[1:])
+    femshell = args.contract == "femshell"
+    solid_axis = tuple(float(x) for x in args.solid_axis.split(","))
+    sn = math.sqrt(sum(x * x for x in solid_axis))
+    solid_axis = tuple(x / sn for x in solid_axis)
     rigid = parse_rigid(args.rigid) if args.rigid else None
 
     run = args.run_dir.resolve()
@@ -807,7 +950,7 @@ def main(argv: list[str]) -> int:
     print(f"check: {len(fluid_files)} fluid blade(s), {n_windows} coupled windows")
 
     for idx, blocks in fluid.items():
-        mesh = f"Blade{idx}-Solid"
+        mesh = "Solid-Mesh" if femshell else f"Blade{idx}-Solid"
         ssteps = solid.get(mesh, {})
         if not ssteps:
             print(f"FAIL: no solid trace for {mesh}")
@@ -821,6 +964,9 @@ def main(argv: list[str]) -> int:
 
         for step in range(min(n_windows, len(blocks))):
             t, pts, F, U = blocks[step]
+            if step < args.force_lag:
+                continue
+            F = blocks[step - args.force_lag][2]
             sdata = ssteps.get(step)
             if sdata is None:
                 continue
@@ -870,7 +1016,8 @@ def main(argv: list[str]) -> int:
             print(f"  FAIL: {mesh} force is not conserved point by point "
                   f"({max_force_err:.3e} > {args.tol_rel:.3e})")
             ok = False
-        if max_disp_err > max(1e-12, args.tol_rel * max(max_u, 1.0)):
+        if (max_disp_err > max(1e-12, args.tol_rel * max(max_u, 1.0))
+                and not args.relaxed_displacement):
             print(f"  FAIL: {mesh} displacement does not match the fluid field "
                   f"({max_disp_err:.3e} m)")
             ok = False
@@ -881,7 +1028,9 @@ def main(argv: list[str]) -> int:
             print(f"  FAIL: {mesh} displacement is zero: the blade did not move")
             ok = False
 
-    if args.conservation:
+    if femshell:
+        ok = femshell_check(args, run, fluid, solid_file, solid_axis) and ok
+    elif args.conservation:
         ok = conservation(args, run, solid_file, fluid, solid, axis, origin) and ok
 
     if rigid is not None:
@@ -889,7 +1038,7 @@ def main(argv: list[str]) -> int:
 
     # Rotation: the fluid vertices must rotate about the axis
     for idx, blocks in fluid.items():
-        if len(blocks) < 2:
+        if len(blocks) < 2 or femshell:  # femshell: the fluid cloud stays in f
             continue
         _, pts0, _, _ = blocks[0]
         _, pts1, _, _ = blocks[-1]

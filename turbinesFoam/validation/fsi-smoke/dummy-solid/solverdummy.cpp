@@ -30,6 +30,18 @@
   is then ignored for the displacement, so the consistent displacement map to
   the fluid can be checked (check_coupling.py --rigid).
 
+  --contract femshell [--omega W] [--theta0 T] [--solid-axis ax,ay,az]
+  switches to the fem-shell preCICE contract (participant "Solid", see
+  precice-config-femshell.xml): the mesh of the meshes file is the blade in
+  its frame f at theta = 0 (give it the name Solid-Mesh) and a single-vertex
+  GlobalSolidMesh at (0 0 0) publishes Theta = theta0 + omega * t_end_of_window
+  [rad] and AngularVelocity = omega [rad/s] (initial data at t = 0). The Force
+  read is in inertial axes: F_body = R_s(th)^T F, u_body = kSpring * F_body
+  (clamped; or the --rigid motion defined in the body frame) and the
+  Displacement written is R_s(th) u_body (elastic part only, no translation).
+  R_s is the right-handed Rodrigues rotation about --solid-axis (default
+  0,1,0). Defaults: omega 0, theta0 0.
+
   The optional traceFile receives, per time window and per point, the
   received force, the written displacement and the node position (the
   correctness checker compares it against the fluid-side trace).
@@ -185,16 +197,98 @@ bool parseRigid(const std::string& spec, RigidMotion& rm)
     return true;
 }
 
+struct Contract
+{
+    bool femshell = false;
+    double omega = 0.0;
+    double theta0 = 0.0;
+    double axis[3] = {0.0, 1.0, 0.0};
+};
+
+// Right-handed Rodrigues rotation of v about the unit axis a by angle
+void rotate(const double* a, double angle, const double* v, double* out)
+{
+    const double cr[3] = {
+        a[1] * v[2] - a[2] * v[1],
+        a[2] * v[0] - a[0] * v[2],
+        a[0] * v[1] - a[1] * v[0]};
+    const double ad = a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+    const double cs = std::cos(angle);
+    const double sn = std::sin(angle);
+    for (int d = 0; d < 3; d++)
+    {
+        out[d] = v[d] * cs + cr[d] * sn + a[d] * ad * (1.0 - cs);
+    }
+}
+
+bool parseAxis(const std::string& spec, double* axis)
+{
+    std::vector<double> v;
+    std::istringstream ss(spec);
+    std::string tok;
+    while (std::getline(ss, tok, ','))
+    {
+        v.push_back(std::stod(tok));
+    }
+    if (v.size() != 3)
+    {
+        return false;
+    }
+    const double n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (n == 0.0)
+    {
+        return false;
+    }
+    for (int d = 0; d < 3; d++)
+    {
+        axis[d] = v[d] / n;
+    }
+    return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     // Split the optional "--rigid SPEC" out of the positional arguments
     RigidMotion rigid;
+    Contract contract;
     std::vector<std::string> pos;
     for (int i = 0; i < argc; i++)
     {
         const std::string a(argv[i]);
+        if (a == "--contract" || a == "--omega" || a == "--theta0"
+            || a == "--solid-axis")
+        {
+            bool good = (i + 1 < argc);
+            if (good && a == "--contract")
+            {
+                good = (std::string(argv[i + 1]) == "femshell"
+                        || std::string(argv[i + 1]) == "legacy");
+                contract.femshell = (std::string(argv[i + 1]) == "femshell");
+            }
+            else if (good && a == "--omega")
+            {
+                contract.omega = std::stod(argv[i + 1]);
+            }
+            else if (good && a == "--theta0")
+            {
+                contract.theta0 = std::stod(argv[i + 1]);
+            }
+            else if (good)
+            {
+                good = parseAxis(argv[i + 1], contract.axis);
+            }
+            if (!good)
+            {
+                std::cerr << "DUMMY: bad or missing value for " << a
+                          << " (--contract femshell|legacy, --omega rad/s, "
+                             "--theta0 rad, --solid-axis ax,ay,az)\n";
+                return EXIT_FAILURE;
+            }
+            i++;
+            continue;
+        }
         if (a == "--rigid")
         {
             if (i + 1 >= argc || !parseRigid(argv[i + 1], rigid))
@@ -214,7 +308,9 @@ int main(int argc, char** argv)
         std::cout
             << "Usage: solverdummy <precice-config.xml> <participant> "
                "<meshesFile> [traceFile] "
-               "[--rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz]\n";
+               "[--rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz] "
+               "[--contract femshell [--omega W] [--theta0 T] "
+               "[--solid-axis ax,ay,az]]\n";
         return EXIT_FAILURE;
     }
 
@@ -227,7 +323,12 @@ int main(int argc, char** argv)
     {
         // Truncate any previous trace
         std::ofstream trace(traceFileName, std::ios::trunc);
-        trace << "# step mesh point Fx Fy Fz ux uy uz x y z\n";
+        trace << "# step mesh point Fx Fy Fz ux uy uz x y z";
+        if (contract.femshell)
+        {
+            trace << " th Fbx Fby Fbz ubx uby ubz";
+        }
+        trace << '\n';
     }
 
     // Fixed interface contract for this harness
@@ -309,6 +410,19 @@ int main(int argc, char** argv)
 
     precice::Participant participant(solverName, configFileName, 0, 1);
 
+    // fem-shell contract: single-vertex hub mesh publishing Theta/omega
+    const std::string globalMesh = "GlobalSolidMesh";
+    std::vector<int> globalIDs(1);
+    if (contract.femshell)
+    {
+        const std::vector<double> hub = {0.0, 0.0, 0.0};
+        participant.setMeshVertices(globalMesh, hub, globalIDs);
+        std::cout << "DUMMY: fem-shell contract, omega " << contract.omega
+                  << " rad/s, theta0 " << contract.theta0 << " rad, axis "
+                  << contract.axis[0] << ' ' << contract.axis[1] << ' '
+                  << contract.axis[2] << "\n";
+    }
+
     // Register vertices (and the connectivity when preCICE asks for it)
     for (auto& m : meshes)
     {
@@ -328,23 +442,44 @@ int main(int argc, char** argv)
     if (participant.requiresInitialData())
     {
         std::cout << "DUMMY: writing initial data\n";
-        for (auto& m : meshes)
+        if (contract.femshell)
         {
-            participant.writeData(m.name, writeDataName, m.vertexIDs, m.disp);
+            participant.writeData(
+                globalMesh, "Theta", globalIDs,
+                std::vector<double>{contract.theta0});
+            participant.writeData(
+                globalMesh, "AngularVelocity", globalIDs,
+                std::vector<double>{contract.omega});
+        }
+        else
+        {
+            for (auto& m : meshes)
+            {
+                participant.writeData(
+                    m.name, writeDataName, m.vertexIDs, m.disp);
+            }
         }
     }
 
     participant.initialize();
 
     int step = 0;
+    double time = 0.0;
+    double timeCheckpoint = 0.0;
     while (participant.isCouplingOngoing())
     {
         if (participant.requiresWritingCheckpoint())
         {
             std::cout << "DUMMY: writing checkpoint\n";
+            timeCheckpoint = time;
         }
 
         const double dt = participant.getMaxTimeStepSize();
+
+        // Rotor angle at the end of this window (fem-shell contract)
+        const double theta = contract.theta0 + contract.omega * (timeCheckpoint + dt);
+        std::vector<double> forceBody;
+        std::vector<double> dispBody;
 
         double maxU = 0.0;
 
@@ -352,6 +487,60 @@ int main(int argc, char** argv)
         {
             participant.readData(
                 m.name, readDataName, m.vertexIDs, dt, m.force);
+
+            if (contract.femshell)
+            {
+                forceBody.assign(m.force.size(), 0.0);
+                dispBody.assign(m.force.size(), 0.0);
+                for (int i = 0; i < m.n; i++)
+                {
+                    double fb[3], ub[3], ud[3];
+                    // F_body = R_s(th)^T F
+                    rotate(contract.axis, -theta, &m.force.at(dimensions * i), fb);
+                    double uRigid[3] = {0, 0, 0};
+                    if (rigid.active)
+                    {
+                        rigid.displacement(&m.coords.at(dimensions * i), uRigid);
+                    }
+                    for (int d = 0; d < dimensions; d++)
+                    {
+                        ub[d] = rigid.active
+                                    ? uRigid[d]
+                                    : std::max(-uMax, std::min(uMax, kSpring * fb[d]));
+                    }
+                    // written Displacement = R_s(th) u_body
+                    rotate(contract.axis, theta, ub, ud);
+                    for (int d = 0; d < dimensions; d++)
+                    {
+                        forceBody.at(dimensions * i + d) = fb[d];
+                        dispBody.at(dimensions * i + d) = ub[d];
+                        m.disp.at(dimensions * i + d) = ud[d];
+                        maxU = std::max(maxU, std::abs(ud[d]));
+                    }
+                }
+                if (!traceFileName.empty())
+                {
+                    std::ofstream trace(traceFileName, std::ios::app);
+                    trace.precision(17);
+                    for (int i = 0; i < m.n; i++)
+                    {
+                        trace << step << ' ' << m.name << ' ' << i;
+                        for (int d = 0; d < dimensions; d++)
+                            trace << ' ' << m.force.at(dimensions * i + d);
+                        for (int d = 0; d < dimensions; d++)
+                            trace << ' ' << m.disp.at(dimensions * i + d);
+                        for (int d = 0; d < dimensions; d++)
+                            trace << ' ' << m.coords.at(dimensions * i + d);
+                        trace << ' ' << theta;
+                        for (int d = 0; d < dimensions; d++)
+                            trace << ' ' << forceBody.at(dimensions * i + d);
+                        for (int d = 0; d < dimensions; d++)
+                            trace << ' ' << dispBody.at(dimensions * i + d);
+                        trace << '\n';
+                    }
+                }
+                continue;
+            }
 
             for (int i = 0; i < m.n; i++)
             {
@@ -380,7 +569,16 @@ int main(int argc, char** argv)
                 m.name, writeDataName, m.vertexIDs, m.disp);
         }
 
-        if (!traceFileName.empty())
+        if (contract.femshell)
+        {
+            participant.writeData(
+                globalMesh, "Theta", globalIDs, std::vector<double>{theta});
+            participant.writeData(
+                globalMesh, "AngularVelocity", globalIDs,
+                std::vector<double>{contract.omega});
+        }
+
+        if (!traceFileName.empty() && !contract.femshell)
         {
             std::ofstream trace(traceFileName, std::ios::app);
             for (const auto& m : meshes)
@@ -410,6 +608,12 @@ int main(int argc, char** argv)
         if (participant.requiresReadingCheckpoint())
         {
             std::cout << "DUMMY: reading checkpoint\n";
+            time = timeCheckpoint;
+        }
+        else
+        {
+            time = timeCheckpoint + dt;
+            timeCheckpoint = time;
         }
 
         step++;

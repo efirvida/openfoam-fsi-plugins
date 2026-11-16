@@ -21,6 +21,12 @@ Non-matching solid: --solid-coords 'nodes-blade{i}.dat' makes the dummy use its
 own node set (see tools/shell_nodes.py) instead of the fluid cloud, and
 --mapping / --write-mapping choose the preCICE mapping (SUPPORTED_MAPPINGS).
 
+Fem-shell contract (--contract femshell, opt-in; see README): blade 1 is the
+one coupled blade (frame f, 'fsi { contract femShell; ... }'), the other blades
+copy its deformation ('deformationFrom blade1'), the turbine gets 'fsiRotor'
+(Theta / AngularVelocity registry fields) and the preCICE config / preciceDict
+use the fem-shell names (Fluid-Mesh, GlobalFluidMesh).
+
 The blade subdictionaries carry 'surface<i>Coords' etc.; the sampler writes
 the reference cloud to 'coords-blade<i>.dat' at FSI init (coordinateFile), so
 the dummy registers exactly the fluid point cloud.
@@ -103,7 +109,8 @@ def check_mapping_inputs(read_mapping: str, write_mapping: str,
 
 def write_meshes_file(run: Path, blades: list[int],
                       solid_coords: dict | None = None,
-                      solid_triangles: dict | None = None) -> None:
+                      solid_triangles: dict | None = None,
+                      solid_mesh_name: str | None = None) -> None:
     """Write solid-meshes.dat; custom node sets are copied into the run dir."""
     solid_coords = solid_coords or {}
     solid_triangles = solid_triangles or {}
@@ -114,7 +121,7 @@ def write_meshes_file(run: Path, blades: list[int],
             if i in solid_coords:
                 coords = f"solid-coords-blade{i}.dat"
                 shutil.copyfile(solid_coords[i], run / coords)
-            line = f"Blade{i}-Solid {coords}"
+            line = f"{solid_mesh_name or f'Blade{i}-Solid'} {coords}"
             if i in solid_triangles:
                 if i not in solid_coords:
                     raise SystemExit(
@@ -239,14 +246,100 @@ def fsi_block(blade_index: int, extra: str = "") -> str:
     )
 
 
+def femshell_blade_entries(root_offset: float) -> str:
+    """Blade-level entries of the fem-shell contract (blade 1, inherited)."""
+    return (
+        "\n            surfaceFrame      bladeRoot;\n"
+        f"            surfaceRootOffset {root_offset:g};\n"
+    )
+
+
+def femshell_fsi_block(extra: str = "") -> str:
+    """fsi block of the coupled blade 1 (fem-shell contract)."""
+    return fsi_block(1, "                contract          femShell;\n" + extra)
+
+
+FEMSHELL_COPY_FSI = (
+    "\n            #remove fsi;\n"
+    "            fsi\n"
+    "            {\n"
+    "                contract         femShell;\n"
+    "                deformationFrom  blade1;\n"
+    "            }\n"
+)
+
+FEMSHELL_ROTOR = (
+    "\n        fsiRotor\n"
+    "        {\n"
+    "            thetaField Theta;\n"
+    "            omegaField AngularVelocity;\n"
+    "        }\n"
+)
+
+
 def blade_indices(text: str) -> list[int]:
     """Indices of the 'blade<i>' subdictionaries, ascending."""
     return sorted({int(m.group(1)) for m in
                    re.finditer(r"(?m)^[ \t]*blade([0-9]+)\s*\{", text)})
 
 
-def write_precice_dict(run: Path, blades: list[int]) -> None:
+def femshell_interfaces() -> list[str]:
+    """Fem-shell contract interfaces: blade 1 point cloud + global data."""
+    return [
+        """    Blade1
+    {
+        mesh            Fluid-Mesh;
+        locations       pointCloud;
+        coordinateField surface1Coords;
+
+        writeData
+        (
+            Force
+            {
+                name        Force;
+                solver_name surface1Forces;
+            }
+        );
+
+        readData
+        (
+            Displacement
+            {
+                name        Displacement;
+                solver_name surface1Displacement;
+            }
+        );
+    };""",
+        """    RotorState
+    {
+        mesh            GlobalFluidMesh;
+        locations       globalData;
+
+        readData
+        (
+            AngularVelocity
+            {
+                name        AngularVelocity;
+                solver_name AngularVelocity;
+                dimensions  [0 0 -1 0 0 0 0];
+            }
+            Theta
+            {
+                name        Theta;
+                solver_name Theta;
+                dimensions  [0 0 0 0 0 0 0];
+            }
+        );
+    };""",
+    ]
+
+
+def write_precice_dict(run: Path, blades: list[int],
+                       contract: str = "legacy") -> None:
     interfaces = []
+    if contract == "femshell":
+        interfaces = femshell_interfaces()
+        blades = []
     for i in blades:
         interfaces.append(
             f"""    Blade{i}
@@ -354,6 +447,15 @@ def main(argv: list[str]) -> int:
                         help="keep the blades that are not coupled (with "
                              "--blades 1, blade2 is otherwise removed); they "
                              "drop the inherited fsi block")
+    parser.add_argument("--contract", choices=("legacy", "femshell"),
+                        default="legacy",
+                        help="femshell: fem-shell preCICE contract (blade 1 "
+                             "coupled in the blade frame f, other blades "
+                             "copy its deformation, Theta drives the rotor); "
+                             "default legacy: unchanged")
+    parser.add_argument("--root-offset", type=float, default=None,
+                        help="--contract femshell: surfaceRootOffset, the hub "
+                             "radius [m] (required there)")
     parser.add_argument("--pressure-tables", type=Path, default=None,
                         help="directory of '<airfoil>_cp.foam' tables and "
                              "stations_airfoils.foam: forceDistribution "
@@ -366,6 +468,23 @@ def main(argv: list[str]) -> int:
     if not fvopts.is_file():
         raise SystemExit(f"wire_case: {fvopts} not found (render the base case)")
 
+    femshell = args.contract == "femshell"
+    if femshell:
+        if args.blades != 1:
+            raise SystemExit(
+                "wire_case: --contract femshell couples blade 1 only "
+                "(--blades 1); the other blades copy its deformation")
+        if args.root_offset is None:
+            raise SystemExit(
+                "wire_case: --contract femshell needs --root-offset "
+                "(surfaceRootOffset, the hub radius in m)")
+        if (args.mapping != "nearest-neighbor"
+                or (args.write_mapping or "nearest-neighbor") != "nearest-neighbor"
+                or args.config is not None):
+            raise SystemExit(
+                "wire_case: --contract femshell uses the fem-shell "
+                "nearest-neighbor config (no --mapping/--write-mapping/--config)")
+
     blades = list(range(1, args.blades + 1))
 
     solid_coords = _per_blade(args.solid_coords, blades)
@@ -377,20 +496,35 @@ def main(argv: list[str]) -> int:
     # ---- fvOptions ---------------------------------------------------------
     text = fvopts.read_text()
 
-    if args.blades == 1 and not args.keep_unwired:
+    if args.blades == 1 and not args.keep_unwired and not femshell:
         text = remove_block(text, "blade2")
 
     # blade2 inherits blade1 with '$blade1'; the fsi payload is inserted into
     # blade1, then blade2's explicit override is inserted first so the
     # inheritance does not copy blade1's field names
-    text = insert_after_open(text, "blade1", fsi_block(1, extra))
+    if femshell:
+        text = insert_after_open(
+            text, "blade1",
+            femshell_blade_entries(args.root_offset) + femshell_fsi_block(extra))
+        if find_block(text, "axialFlowTurbineALSourceCoeffs") is None:
+            raise SystemExit(
+                "wire_case: block 'axialFlowTurbineALSourceCoeffs' not found "
+                "(--contract femshell adds fsiRotor to the turbine)")
+        text = insert_after_open(
+            text, "axialFlowTurbineALSourceCoeffs", FEMSHELL_ROTOR)
+        for i in blade_indices(text):
+            if i > 1:
+                text = insert_after_inheritance(
+                    text, f"blade{i}", FEMSHELL_COPY_FSI)
+    else:
+        text = insert_after_open(text, "blade1", fsi_block(1, extra))
     if args.blades == 2:
         text = insert_after_inheritance(text, "blade2", fsi_block(2, extra))
 
     # every remaining uncoupled blade (blade3 of a three-bladed rotor, blade2
     # with --keep-unwired) would inherit blade1's fsi block and register a
     # second sampler with the same field names: drop it after the inclusion
-    for i in blade_indices(text):
+    for i in ([] if femshell else blade_indices(text)):
         if i > args.blades:
             text = insert_after_inheritance(
                 text, f"blade{i}", "\n            #remove fsi;\n")
@@ -411,19 +545,25 @@ def main(argv: list[str]) -> int:
     fvopts.write_text(text)
 
     # ---- preciceDict, controlDict, config ---------------------------------
-    write_precice_dict(run, blades)
+    write_precice_dict(run, blades, args.contract)
     patch_control_dict(run)
 
     config = args.config
     if config is None:
-        config = HARNESS / ("precice-config.xml" if args.blades == 1
+        config = HARNESS / ("precice-config-femshell.xml" if femshell
+                            else "precice-config.xml" if args.blades == 1
                             else "precice-config-2blade.xml")
-    (run / "precice-config.xml").write_text(
-        apply_mapping(config.read_text(), args.mapping, write_mapping)
-    )
+    if femshell:
+        # fem-shell names/mappings are the contract: installed verbatim
+        (run / "precice-config.xml").write_text(config.read_text())
+    else:
+        (run / "precice-config.xml").write_text(
+            apply_mapping(config.read_text(), args.mapping, write_mapping)
+        )
 
     # ---- dummy mesh list ---------------------------------------------------
-    write_meshes_file(run, blades, solid_coords, solid_triangles)
+    write_meshes_file(run, blades, solid_coords, solid_triangles,
+                      "Solid-Mesh" if femshell else None)
 
     print(f"wire_case: wired {args.blades} blade(s)"
           f"{' (static)' if args.static else ''} into {run}")
