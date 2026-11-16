@@ -1,0 +1,30 @@
+# FSI surface pressure forces (asm-mesh nodal forces for shell structures)
+
+Export chordwise-distributed nodal forces on the real blade surface for preCICE, conserving each element's force and pitching moment, general for any airfoil (IEA-15/22 target).
+Branch `feat/v13-adoption-asm`, worktree `.worktrees/tip-pitch`. Context: `odd/tasks/asm-chordwise-pressure.md` L15-L16, `odd/tasks/asm-validation-matrix.md`.
+
+## Specs
+
+- S1 (L1, L2): "hay algo que podamos hacer para mejorarlo y generalizarlo? recuerda que el FSI lo haremos con laos midelos de IEA"; "SI armalo asi" (the proposal: flow keeps the validated uniform deposition; the coupling receives forces on points of the real airfoil surface, upper and lower, from per-airfoil Cp tables at the element (alpha, Re), scaled so their sum equals the element force (cn, ct) and their moment equals the element cm; conservative mapping to the structural nodes; explicit counted fallback for airfoils without a reliable table).
+- S2 (L3): "el solver estuctural utiliza una malla de elementos tipo shell MITC3/4 pero por el momento solo recive fuerzas nodales no presion sobre elemento". Output = nodal forces (N, global frame) on surface points; no element pressure.
+- S3 (L1 item 3, L4): "recuerda que implementamos el ASM con malla que tambien deberia ser validado, y que su objetivo era precisamente mejorar esta interpolacion ya proporcionando los nodos exactos donde medir las fuerzas". The carrier is the asm-mesh `bladeSurfaceSampler` vertex field (`surfaceForces`), not a new point cloud.
+- S4 (L5): "recuerda que tenemos un solver estuctural dummi que fue implementado precisamente para debuguear este intercambio fsi, tal vez necesite ajustes". `turbinesFoam/validation/fsi-smoke` (dummy solid, check_coupling.py) is the test bench and is extended as needed.
+- S5: opt-in; with the option off the exported field and the flow are bitwise unchanged.
+
+## Tasks
+
+- T1 (S2): verify units and frame of the exported `surfaceForces` in the incompressible asm-mesh path (explorer: `bladeSurfaceSource.C:~267-305` exports the per-unit-density `distributed` field, rhoRef applied only to the separate `forces_`; frame unclear). RED test first; fix so preCICE receives N in the global frame. Route: writer. Commit: -
+- T2 (S4): fsi-smoke checks: force sum and moment (per element patch and per blade, about the element quarter chord) fluid vs solid vs element CSV (fx, fy, fz, cm); non-matching solid mesh (shell-like node set, not the fluid cloud) with conservative nearest-neighbor / nearest-projection mapping; rigid-body displacement (translation + rotation) test of the consistent map. Route: writer. Commit: -
+- T3 (S1): `chordwisePressureTable` accessor for Cp_upper and Cp_lower at (x/c, alpha, Re) (today only strip fractions of dCp), table format carrying both sides; Python parity in `airfoil_cp_table.py`/`cpTableToFoam.py`. Route: writer. Commit: -
+- T4 (S1, S3, S5): pressure-weighted export in `bladeSurfaceSource`: per face x/c and side (upper/lower), face force from the table Cp plus a tangential share, then a two-constraint correction so each patch sum equals the element force and its moment about the quarter chord equals the element cm moment (`actuatorLineElement.C:1488-1496`); fallback = area split corrected to the cm moment, counted per reason; flow deposition unchanged; key off by default. Route: writer. Commit: -
+- T5 (S1): Phase VI validation: exported nodal forces converted to Cp at the five stations vs taps (extend `compareChordwiseCp.py`), conservation residuals, uniform vs pressure export on an asm-mesh H7 run. Route: inline/writer. Commit: -
+- T6 (S1): IEA tables: airfoil coordinates and relative thickness from the WindIO yaml, XFOIL Cp tables at the IEA Re range, thick/flatback/cylinder fallback, spanwise blending as the polars; confirm the IEA-22 blade STL exists. Route: writer. Commit: -
+- T7 (S1, S4): IEA FSI smoke with the dummy solid: uniform vs pressure export, per-element moment and blade torsion moment compared. Route: inline (Slurm). Commit: -
+
+## Log
+
+- L1 (user, 2026-11-16): "1- SI armalo asi. 2- creo que para terminar de valiar el ASM necesitariamos correr la matriz de validacion completa en el ASM 3- recuerda que implementamos el ASM con malla que tambien deberia ser validado, y que su objetivo era precisamente mejorar esta interpolacion ya proporcionando los nodos exactos donde medir las fuerzas"
+- L2 (user, earlier the same day): "hay algo que podamos hacer para mejorarlo y generalizarlo? recuerda que el FSI lo haremos con laos midelos de IEA"
+- L3 (user): "el solver estuctural utiliza una malla de elementos tipo shell MITC3/4 pero por el momento solo recive fuerzas nodales no presion sobre elemento"
+- L4 (agent): owner context before L1: asm-chordwise-pressure L15-L16 (deposited shape lowers sampled alpha and power; reconstruction from the uniform run gives RMS dCp 0.10-0.17 at r/R 0.47-0.95 without touching loads). Exploration (read-only, 2026-11-16): `surfaceSamplerBase::createFsiFields` registers `surfaceCoords/Forces/Displacement` per unique STL vertex; `bladeSurfaceSource::distribute` gives each face `patchAreaShare_ * element.force()` and `writeForceField` splits a face equally over its vertices, so force is conserved per element but the moment is not and cm is never imposed; `fsiUpdateElements` Kabsch-fits each element to its displaced vertices (twist included). Polars carry cm (quarter chord), read at `actuatorLineElement.C:327`, written only to the element CSV. `chordwisePressureTable` exposes only strip fractions of dCp. IEA-15 polars: 50 AeroDyn files, coordinates only in the external WindIO yaml; IEA-15 STL staged, IEA-22 STL not found in the tree.
+- L5 (user): "recuerda que tenemos un solver estuctural dummi que fue implementado precisamente para debuguear este intercambio fsi, tal vez necesite ajustes". fsi-smoke today: dummy solid on the fluid's own vertex cloud (identity nearest-neighbor map), mock u = k F, check_coupling.py checks point-wise force equality only (no sum, no moment, no mismatched mesh).
