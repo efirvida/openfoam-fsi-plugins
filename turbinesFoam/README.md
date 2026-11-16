@@ -629,13 +629,48 @@ fsi
    roundoff; the centre of pressure of the export is therefore set by the
    polar `cm`, and the table sets the chordwise and upper/lower shape;
 5. **fallback**: a table status other than OK (`alphaRange`, `alphaGap`,
-   `reRange`, `lowLoad`, `notFinite`), no `cpTable` (`noTable`), a zero normal
+   `reRange`, `lowLoad`, `notFinite`), no `cpTable` (`noTable`), an element
+   whose station has a tabled and a table-less airfoil (`mixedTable`, below), a zero normal
    load (`noNormalLoad`), a wrong-signed `kappa` (`normalSign`) or a patch that
    cannot carry the six constraints, e.g. a single face (`singular`, plain area
    split, no correction) give the area split corrected to the same force and
    moment. The first occurrence per element and reason is printed and the
    counts per reason are reported at the end of the run (`pressure export used
    N times, uniform fallback M (reason k, ...)`), like the ASM chordwise shape.
+
+**Per-element tables (IEA blades).** Instead of one `cpTable` the `fsi` block
+may give one table per airfoil and a station map (both keys, not together with
+`cpTable`):
+
+```
+cpTables   { "FFA-W3-211" "data/airfoil-cp/FFA-W3-211_cp.foam"; "FFA-W3-241" "..."; }
+cpStations "data/airfoil-cp/stations_airfoils.foam";
+```
+
+`tools/airfoil_cp_stations_to_foam.py stations_airfoils.csv -o stations_airfoils.foam`
+writes the map (`spanFrac`, `airfoilA`, `airfoilB`, `weightB` lists) from the
+`windio_airfoils.py stations` CSV. Every element takes the station nearest to
+its `rootDistance` (span fraction, 0 root to 1 tip, the span fraction the polars
+use), evaluates the tables of both airfoils at its own alpha and Re and blends
+`Cp = (1 - weightB) Cp_A + weightB Cp_B` per side. An airfoil missing from
+`cpTables` has no table (thick, flatback and circular sections of the IEA tables,
+`fallback.csv`). Owner decision: if either airfoil of the station has none the
+whole station falls back to the corrected area split, counted `mixedTable` when
+the other airfoil has a table and `noTable` when neither has (the tabled airfoil
+is never used alone); an airfoil with weight exactly 0 is not needed. Table
+statuses of either airfoil fall back with their own reason. The chosen station
+and airfoils are printed per element at start-up (`[no table]` marks a missing
+one). With a single `cpTable` the behaviour is unchanged.
+
+Isolated unconverged rows of a table: `cpTableToFoam.py` interpolates a single
+unconverged alpha row whose neighbours converged at most 1 deg away on each side
+(`--fill-gap DEG`, off by default so existing tables are unchanged;
+`windio_airfoils.py tables` passes 1) and lists it in the table under `interpolatedRows`
+and in a header comment, instead of ending `validAlpha` there. The solver
+reads the filled row like any other (it is the linear interpolation the solver
+would return); S809 and every other table without such a row are written
+unchanged. IEA-22 FFA-W3-211 (alpha 8 at Re 15 M) now has `validAlpha`
+-8..16 instead of -8..7.
 
 Compressible overload: the pressure export uses the element force, which
 already carries the element-local density, instead of the node-local density

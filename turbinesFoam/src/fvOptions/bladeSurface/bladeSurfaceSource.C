@@ -44,7 +44,8 @@ const Foam::label reasonNoTable = Foam::fv::chordwisePressureTable::nStatus;
 const Foam::label reasonNoNormalLoad = reasonNoTable + 1;
 const Foam::label reasonNormalSign = reasonNoTable + 2;
 const Foam::label reasonSingular = reasonNoTable + 3;
-const Foam::label nReasons = reasonNoTable + 4;
+const Foam::label reasonMixedTable = reasonNoTable + 4;
+const Foam::label nReasons = reasonNoTable + 5;
 
 
 // Minimal-norm force and moment correction of a patch (class description):
@@ -166,6 +167,11 @@ Foam::word Foam::fv::bladeSurfaceSource::reasonName(const label i)
     if (i == reasonNoTable)
     {
         return "noTable";
+    }
+
+    if (i == reasonMixedTable)
+    {
+        return "mixedTable";
     }
 
     if (i == reasonNoNormalLoad)
@@ -383,7 +389,9 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
     lastCandidateTotal_(0),
     lastSeconds_(0.0),
     pressureExport_(false),
-    cpTable_(nullptr),
+    cpTableA_(),
+    cpTableB_(),
+    cpWeightB_(),
     cpAlphaMin_(-VGREAT),
     cpAlphaMax_(VGREAT),
     cpMaxAlphaGap_(1.0),
@@ -422,9 +430,9 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
 
     if (pressureExport_)
     {
-        if (fsiDict.found("cpTable"))
+        auto tablePath = [&](const fileName& given)
         {
-            fileName path(fsiDict.get<fileName>("cpTable"));
+            fileName path(given);
             path.expand();
 
             if (not path.isAbsolute())
@@ -432,7 +440,132 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
                 path = mesh_.time().globalPath()/path;
             }
 
-            cpTable_ = &chordwisePressureTable::New(path);
+            return path;
+        };
+
+        cpTableA_.setSize(nElements_, nullptr);
+        cpTableB_.setSize(nElements_, nullptr);
+        cpWeightB_.setSize(nElements_, 0.0);
+
+        const bool haveSingle = fsiDict.found("cpTable");
+        const bool haveTables = fsiDict.found("cpTables");
+        const bool haveStations = fsiDict.found("cpStations");
+
+        if (haveSingle and (haveTables or haveStations))
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "forceDistribution pressure: give either cpTable or "
+                << "cpTables with cpStations, not both"
+                << exit(FatalIOError);
+        }
+
+        if (haveTables != haveStations)
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "forceDistribution pressure: cpTables and cpStations "
+                << "must be given together"
+                << exit(FatalIOError);
+        }
+
+        if (haveSingle)
+        {
+            const chordwisePressureTable* table =
+                &chordwisePressureTable::New
+                (
+                    tablePath(fsiDict.get<fileName>("cpTable"))
+                );
+
+            forAll(cpTableA_, e)
+            {
+                cpTableA_[e] = table;
+            }
+        }
+        else if (haveTables)
+        {
+            const dictionary& tables = fsiDict.subDict("cpTables");
+
+            const fileName stationsPath
+            (
+                tablePath(fsiDict.get<fileName>("cpStations"))
+            );
+            IFstream is(stationsPath);
+
+            if (!is.good())
+            {
+                FatalIOErrorInFunction(fsiDict)
+                    << "cannot read the station map " << stationsPath
+                    << exit(FatalIOError);
+            }
+
+            const dictionary stations(is);
+            const List<scalar> spanFrac(stations.get<List<scalar>>("spanFrac"));
+            const List<word> airfoilA(stations.get<List<word>>("airfoilA"));
+            const List<word> airfoilB(stations.get<List<word>>("airfoilB"));
+            const List<scalar> weightB(stations.get<List<scalar>>("weightB"));
+
+            if
+            (
+                spanFrac.empty()
+             or airfoilA.size() != spanFrac.size()
+             or airfoilB.size() != spanFrac.size()
+             or weightB.size() != spanFrac.size()
+            )
+            {
+                FatalIOErrorInFunction(fsiDict)
+                    << "station map " << stationsPath << ": spanFrac, "
+                    << "airfoilA, airfoilB and weightB must be lists of the "
+                    << "same non-zero size"
+                    << exit(FatalIOError);
+            }
+
+            // Table of an airfoil name (null: no table), read once
+            HashTable<const chordwisePressureTable*> byName;
+            auto tableOf = [&](const word& name) -> const chordwisePressureTable*
+            {
+                if (!tables.found(name, keyType::LITERAL))
+                {
+                    return nullptr;
+                }
+
+                if (!byName.found(name))
+                {
+                    byName.insert
+                    (
+                        name,
+                        &chordwisePressureTable::New
+                        (
+                            tablePath(tables.get<fileName>(name, keyType::LITERAL))
+                        )
+                    );
+                }
+
+                return byName[name];
+            };
+
+            forAll(elements_, e)
+            {
+                const scalar s = elements_[e].rootDistance();
+
+                label k = 0;
+                forAll(spanFrac, i)
+                {
+                    if (mag(spanFrac[i] - s) < mag(spanFrac[k] - s))
+                    {
+                        k = i;
+                    }
+                }
+
+                cpTableA_[e] = tableOf(airfoilA[k]);
+                cpTableB_[e] = tableOf(airfoilB[k]);
+                cpWeightB_[e] = min(max(weightB[k], 0.0), 1.0);
+
+                Info<< "Blade surface source '" << name_ << "' element " << e
+                    << " (span " << s << "): station " << k << " (span "
+                    << spanFrac[k] << ") " << airfoilA[k]
+                    << (cpTableA_[e] ? "" : " [no table]") << " / "
+                    << airfoilB[k] << (cpTableB_[e] ? "" : " [no table]")
+                    << ", weight " << cpWeightB_[e] << endl;
+            }
         }
 
         cpAlphaMin_ = fsiDict.getOrDefault<scalar>("alphaMin", -VGREAT);
@@ -825,25 +958,54 @@ void Foam::fv::bladeSurfaceSource::pressureExport
 
         chordwisePressureTable::sideProfile profile;
 
-        if (!cpTable_)
+        const scalar wB = cpWeightB_[e];
+        const chordwisePressureTable* tableA = (wB < 1.0) ? cpTableA_[e] : nullptr;
+        const chordwisePressureTable* tableB = (wB > 0.0) ? cpTableB_[e] : nullptr;
+        const label nNeeded = (wB < 1.0 ? 1 : 0) + (wB > 0.0 ? 1 : 0);
+        const label nPresent = (tableA ? 1 : 0) + (tableB ? 1 : 0);
+
+        chordwisePressureTable::sideProfile profileB;
+
+        if (nPresent == 0)
         {
             reason = reasonNoTable;
+        }
+        else if (nPresent < nNeeded)
+        {
+            reason = reasonMixedTable;
         }
         else
         {
             const scalar Re =
                 mag(el.relativeVelocity())*ell/max(nu_, VSMALL);
 
-            reason = cpTable_->sideProfileAt
-            (
-                el.angleOfAttack(),
-                Re,
-                cpAlphaMin_,
-                cpAlphaMax_,
-                cpMaxAlphaGap_,
-                cpMinTotalCn_,
-                profile
-            );
+            if (tableA)
+            {
+                reason = tableA->sideProfileAt
+                (
+                    el.angleOfAttack(),
+                    Re,
+                    cpAlphaMin_,
+                    cpAlphaMax_,
+                    cpMaxAlphaGap_,
+                    cpMinTotalCn_,
+                    profile
+                );
+            }
+
+            if (tableB and reason == chordwisePressureTable::OK)
+            {
+                reason = tableB->sideProfileAt
+                (
+                    el.angleOfAttack(),
+                    Re,
+                    cpAlphaMin_,
+                    cpAlphaMax_,
+                    cpMaxAlphaGap_,
+                    cpMinTotalCn_,
+                    profileB
+                );
+            }
         }
 
         if (reason == chordwisePressureTable::OK)
@@ -863,8 +1025,19 @@ void Foam::fv::bladeSurfaceSource::pressureExport
                 const bool upper =
                     (mag(ns) > 0.1) ? (ns > 0) : (((X[i] - pos) & nE) >= 0);
 
-                const scalar cp =
-                    upper ? profile.cpUpper(xc) : profile.cpLower(xc);
+                scalar cp = 0.0;
+
+                if (tableA)
+                {
+                    cp += (1.0 - wB)
+                       *(upper ? profile.cpUpper(xc) : profile.cpLower(xc));
+                }
+
+                if (tableB)
+                {
+                    cp += wB
+                       *(upper ? profileB.cpUpper(xc) : profileB.cpLower(xc));
+                }
 
                 // Dynamic pressure and kappa are common factors
                 fp[k] = -cp*A[i]*n[i];

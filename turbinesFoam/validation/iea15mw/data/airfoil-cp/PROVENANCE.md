@@ -56,4 +56,4 @@ for the other airfoils). Tables are therefore for the smoothed shape.
 - XFOIL is 2-D attached-flow viscous-inviscid; non-converged alphas are flagged and absent from
   the table (a gap ends the default `validAlpha` range, so the consumer does not interpolate across it). Stall and 3-D rotation effects are not represented.
 - Blunt trailing edges (gap up to 2.9 % c) are modelled by XFOIL's own TE-gap treatment; the TE was never closed. The fallback thresholds (relative thickness > 0.35, TE gap > 0.03 c, circular) are engineering limits of the tool, not an XFOIL-documented bound.
-- Spanwise blending of two tables, and the airfoil choice per element, are not implemented in the C++ export (one `cpTable` per blade): see the open items of the task.
+- Spanwise blending of two tables and the airfoil choice per element are done by the C++ export from `stations_airfoils.foam` (`airfoil_cp_stations_to_foam.py`) and `cpTables`; a station with one table-less airfoil falls back entirely (`mixedTable`).

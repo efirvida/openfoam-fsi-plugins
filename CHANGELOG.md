@@ -4,6 +4,24 @@
 
 ### Features
 
+#### FSI pressure export: per-element airfoil tables and isolated-gap interpolation (T6b)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`,
+`turbinesFoam/validation/tools/airfoil_cp_stations_to_foam.py`, `turbinesFoam/validation/phaseVI/scripts/cpTableToFoam.py`,
+`turbinesFoam/validation/iea{15,22}mw/data/airfoil-cp/` (`stations_airfoils.foam`, IEA-22 `FFA-W3-211_cp.foam`),
+`turbinesFoam/tests/test_fsi_station_tables.py`, `turbinesFoam/tests/test_chordwise_cp_sides.py`,
+`turbinesFoam/tests/chordwiseCpSides/`, `turbinesFoam/validation/tools/tests/test_cp_stations_and_gap_fill.py`.
+
+**Problem:** the pressure export took one `cpTable` per blade, so a blade with several airfoils (IEA-15/22) could not use per-airfoil tables;
+and a single unconverged XFOIL alpha row ended the table's `validAlpha` (IEA-22 FFA-W3-211: 8 deg at Re 15 M, valid range -8..7).
+
+**Fix:** `fsi { cpTables {...}; cpStations "..."; }` selects, per element, the station nearest to its `rootDistance`, evaluates both airfoils
+and blends Cp_upper/Cp_lower with the station weight; if either needed airfoil has no table the whole station falls back to the corrected
+area split, counted `mixedTable` (one table-less airfoil) or `noTable` (both). `cpTable` alone is unchanged. `cpTableToFoam.py` interpolates a
+single unconverged row bracketed by converged rows at most 1 deg away (`--fill-gap DEG`, off by default, 1 in `windio_airfoils.py tables`; listed in `interpolatedRows`); IEA-22 FFA-W3-211 is now
+valid -8..16 (S809 and all other tables byte-identical). `airfoil_cp_stations_to_foam.py` converts `stations_airfoils.csv`.
+The `chordwiseCpSides` test driver gained `-alpha` (negative angles).
+
 ### Bug fixes
 
 #### `actuatorLineElement::pitch()`: pivot offset now scaled by the chord length

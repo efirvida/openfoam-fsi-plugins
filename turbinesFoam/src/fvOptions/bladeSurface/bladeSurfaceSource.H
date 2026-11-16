@@ -98,6 +98,27 @@ Description
       normal load or a wrong-signed kappa falls back to the area split
       corrected the same way; fallbacks are counted by reason.
 
+    Per-element tables (fsi-surface-pressure-forces T6b): instead of the single
+    \c cpTable the 'fsi' dictionary may give
+    \verbatim
+        cpTables   { "FFA-W3-211" "data/FFA-W3-211_cp.foam"; ... };  // table per airfoil
+        cpStations "data/stations_airfoils.foam";                    // station map
+    \endverbatim
+    (both keys together, not with \c cpTable). The station file
+    (tools/airfoil_cp_stations_to_foam.py, from stations_airfoils.csv) lists
+    \c spanFrac, \c airfoilA, \c airfoilB and \c weightB per blade station;
+    every element takes the station nearest to its \c rootDistance (span
+    fraction 0 root to 1 tip, as the polars). The Cp_upper/Cp_lower of both
+    airfoils are evaluated at the element (alpha, Re) and blended
+    Cp = (1 - weightB) Cp_A + weightB Cp_B. An airfoil absent from \c cpTables
+    has no table: when no needed airfoil has one the element is counted as
+    \c noTable, when one has and the other has not as \c mixedTable (owner
+    decision L9: the whole station falls back to the area split corrected to
+    the element force and moment, never the tabled airfoil alone). An airfoil
+    with weight exactly zero (A at weightB 1, B at weightB 0) is not needed.
+    The table statuses of either airfoil (alpha range or gap, Re range, low
+    load) fall the element back and are counted likewise.
+
     Two-constraint correction. With r_i = X_i - p_q (p_q the element quarter
     chord point, position + (chordMount - 1/4)*chord along the chord line) and
     weights A_i, the correction d_i minimising sum |d_i|^2/A_i subject to
@@ -191,8 +212,12 @@ class bladeSurfaceSource
         //- Pressure-weighted FSI export (forceDistribution pressure)
         bool pressureExport_;
 
-        //- Airfoil Cp table of the pressure export (null: none given)
-        const fv::chordwisePressureTable* cpTable_;
+        //- Per element airfoil Cp tables of the pressure export: table of
+        //  airfoil A and B (null: the airfoil has no table) and the blend
+        //  weight of B. A single cpTable is A with weight 0
+        List<const fv::chordwisePressureTable*> cpTableA_;
+        List<const fv::chordwisePressureTable*> cpTableB_;
+        List<scalar> cpWeightB_;
 
         //- Table validity limits (same keys as the ASM chordwise feature)
         scalar cpAlphaMin_;

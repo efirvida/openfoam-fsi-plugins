@@ -16,7 +16,16 @@ fsi-surface-pressure-forces.md T3) return the pressure of either side at any x/c
 same interpolation and status rules as the strip weights; `cn_int` and `cp_at` below are
 the Python references.
 
-Format (all keys required):
+With `--fill-gap DEG` (default 0: off, so existing tables regenerate byte for byte; the
+IEA generator `windio_airfoils.py tables` passes 1) a single unconverged alpha row bracketed
+by converged rows at most DEG away on each side is interpolated linearly in alpha (the same value the solver would
+return at that alpha if the gap limit allowed it) instead of ending `validAlpha`
+(fsi-surface-pressure-forces T6b, owner decision L9). The row is listed under the optional
+key `interpolatedRows ( (Re alpha) ... );` and in a header comment, and the count is printed;
+two adjacent unconverged rows, an unconverged edge row, or neighbours further than the limit
+keep the gap. Tables without such a row are written exactly as before.
+
+Format (all keys required except `interpolatedRows`):
 
     profile  S809;
     x        (0 0.000247 ... 1);          // shared x/c grid, LE (0) to TE (1)
@@ -139,6 +148,46 @@ def read_table(path):
     return re_value, x, out
 
 
+def read_unconverged(path):
+    """Set of alphas with at least one non-converged row in one CSV."""
+    bad = set()
+    with open(Path(path), newline="") as handle:
+        for row in csv.DictReader(handle):
+            if str(row["converged"]).strip() not in ("1", "1.0", "True", "true"):
+                bad.add(float(row["alpha_deg"]))
+    return bad
+
+
+def fill_isolated_gaps(rows, unconverged, max_gap):
+    """Interpolate single unconverged rows bracketed within max_gap deg; -> [filled alphas].
+
+    `rows` {alpha: (upper, lower)} (converged only) is extended in place. An alpha is filled
+    when it is unconverged, its previous and next table alphas (converged or not) are
+    converged, and the distances to both are <= max_gap.
+    """
+    filled = []
+    if not max_gap or max_gap <= 0:
+        return filled
+    known = sorted(set(rows) | set(unconverged))
+    for u in sorted(unconverged):
+        if u in rows:
+            continue
+        i = known.index(u)
+        if i == 0 or i == len(known) - 1:
+            continue
+        lo, hi = known[i - 1], known[i + 1]
+        if lo not in rows or hi not in rows:
+            continue
+        tol = 1e-9
+        if u - lo > max_gap + tol or hi - u > max_gap + tol:
+            continue
+        t = (u - lo) / (hi - lo)
+        rows[u] = tuple((1 - t) * np.asarray(rows[lo][k], float) + t * np.asarray(rows[hi][k], float)
+                        for k in (0, 1))
+        filled.append(u)
+    return filled
+
+
 def contiguous_range(alphas, step_tol=1e-9):
     """(first, last) alpha of the run from alphas[0] with the table's modal step."""
     a = list(alphas)
@@ -158,11 +207,14 @@ def num(value):
     return f"{value:.8g}"
 
 
-def build(paths, profile, valid_alpha):
+def build(paths, profile, valid_alpha, fill_gap=None):
     tables = []
     x_ref = None
+    interpolated = []
     for path in paths:
         re_value, x, rows = read_table(path)
+        for alpha in fill_isolated_gaps(rows, read_unconverged(path), fill_gap):
+            interpolated.append((re_value, alpha))
         if x_ref is None:
             x_ref = x
         elif len(x) != len(x_ref) or not np.allclose(x, x_ref):
@@ -196,6 +248,15 @@ def build(paths, profile, valid_alpha):
         f"profile {profile};",
         "x (" + " ".join(num(v) for v in x_ref) + ");",
         f"validAlpha ({num(valid_alpha[0])} {num(valid_alpha[1])});",
+    ]
+    if interpolated:
+        out += [
+            "// Interpolated unconverged rows (isolated, bracketed within "
+            f"{num(fill_gap)} deg): "
+            + ", ".join(f"Re{int(round(r))} alpha {num(a)}" for r, a in interpolated),
+            "interpolatedRows (" + " ".join(f"({int(round(r))} {num(a)})" for r, a in interpolated) + ");",
+        ]
+    out += [
         "",
         "tables",
         "{",
@@ -219,16 +280,21 @@ def main(argv=None) -> int:
     parser.add_argument("csv", nargs="+", type=Path, help="airfoil_cp_table.py CSV, one per Re")
     parser.add_argument("--profile", default="airfoil", help="profile name written to the file")
     parser.add_argument("--valid-alpha", nargs=2, type=float, metavar=("MIN", "MAX"), default=None)
+    parser.add_argument("--fill-gap", type=float, default=0.0, metavar="DEG",
+                        help="interpolate a single unconverged row bracketed within DEG on each "
+                             "side (default 0: off; the IEA tables use 1)")
     parser.add_argument("-o", "--output", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        text = build(args.csv, args.profile, tuple(args.valid_alpha) if args.valid_alpha else None)
+        text = build(args.csv, args.profile, tuple(args.valid_alpha) if args.valid_alpha else None,
+                     args.fill_gap)
     except BadInput as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(text)
-    print(f"wrote {args.output}")
+    n_filled = text.count("\n// Interpolated unconverged rows")
+    print(f"wrote {args.output}" + (" (interpolated unconverged rows listed in the header)" if n_filled else ""))
     return 0
 
 

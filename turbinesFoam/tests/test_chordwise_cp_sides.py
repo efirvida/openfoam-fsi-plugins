@@ -70,7 +70,11 @@ def query(app, table, alpha, re_value, xq=(0.5,), alpha_max=None, gap=None):
         cmd += ["-alphaMax", str(alpha_max)]
     if gap is not None:
         cmd += ["-gap", str(gap)]
-    cmd += ["-x", "(" + " ".join(map(str, xq)) + ")", str(table), str(alpha), str(re_value)]
+    cmd += ["-x", "(" + " ".join(map(str, xq)) + ")"]
+    if float(alpha) < 0:  # a negative angle cannot be a positional argument
+        cmd += ["-alpha", str(alpha)]
+        alpha = 0
+    cmd += [str(table), str(alpha), str(re_value)]
     return subprocess.run(cmd, cwd=APP_DIR, env=env, capture_output=True, text=True)
 
 
@@ -107,10 +111,11 @@ def reference(alpha, shifts_re=None, re_value=None):
     return (1 - t) * ua + t * ub, (1 - t) * la + t * lb
 
 
-def make_table(tmp_path, valid="0 3", **kw):
+def make_table(tmp_path, valid="0 3", fill_gap="0", **kw):  # fill off = converter default
     src, out = tmp_path / "t.csv", tmp_path / "t.foam"
     write_csv(src, **kw)
-    assert conv.main([str(src), "--profile", "TOY", "--valid-alpha", *valid.split(), "-o", str(out)]) == 0
+    assert conv.main([str(src), "--profile", "TOY", "--valid-alpha", *valid.split(),
+                      "--fill-gap", fill_gap, "-o", str(out)]) == 0
     return out
 
 
@@ -173,6 +178,20 @@ def test_non_converged_gap_and_tabulated_row_next_to_it(app, tmp_path):
     assert parse(query(app, out, 3.5, 1e6, gap=3.0))[0] == "ok"
 
 
+def test_isolated_gap_filled_by_the_converter_is_valid(app, tmp_path):
+    """L9: the default converter interpolates the single unconverged row (4 between 3 and 5)."""
+    out = make_table(tmp_path, valid="0 6", fill_gap="1")
+    assert "interpolatedRows" in out.read_text()
+    status, r = parse(query(app, out, 3.5, 1e6, XQ))
+    assert status == "ok"
+    u3, l3 = rows(3.0)
+    u5, l5 = rows(5.0)
+    # alpha 3.5 lies between the converged row 3 and the filled row 4 (= mean of 3 and 5)
+    up, lo = 0.75 * u3 + 0.25 * u5, 0.75 * l3 + 0.25 * l5
+    assert r["u"] == pytest.approx(conv.cp_at(XS, up, XQ), abs=1e-7)
+    assert r["l"] == pytest.approx(conv.cp_at(XS, lo, XQ), abs=1e-7)
+
+
 def test_low_load_falls_back(app, tmp_path):
     out = make_table(tmp_path, scale=0.1)  # cn_int 0.02..0.05 < minTotalCn 0.1
     assert parse(query(app, out, 1.5, 1e6))[0] == "lowLoad"
@@ -226,3 +245,73 @@ def test_s809_cn_int_matches_the_csv_column(app):
         status, r = parse(query(app, foam, alpha, 1e6))
         assert status == "ok"
         assert r["cn"] == pytest.approx(by_alpha[alpha], abs=1e-4)
+
+
+# ---- the C++ loader on every committed IEA table (fsi-surface-pressure-forces T6b) ----
+IEA_TABLES = sorted(
+    p for rig in ("iea15mw", "iea22mw")
+    for p in (ROOT / "validation" / rig / "data" / "airfoil-cp").glob("*_cp.foam"))
+
+
+def parse_foam_table(path):
+    """-> (x, validAlpha, {Re: (alphas, upper rows, lower rows)}) from a chordwiseCp file."""
+    text = path.read_text()
+    x = np.array(re.search(r"\nx \(([^)]*)\);", text).group(1).split(), float)
+    valid = tuple(float(v) for v in re.search(r"validAlpha \(([^)]*)\);", text).group(1).split())
+    tables = {}
+    for m in re.finditer(r"Re(\d+)\s*\{\s*Re [^;]*;\s*alpha \(([^)]*)\);\s*cpUpper\s*\((.*?)\);\s*"
+                         r"cpLower\s*\((.*?)\);", text, re.S):
+        def grid(block):
+            return np.array([[float(v) for v in ln.strip(" ()").split()]
+                             for ln in block.strip().splitlines()])
+        tables[float(m.group(1))] = (np.array(m.group(2).split(), float), grid(m.group(3)), grid(m.group(4)))
+    return x, valid, tables
+
+
+def table_ref(tables, alpha, re_value):
+    def at(t):
+        al, up, lo = tables[t]
+        i = int(np.clip(np.searchsorted(al, alpha, side="right") - 1, 0, len(al) - 2))
+        f = (alpha - al[i]) / (al[i + 1] - al[i])
+        return (1 - f) * up[i] + f * up[i + 1], (1 - f) * lo[i] + f * lo[i + 1]
+    res = sorted(tables)
+    j = int(np.clip(np.searchsorted(res, re_value, side="right") - 1, 0, len(res) - 2))
+    t = np.log(re_value / res[j]) / np.log(res[j + 1] / res[j])
+    (ua, la), (ub, lb) = at(res[j]), at(res[j + 1])
+    return (1 - t) * ua + t * ub, (1 - t) * la + t * lb
+
+
+@pytest.mark.parametrize("path", IEA_TABLES, ids=lambda p: p.parent.parent.parent.name + "/" + p.stem)
+def test_loader_reads_every_iea_table(app, path):
+    x, valid, tables = parse_foam_table(path)
+    res = sorted(tables)
+    assert len(res) == 5 and valid[0] <= -7 and valid[1] >= 7
+    xq = [0.0, 0.01, 0.3, 0.77, 1.0]
+    # stored row at a tabulated alpha and Re, an interpolated state between two Re, both sides
+    for alpha, re_value in ((5.0, res[0]), (5.5, np.sqrt(res[1] * res[2])), (valid[0] + 0.4, res[-1])):
+        status, r = parse(query(app, path, alpha, re_value, xq))
+        assert status == "ok", (alpha, re_value, status)
+        up, lo = table_ref(tables, alpha, re_value)
+        assert r["u"] == pytest.approx(conv.cp_at(x, up, xq), abs=2e-6)
+        assert r["l"] == pytest.approx(conv.cp_at(x, lo, xq), abs=2e-6)
+        assert r["one"][0] == "ok"
+        assert r["one"][1] == pytest.approx(r["u"][0], abs=1e-15)
+        assert r["cn"] == pytest.approx(conv.cn_int(x, up, lo), abs=2e-5)
+    assert parse(query(app, path, valid[1] + 0.5, res[1], xq))[0] == "alphaRange"
+    assert parse(query(app, path, 5.0, res[0] * 0.9, xq))[0] == "reRange"
+    assert parse(query(app, path, 5.0, res[-1] * 1.1, xq))[0] == "reRange"
+
+
+def test_iea22_ffa211_valid_through_the_interpolated_alpha(app):
+    """L9: alpha 8 deg at Re 15 M was the unconverged row; the table now reaches 16 deg."""
+    path = ROOT / "validation" / "iea22mw" / "data" / "airfoil-cp" / "FFA-W3-211_cp.foam"
+    x, valid, tables = parse_foam_table(path)
+    assert valid == (-8.0, 16.0)
+    al, up, lo = tables[15_000_000.0]
+    assert 8.0 in al
+    for alpha in (7.5, 8.0, 8.5, 12.0, 16.0):
+        status, r = parse(query(app, path, alpha, 15e6, [0.2, 0.6]))
+        assert status == "ok", (alpha, status)
+    i = list(al).index(8.0)
+    assert up[i] == pytest.approx(0.5 * (up[i - 1] + up[i + 1]), abs=1e-4)
+    assert parse(query(app, path, 16.5, 15e6))[0] == "alphaRange"

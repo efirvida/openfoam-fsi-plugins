@@ -79,8 +79,8 @@ def airfoil_stl(path, n=20):
     path.write_text("\n".join(lines) + "\n")
 
 
-def run_case(root, cm, fsi_lines=None):
-    """Run the fixture; fsi_lines None -> no `fsi` block at all."""
+def run_case(root, cm, fsi_lines=None, extra_files=None):
+    """Run the fixture; fsi_lines None -> no `fsi` block at all; extra_files {name: text} go to system/."""
     case = root / "case"
     shutil.copytree(CASE, case)
     for name in os.listdir(case):
@@ -89,6 +89,8 @@ def run_case(root, cm, fsi_lines=None):
             shutil.rmtree(p) if p.is_dir() else p.unlink()
     airfoil_stl(case / "geometry" / "airfoil.stl")
     shutil.copy(TABLE, case / "system" / TABLE.name)
+    for name, text in (extra_files or {}).items():
+        (case / "system" / name).write_text(text)
     fv = case / "system" / "fvOptions"
     text = fv.read_text()
     text = text.replace('"geometry/plate.stl"', '"geometry/airfoil.stl"')

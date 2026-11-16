@@ -29,13 +29,15 @@ Description
     (odd/tasks/fsi-surface-pressure-forces.md, T3), checked by
     tests/test_chordwise_cp_sides.py against the Python reference.
 
-    chordwiseCpSides [-alphaMax deg] [-gap deg] -x '(x/c ...)' <table> <alpha> <Re>
+    chordwiseCpSides [-alphaMax deg] [-gap deg] [-alpha deg] -x '(x/c ...)' <table> <alpha> <Re>
 
     Prints one line
         status=<name> cn=<cnInt> [u=<Cp_upper at each x/c>] [l=<Cp_lower ...>]
     with the default guards (maxAlphaGap 1 deg, minTotalCn 0.1); u and l are
     omitted unless the status is ok. The first x/c is also evaluated through
     cpSides and the line carries one=<Cp_upper> <Cp_lower> of that call.
+    -alpha overrides the positional alpha (a negative angle cannot be a
+    positional argument).
 
 \*---------------------------------------------------------------------------*/
 
@@ -53,13 +55,14 @@ int main(int argc, char* argv[])
     argList::addArgument("table");
     argList::addArgument("alpha");
     argList::addArgument("Re");
+    argList::addOption("alpha", "deg", "angle of attack, overrides the positional alpha");
     argList::addOption("alphaMax", "deg", "narrow the validity range");
     argList::addOption("gap", "deg", "maxAlphaGap (default 1)");
     argList::addOption("x", "list", "chord fractions, e.g. '(0 0.25 1)'");
     argList args(argc, argv);
 
     const fileName path(args[1]);
-    const scalar alpha = args.get<scalar>(2);
+    const scalar alpha = args.found("alpha") ? args.get<scalar>("alpha") : args.get<scalar>(2);
     const scalar Re = args.get<scalar>(3);
     const scalar alphaMax = args.getOrDefault<scalar>("alphaMax", VGREAT);
     const scalar gap = args.getOrDefault<scalar>("gap", 1.0);

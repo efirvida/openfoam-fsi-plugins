@@ -20,6 +20,8 @@ Subcommands (all exit 2 on a usage/input error):
                                         table/fallback status of each, optional Re
   tables   YAML --out-dir DIR ...       XFOIL run per eligible airfoil and Re, then
                                         <name>_cp.csv/.foam, convergence.csv, fallback.csv
+                                        (an isolated unconverged alpha row is interpolated,
+                                        --fill-gap 1, listed in the .foam `interpolatedRows`)
 
 Both WindIO schemas are read: 1.x (`components.blade.outer_shape_bem.airfoil_position`
 {grid, labels}, airfoil `relative_thickness`) and 2.x (`components.blade.outer_shape.
@@ -235,7 +237,7 @@ def cmd_tables(a):
             if code:
                 raise ToolError(f"airfoil_cp_table failed for {af['name']} (exit {code})")
             per_re = _split_by_re(table, Path(tmp))
-            text = foam.build(per_re, name, None)
+            text = foam.build(per_re, name, None, fill_gap=a.fill_gap)
         (out / f"{name}_cp.foam").write_text(text)
         for r_, (n_ok, n_all) in _counts(table).items():
             conv.append((af["name"], r_, n_ok, n_all))
@@ -321,6 +323,9 @@ def main(argv=None):
     s.add_argument("--panels", type=int, default=160)
     s.add_argument("--timeout", type=float, default=900)
     s.add_argument("--xfoil")
+    s.add_argument("--fill-gap", type=float, default=1.0, metavar="DEG",
+                   help="interpolate a single unconverged alpha row bracketed within DEG on each side "
+                        "(owner decision L9, default 1; 0 disables), see cpTableToFoam.py")
     s.add_argument("--smooth", action="store_true", help="pass --smooth (XFOIL MDES FILT) to airfoil_cp_table")
     s.add_argument("--only", help="comma separated airfoil names")
     s.set_defaults(f=cmd_tables)
