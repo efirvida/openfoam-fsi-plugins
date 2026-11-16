@@ -2,7 +2,24 @@
 
 ## [Unreleased] — 2026-11-14
 
+### Features
+
 ### Bug fixes
+
+#### `actuatorLineElement::pitch()`: pivot offset now scaled by the chord length
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorLineElement.C`,
+`turbinesFoam/tests/test_element_pitch.py`, `turbinesFoam/tests/elementPitch/`.
+
+**Problem:** the pitch pivot was `position + chordDirection*(chordMount - chordFraction)`, a fraction of the chord used
+as metres (`chordDirection` is a unit vector), so for `chordMount != 0.25` and a chord length other than 1 m the element
+rotated about the wrong point and its position was off by `2 sin(theta/2)|chordMount - 0.25||1 - c|` (at most 17 mm on
+Phase VI, 0.25-0.34 m at the IEA-15/22 circular root with the setup twist pitch). Chord direction, span direction and
+elements with `chordMount == 0.25` were unaffected. `bladeSurfaceSource` and `actuatorSurfaceElement` already used the
+chord-scaled pivot.
+
+**Fix:** the offset is `(chordMount - chordFraction)*chordLength` along the unit chord direction. Test: one element
+pitched about the analytic pivot for several mounts, chords and directions (10 cases, 4 failed before the fix).
 
 #### Asm-mesh FSI export: per-vertex force in newtons in the incompressible path
 

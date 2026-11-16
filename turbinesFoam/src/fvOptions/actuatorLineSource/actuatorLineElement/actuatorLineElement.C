@@ -1385,8 +1385,14 @@ void Foam::fv::actuatorLineElement::pitch
     scalar chordFraction
 )
 {
+    // The pivot lies (chordMount - chordFraction) chords from position_ along
+    // the chord line: the offset is a fraction of the chord, so it is scaled
+    // by the chord length (metres) and the unit chord direction, the same
+    // point actuatorSurfaceElement and bladeSurfaceSource use
     vector rotationPoint = position_;
-    rotationPoint += chordDirection_*(chordMount_ - chordFraction);
+    rotationPoint +=
+        (chordDirection_/mag(chordDirection_))
+       *((chordMount_ - chordFraction)*chordLength_);
     rotate(rotationPoint, spanDirection_, radians, false);
 }
 
