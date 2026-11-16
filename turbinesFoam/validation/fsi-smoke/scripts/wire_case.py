@@ -201,7 +201,31 @@ def remove_block(text: str, name: str) -> str:
     return text[:header_start] + text[end:].lstrip("\n")
 
 
-def fsi_block(blade_index: int) -> str:
+def pressure_entries(tables: Path) -> str:
+    """fsi entries of the pressure-weighted export from a table directory.
+
+    Every '<airfoil>_cp.foam' becomes a cpTables entry and
+    'stations_airfoils.foam' the station map (absolute paths); airfoils of the
+    map without a table fall back to the area-uniform share in the library.
+    """
+    tables = tables.resolve()
+    stations = tables / "stations_airfoils.foam"
+    if not stations.is_file():
+        raise SystemExit(f"wire_case: {stations} not found (--pressure-tables)")
+    lines = [
+        "                forceDistribution pressure;\n",
+        "                cpTables\n",
+        "                {\n",
+    ]
+    for path in sorted(tables.glob("*_cp.foam")):
+        name = path.name[: -len("_cp.foam")]
+        lines.append(f'                    "{name}" "{path}";\n')
+    lines.append("                }\n")
+    lines.append(f'                cpStations "{stations}";\n')
+    return "".join(lines)
+
+
+def fsi_block(blade_index: int, extra: str = "") -> str:
     return (
         "\n            fsi\n"
         "            {\n"
@@ -210,8 +234,15 @@ def fsi_block(blade_index: int) -> str:
         f"                displacementField surface{blade_index}Displacement;\n"
         f'                coordinateFile    "coords-blade{blade_index}.dat";\n'
         f'                debugFile         "fsi-trace-blade{blade_index}.dat";\n'
-        "            }\n"
+        + extra
+        + "            }\n"
     )
+
+
+def blade_indices(text: str) -> list[int]:
+    """Indices of the 'blade<i>' subdictionaries, ascending."""
+    return sorted({int(m.group(1)) for m in
+                   re.finditer(r"(?m)^[ \t]*blade([0-9]+)\s*\{", text)})
 
 
 def write_precice_dict(run: Path, blades: list[int]) -> None:
@@ -319,6 +350,14 @@ def main(argv: list[str]) -> int:
                         choices=sorted(SUPPORTED_MAPPINGS),
                         help="mapping of the displacement (write, consistent) "
                              "direction (default: same as --mapping)")
+    parser.add_argument("--keep-unwired", action="store_true",
+                        help="keep the blades that are not coupled (with "
+                             "--blades 1, blade2 is otherwise removed); they "
+                             "drop the inherited fsi block")
+    parser.add_argument("--pressure-tables", type=Path, default=None,
+                        help="directory of '<airfoil>_cp.foam' tables and "
+                             "stations_airfoils.foam: forceDistribution "
+                             "pressure with per-station tables")
     args = parser.parse_args(argv[1:])
     write_mapping = args.write_mapping or args.mapping
 
@@ -333,18 +372,28 @@ def main(argv: list[str]) -> int:
     solid_triangles = _per_blade(args.solid_triangles, blades)
     check_mapping_inputs(args.mapping, write_mapping, solid_triangles, blades)
 
+    extra = pressure_entries(args.pressure_tables) if args.pressure_tables else ""
+
     # ---- fvOptions ---------------------------------------------------------
     text = fvopts.read_text()
 
-    if args.blades == 1:
+    if args.blades == 1 and not args.keep_unwired:
         text = remove_block(text, "blade2")
 
     # blade2 inherits blade1 with '$blade1'; the fsi payload is inserted into
     # blade1, then blade2's explicit override is inserted first so the
     # inheritance does not copy blade1's field names
-    text = insert_after_open(text, "blade1", fsi_block(1))
+    text = insert_after_open(text, "blade1", fsi_block(1, extra))
     if args.blades == 2:
-        text = insert_after_inheritance(text, "blade2", fsi_block(2))
+        text = insert_after_inheritance(text, "blade2", fsi_block(2, extra))
+
+    # every remaining uncoupled blade (blade3 of a three-bladed rotor, blade2
+    # with --keep-unwired) would inherit blade1's fsi block and register a
+    # second sampler with the same field names: drop it after the inclusion
+    for i in blade_indices(text):
+        if i > args.blades:
+            text = insert_after_inheritance(
+                text, f"blade{i}", "\n            #remove fsi;\n")
 
     if args.static:
         text = re.sub(r"tipSpeedRatio\s+[0-9.eE+-]+", "tipSpeedRatio 0", text)

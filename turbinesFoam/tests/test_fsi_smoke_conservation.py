@@ -560,3 +560,83 @@ def test_wire_case_main_default_installs_unchanged_config(tmp_path):
     run = synthetic_run(tmp_path)
     assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1"]) == 0
     assert (run / "precice-config.xml").read_text() == CONFIG
+
+
+def three_blade_run(tmp_path):
+    """IEA layout: blade2 and blade3 inherit blade1 with '$blade1;'."""
+    run = tmp_path / "run3"
+    (run / "system").mkdir(parents=True)
+    (run / "system" / "fvOptions").write_text(
+        "blades\n{\n    blade1\n    {\n        tipSpeedRatio 9;\n    }\n"
+        "    blade2\n    {\n        $blade1;\n        azimuthalOffset 120;\n    }\n"
+        "    blade3\n    {\n        $blade1;\n        azimuthalOffset 240;\n    }\n}\n")
+    (run / "system" / "controlDict").write_text(
+        'libs\n(\n    "libturbinesFoam.so"\n);\n')
+    return run
+
+
+def block_text(text, name):
+    start, _, end = wire.find_block(text, name)
+    return text[start:end]
+
+
+def test_wire_case_unwired_third_blade_drops_inherited_fsi(tmp_path):
+    run = three_blade_run(tmp_path)
+    assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1"]) == 0
+    text = (run / "system" / "fvOptions").read_text()
+    assert wire.find_block(text, "blade2") is None          # unchanged default
+    b3 = block_text(text, "blade3")
+    assert b3.index("$blade1;") < b3.index("#remove fsi;")
+    assert "surface1Forces" in block_text(text, "blade1")
+
+
+def test_wire_case_keep_unwired_keeps_every_blade_without_fsi(tmp_path):
+    run = three_blade_run(tmp_path)
+    assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1",
+                      "--keep-unwired"]) == 0
+    text = (run / "system" / "fvOptions").read_text()
+    for name in ("blade2", "blade3"):
+        b = block_text(text, name)
+        assert b.index("$blade1;") < b.index("#remove fsi;")
+        assert "surface" not in b
+    assert "Blade2" not in (run / "system" / "preciceDict").read_text()
+
+
+def test_wire_case_keep_unwired_is_inert_for_two_wired_blades(tmp_path):
+    run = synthetic_run(tmp_path)
+    assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "2",
+                      "--keep-unwired"]) == 0
+    text = (run / "system" / "fvOptions").read_text()
+    assert "#remove" not in text and "surface2Forces" in text
+
+
+def test_wire_case_pressure_tables_adds_station_tables(tmp_path):
+    run = three_blade_run(tmp_path)
+    tables = tmp_path / "airfoil-cp"
+    tables.mkdir()
+    for name in ("FFA-W3-211", "FFA-W3-330blend"):
+        (tables / f"{name}_cp.foam").write_text("x\n")
+    (tables / "stations_airfoils.foam").write_text("x\n")
+    assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1",
+                      "--keep-unwired", "--pressure-tables", str(tables)]) == 0
+    b1 = block_text((run / "system" / "fvOptions").read_text(), "blade1")
+    assert "forceDistribution pressure;" in b1
+    for name in ("FFA-W3-211", "FFA-W3-330blend"):
+        assert f'"{name}" "{(tables / (name + "_cp.foam")).resolve()}";' in b1
+    assert f'cpStations "{(tables / "stations_airfoils.foam").resolve()}";' in b1
+
+
+def test_wire_case_pressure_tables_without_stations_exits(tmp_path):
+    run = three_blade_run(tmp_path)
+    tables = tmp_path / "empty"
+    tables.mkdir()
+    with pytest.raises(SystemExit, match="stations_airfoils.foam"):
+        wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1",
+                   "--pressure-tables", str(tables)])
+    assert "fsi" not in (run / "system" / "fvOptions").read_text()
+
+
+def test_wire_case_default_fsi_block_has_no_force_distribution(tmp_path):
+    run = synthetic_run(tmp_path)
+    assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1"]) == 0
+    assert "forceDistribution" not in (run / "system" / "fvOptions").read_text()
