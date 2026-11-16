@@ -61,6 +61,25 @@ files. Pure reader: no calibrated quantities, neither run is modified.
 Exit codes: `1` run directory missing, `2` no `postProcessing` output yet, `3`
 `--tolerance` exceeded.
 
+### `compare_fsi_exports.py` — area-uniform vs pressure-weighted FSI export
+
+```sh
+python3 turbinesFoam/validation/tools/compare_fsi_exports.py OUT/uniform OUT/pressure \
+    --origin 0,0,0 --axis 1,0,0 [--span x,y,z] [--step N] [--csv table.csv]
+```
+
+Reads `solid-trace.dat` (dummy solid; force N, global frame, node x y z) of both
+runs of `fsi-smoke/scripts/slurm/iea-smoke.slurm` at the last complete common step
+(or `--step`) and the pressure run's `bladeSurface/*.surface.csv` (pivots,
+constraint moment `mx..mz`; the uniform CSV has no such columns). Reports per
+element the force sum and moment about the pivot in each run, the residual of
+the pressure export against the CSV moment, the spanwise torsion about the pitch
+axis (cumulative tip -> root, pressure - uniform), and the totals (force,
+moment about the origin, root torsion). Span defaults to the node cloud's
+root-to-tip principal direction. Reuses `check_coupling.py` readers; read-only.
+
+Exit codes: `2` bad input (missing directory/trace, no common step, no pivots).
+
 Related tools outside this directory:
 
 | tool | answers |

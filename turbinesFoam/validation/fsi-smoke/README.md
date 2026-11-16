@@ -247,3 +247,29 @@ the background and the dummy in the foreground, both writing to the same
 `precice-config.xml`.
 
 See `scripts/` for the SLURM driver.
+
+## IEA rotors (uniform vs pressure export)
+
+`wire_case.py` on a three-bladed case: the coupled blades get the `fsi` block,
+every other blade that inherits `$blade1;` gets `#remove fsi;` right after the
+inclusion. `--keep-unwired` keeps blade2 with `--blades 1` (otherwise removed,
+the Phase VI single-blade case). `--pressure-tables DIR` adds
+`forceDistribution pressure`, one `cpTables` entry per `DIR/<airfoil>_cp.foam`
+and `cpStations DIR/stations_airfoils.foam` (absolute paths; airfoils without a
+table fall back to the area share).
+
+```sh
+# one run directory from a rendered IEA asm-mesh run (mesh linked, not copied)
+sh scripts/prepare_iea_case.sh <iea-run> <run-dir> uniform|pressure [tables-dir]
+
+# both exports, one-way (zero rigid motion), on the dev queue, from fsi-smoke/
+sbatch -p sequana_cpu_dev --ntasks=96 \
+  --export=ALL,TEMPLATE=<iea-run>,OUT=<out>,LIB_DIR=<libturbinesFoam dir>,ADAPTER_DIR=<adapter dir> \
+  scripts/slurm/iea-smoke.slurm          # STEPS (8), MODES, TABLES optional
+
+# per-element moment about the pivot and blade torsion, uniform vs pressure
+python3 ../tools/compare_fsi_exports.py <out>/uniform <out>/pressure --origin 0,0,0 --axis <rotor axis>
+```
+
+`prepare_iea_case.sh` anchors the template's relative polar `#include` paths,
+starts from time 0 and sets the preCICE time window to `deltaT`.

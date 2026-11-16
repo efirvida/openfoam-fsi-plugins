@@ -4,6 +4,22 @@
 
 ### Features
 
+#### FSI smoke on IEA rotors: three-blade wiring, pressure tables and export comparison (T7)
+
+**Files:** `turbinesFoam/validation/fsi-smoke/scripts/{wire_case.py,prepare_iea_case.sh,slurm/iea-smoke.slurm}`,
+`turbinesFoam/validation/fsi-smoke/README.md`, `turbinesFoam/validation/tools/compare_fsi_exports.py`,
+`turbinesFoam/tests/test_fsi_smoke_conservation.py`, `turbinesFoam/tests/test_compare_fsi_exports.py`, `tools/analysis_gap.py`.
+
+**Problem:** the FSI smoke bench was Phase VI shaped. On a three-bladed IEA case `wire_case.py --blades 1` removed blade2 and
+left blade3 inheriting blade1's `fsi` block (a second sampler with the same field names); the pressure export had to be
+wired by hand; there was no driver for an IEA run and no tool to compare the per-element moment and blade torsion of the
+area-uniform and pressure-weighted exports.
+
+**Fix:** every uncoupled blade gets `#remove fsi;` after its inheritance; `--keep-unwired` keeps blade2 with `--blades 1`;
+`--pressure-tables DIR` adds `forceDistribution pressure` with `cpTables`/`cpStations` from the directory. Default wiring
+is unchanged. `prepare_iea_case.sh` builds a run from a rendered IEA asm-mesh run, `iea-smoke.slurm` runs the uniform
+and pressure exports one-way (dummy zero rigid motion) and `compare_fsi_exports.py` compares them from the dummy trace.
+
 #### FSI pressure export: per-element airfoil tables and isolated-gap interpolation (T6b)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`,

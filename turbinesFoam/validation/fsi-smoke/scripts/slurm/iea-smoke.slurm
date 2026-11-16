@@ -24,11 +24,16 @@ STEPS="${STEPS:-8}"
 MODES="${MODES:-uniform pressure}"
 VENV="${VENV:-/scratch/leahk/eduardo.donestevez/venv}"
 
+set +u
 module purge
 module load openfoam/v2506_openmpi-4.1.4_gnu
+set -u
 export WM_ARCH=linux64 WM_COMPILER=Gcc WM_COMPILE_OPTION=Opt WM_PRECISION_OPTION=DP WM_LABEL_SIZE=64 WM_OPTIONS=linux64GccDPInt64Opt
+# the OpenFOAM bashrc reads unset variables: source it without -u
+set +u
 # shellcheck disable=SC1091
 . "$WM_PROJECT_DIR/etc/bashrc" || true
+set -u
 export LD_LIBRARY_PATH="/scratch/app/gcc/14.2.0/lib64:$LIB_DIR:$ADAPTER_DIR:$VENV/lib64:$WM_PROJECT_DIR/platforms/$WM_OPTIONS/lib:$WM_PROJECT_DIR/platforms/$WM_OPTIONS/lib/sys-openmpi:$LD_LIBRARY_PATH"
 
 DT=$(sed -n 's/^deltaT \([0-9.eE+-]*\);.*/\1/p' "$TEMPLATE/system/controlDict")
