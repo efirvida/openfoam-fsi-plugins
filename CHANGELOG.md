@@ -2,6 +2,22 @@
 
 ## [Unreleased] — 2026-11-14
 
+### Bug fixes
+
+#### Asm-mesh FSI export: per-vertex force in newtons in the incompressible path
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.C`,
+`turbinesFoam/tests/test_fsi_force_units.py`, `turbinesFoam/validation/fsi-smoke/README.md`.
+
+**Problem:** with the `fsi` block, `surfaceForces` (the preCICE point-cloud force) carried the per-unit-density node
+share (m^4/s^2) in the incompressible solvers: `rhoRef` was applied only to the node CSV / station forces, not to the
+field handed to `writeForceField`. The structure received `F/rho` (global frame, correct frame, wrong units).
+The compressible overload was already in newtons.
+
+**Fix:** the exported copy is scaled by the sampler's `rho` (incompressible overload only); the flow deposition is
+untouched and the `fsi` block absent exports nothing, flow unchanged. Test: AFTAL fixture with `rho 2.5`, vertex sum =
+rho x element force in the global frame.
+
 ### Features
 
 #### ASM chordwise pressure deposition from a tabulated airfoil shape (opt-in)

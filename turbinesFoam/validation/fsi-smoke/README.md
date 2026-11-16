@@ -9,7 +9,8 @@ Solid  = dummy-solid (mock structural participant, spring law)
 ```
 
 The interface is the imported blade point cloud. The fluid publishes the
-aerodynamic `Force` (global frame) and reads `Displacement`; the dummy applies
+aerodynamic `Force` (newtons, global frame; incompressible solvers scale the per-unit-density
+element force by the blade dictionary `rho`, default 1.0) and reads `Displacement`; the dummy applies
 `u = k * F` (clamped) and returns it on the same vertices.
 
 This is a **behaviour** test: it verifies that the point cloud registers, the

@@ -321,8 +321,25 @@ void Foam::fv::bladeSurfaceSource::distribute
     );
 
     // FSI layer: publish the per-vertex force to the registry (no-op when the
-    // 'fsi' sub-dictionary is absent)
-    sampler_.writeForceField(distributed);
+    // 'fsi' sub-dictionary is absent). The preCICE contract is newtons in the
+    // global frame: 'distributed' is per unit density (m^4/s^2) in the
+    // incompressible overload, so it is scaled by rhoRef; in the compressible
+    // overload it already carries the node-local density (N). The flow
+    // deposition above keeps using 'distributed' untouched.
+    if (sampler_.fsiActive())
+    {
+        List<vector> exported(distributed);
+
+        if (!rhoPtr)
+        {
+            forAll(exported, i)
+            {
+                exported[i] *= sampler_.rhoRef();
+            }
+        }
+
+        sampler_.writeForceField(exported);
+    }
 
     // Distributed total. It replaces the element-loop total so the reported
     // blade force matches the applied load; in the incompressible reference
