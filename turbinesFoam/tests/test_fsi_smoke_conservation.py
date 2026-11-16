@@ -640,3 +640,12 @@ def test_wire_case_default_fsi_block_has_no_force_distribution(tmp_path):
     run = synthetic_run(tmp_path)
     assert wire.main(["wire_case.py", "--run-dir", str(run), "--blades", "1"]) == 0
     assert "forceDistribution" not in (run / "system" / "fvOptions").read_text()
+
+
+@pytest.mark.parametrize("name", ["precice-config.xml", "precice-config-2blade.xml"])
+def test_aitken_acceleration_names_its_data(name):
+    """preCICE 3 rejects an aitken block without <data> (precice-config-validate)."""
+    import re as _re
+    text = (SMOKE / name).read_text()
+    block = _re.search(r"<acceleration:aitken>(.*?)</acceleration:aitken>", text, _re.S).group(1)
+    assert _re.search(r'<data name="Displacement" mesh="Blade1-Fluid" />', block)

@@ -71,6 +71,7 @@
     <exchange data="Displacement" mesh="Blade1-Fluid" from="Solid" to="Fluid" />
     <relative-convergence-measure limit="1e-4" data="Displacement" mesh="Blade1-Fluid" />
     <acceleration:aitken>
+      <data name="Displacement" mesh="Blade1-Fluid" />
       <initial-relaxation value="0.5" />
     </acceleration:aitken>
   </coupling-scheme:serial-implicit>
