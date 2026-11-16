@@ -146,3 +146,7 @@ BEM rated reference (fast, 4 s): `analysis/spanwise-references.csv` (`openfast-b
 ## Chordwise Cp tables (FSI surface forces)
 
 `data/airfoil-cp/` holds XFOIL Cp_upper/Cp_lower tables per airfoil of the WindIO yaml (`chordwiseCp` format) and `stations_airfoils.csv`, the per-station airfoil pair and blend weight; thick, flatback and circular airfoils have no table (fallback list in `fallback.csv`). See `data/airfoil-cp/PROVENANCE.md`.
+
+### ASM-mesh blade surface
+
+`geometry/stl/iea22mw_blade.stl` (+ `geometry/metadata/iea22mw_blade.json`, under `turbinesFoam/`) is the surface `fvOptions.ASM-MESH` references as `constant/triSurface/iea22mw_blade.stl`. `tools/make_blade_stl.py` lofts it from `data/iea22mw_blade.csv` and the WindIO airfoils committed in `geometry/airfoils/` (`windio_airfoils.py export`, label grid in `geometry/airfoil_position.csv`), with the frame measured on the IEA-15 STL: section plane `z = radius`, pivot `(swp_ac, crv_ac)` at `chord_mount` from the LE, chord angle `twist + collective pitch` (= `-pitch` of the element rows; **the rated 4.127462 deg is baked in**, regenerate with `--pitch-deg` for another pitch), suction side `+y`, blunt TE kept, flat root/tip caps. `tools/stage_blade_stl.py` stages it (sha256-checked) from the shared runner for `--model asm-mesh`; `tools/check_stl_orientation.py` compares the sections with the element rows; `make_blade_stl.py --check` verifies the committed artefacts. Tests: `tests/test_iea22_blade_stl.py`.
