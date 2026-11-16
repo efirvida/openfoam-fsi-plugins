@@ -2,15 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # IEA ASM-MESH FSI smoke: the same short run with the area-uniform and the
 # pressure-weighted export (odd/tasks/fsi-surface-pressure-forces.md, T7),
-# one-way (the dummy solid applies a zero rigid motion), then the conservation
-# check of each run and the export comparison.
+# one-way (the dummy solid applies a zero rigid motion, the rotor spins), then
+# per run `check_coupling.py --conservation --co-rotate --elements` (force sum,
+# moment and per-element patches in the rotor's frame at the matched CSV time;
+# NOT --rigid: the displacement is zero by design) and
+# `validation/tools/compare_fsi_exports.py` uniform vs pressure.
 #
 #   sbatch -p sequana_cpu_dev --ntasks=96 \
 #     --export=ALL,TEMPLATE=<iea run>,OUT=<dir>,LIB_DIR=<turbinesFoam lib dir>,ADAPTER_DIR=<adapter lib dir> \
 #     scripts/slurm/iea-smoke.slurm
 #
 # Optional: STEPS (default 8 time steps), TABLES (default iea15mw/data/airfoil-cp),
-# MODES (default "uniform pressure"). Submit from the fsi-smoke directory.
+# MODES (default "uniform pressure"), RHO (blade rho, default 1: incompressible,
+# `rho` not set), ROTOR_ORIGIN (default 0,0,0), ROTOR_AXIS (default 0,-1,0).
+# Submit from the fsi-smoke directory.
 #SBATCH --job-name=iea-fsi-smoke
 #SBATCH --time=00:20:00
 #SBATCH --no-requeue
@@ -44,8 +49,36 @@ for mode in $MODES; do
     sh "$HARNESS/scripts/prepare_iea_case.sh" "$TEMPLATE" "$run" "$mode" ${TABLES:+"$TABLES"}
     RANKS="${SLURM_NTASKS:-1}" DUMMY_ARGS="--rigid 0,0,0,0,0,1,0,0,0,0" \
         sh "$HARNESS/scripts/run_case.sh" "$run" "$MAXTIME"
-    python3 "$HARNESS/scripts/check_coupling.py" "$run" --rigid 0,0,0,0,0,1,0,0,0,0 \
-        > "$run/log.check_coupling" 2>&1 || echo "check_coupling failed for $mode (see $run/log.check_coupling)"
     rm -rf "$run"/processor*
 done
-echo "iea-smoke: done in $OUT"
+
+# Checks after the runs: the uniform station CSV carries no pivots/moments, so
+# its element checks take the pivots from the pressure run (when present)
+RHO="${RHO:-1}"
+ROTOR_ORIGIN="${ROTOR_ORIGIN:-0,0,0}"
+ROTOR_AXIS="${ROTOR_AXIS:-0,-1,0}"
+TOOLS="$(cd "$HARNESS/../tools" && pwd)"
+FAILED=0
+for mode in $MODES; do
+    run="$OUT/$mode"
+    pivots=""
+    if [ "$mode" != pressure ] && [ -d "$OUT/pressure/postProcessing/bladeSurface" ]; then
+        pivots="--pivots-from $OUT/pressure/postProcessing/bladeSurface"
+    fi
+    # shellcheck disable=SC2086
+    python3 "$HARNESS/scripts/check_coupling.py" "$run" --conservation --co-rotate \
+        --elements "$run/postProcessing/bladeSurface" $pivots \
+        --rho "$RHO" --origin "$ROTOR_ORIGIN" --axis "$ROTOR_AXIS" \
+        > "$run/log.check_coupling" 2>&1 \
+        || { echo "check_coupling failed for $mode (see $run/log.check_coupling)"; FAILED=1; }
+done
+case " $MODES " in
+    *" uniform "*" pressure "*)
+        python3 "$TOOLS/compare_fsi_exports.py" "$OUT/uniform" "$OUT/pressure" \
+            --origin "$ROTOR_ORIGIN" --axis "$ROTOR_AXIS" --csv "$OUT/compare_fsi_exports.csv" \
+            > "$OUT/log.compare_fsi_exports" 2>&1 \
+            || { echo "compare_fsi_exports failed (see $OUT/log.compare_fsi_exports)"; FAILED=1; }
+        ;;
+esac
+echo "iea-smoke: done in $OUT (checks failed: $FAILED)"
+exit "$FAILED"

@@ -42,18 +42,44 @@ Opt-in extensions (the checks above and their defaults are unchanged):
 Moments use the reference positions (first fluid window; the solid positions of
 the solid trace): the preCICE meshes are fixed at their initial coordinates.
 
+  --co-rotate      spinning one-way run (--conservation): the fluid cloud turns
+                   about --axis through --origin while the dummy solid keeps its
+                   reference coordinates, so the two sides are compared in one
+                   frame: per window the rotation angle is fitted (fluid cloud
+                   vs the solid reference, else coords-blade<i>.dat, else the
+                   first window) and the solid positions are turned by it; the
+                   element pivots/moments are read at the window time (matched
+                   CSV row) instead of the first window. The fluid-vs-solid
+                   patch checks stay strict. The element CSV partition is by
+                   face centroids while the trace has only the vertices (each
+                   shared by faces of two patches), so the node patches differ
+                   from the CSV ones at the patch edges: vs the CSV the force
+                   and moment are judged by the median over elements and
+                   windows (--tol-partition), the root-to-element cumulative
+                   force (--tol-cum, relative to the total |F|), and the node
+                   force peak (--tol-peak: no node may carry more than that
+                   multiple of its patch force; cancelling +- nodal forces are
+                   an export defect).
+                   A zero displacement (one-way dummy) is not a failure.
+  --pivots-from D  station CSV directory supplying the pivots when --elements
+                   has only force columns (the uniform export): the moment vs
+                   CSV is then skipped.
+
 Exit code 0 if every check passes, 1 otherwise.
 
 Usage:
     check_coupling.py <run-dir> [--axis x,y,z] [--origin x,y,z] [--static]
         [--conservation [--tol-force-sum R] [--tol-moment R]] [--non-matching]
         [--elements DIR [--rho R] [--tol-elem-force R]] [--time-tol T]
+        [--co-rotate [--pivots-from DIR] [--tol-partition R] [--tol-cum R]
+         [--tol-peak R] [--tol-patch-moment R]]
         [--rigid SPEC [--tol-rigid M]]
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import math
 import re
@@ -154,6 +180,32 @@ def rigid_displacement(p, spec):
     return tuple(t[i] + rot[i] - r[i] for i in range(3))
 
 
+def spin_angle(ref, cur, axis, origin):
+    """Rotation angle of the cloud `cur` relative to `ref` about the unit
+    `axis` through `origin` (least squares in the plane normal to the axis)."""
+    c = d = 0.0
+    for a, b in zip(ref, cur):
+        ra, rb = vsub(a, origin), vsub(b, origin)
+        pa = vsub(ra, tuple(vdot(ra, axis) * x for x in axis))
+        pb = vsub(rb, tuple(vdot(rb, axis) * x for x in axis))
+        c += vdot(axis, vcross(pa, pb))
+        d += vdot(pa, pb)
+    return math.atan2(c, d)
+
+
+def rotate_about(p, axis, origin, theta):
+    """Rodrigues rotation of the point p about `axis` through `origin`."""
+    return vadd(origin, _rot(vsub(p, origin), axis, theta))
+
+
+def _rot(r, axis, theta):
+    cr = vcross(axis, r)
+    ad = vdot(axis, r)
+    cs, sn = math.cos(theta), math.sin(theta)
+    return tuple(r[i] * cs + cr[i] * sn + axis[i] * ad * (1.0 - cs)
+                 for i in range(3))
+
+
 def read_solid_positions(run: Path, mesh: str, solid_file: Path):
     """Reference node positions of `mesh`: trace columns x y z, else the
     coordinates file named in solid-meshes.dat."""
@@ -186,7 +238,7 @@ def read_solid_positions(run: Path, mesh: str, solid_file: Path):
     return None
 
 
-def read_station_csv(directory: Path, blade: int, rho: float):
+def read_station_csv(directory: Path, blade: int, rho: float, pivots_from=None):
     """Element rows from the bladeSurface station CSV of the pressure export.
 
     `<owner>.surface.csv` (forceDistribution pressure) carries one row per
@@ -197,6 +249,10 @@ def read_station_csv(directory: Path, blade: int, rho: float):
     The values are SI; they are divided by `rho` so the caller's common
     `rho *` comparison of the (kinematic) element CSVs applies unchanged.
     Same return shape as read_element_csvs, {} when no such file exists.
+
+    `pivots_from` (a directory): a CSV without pivot/moment columns (the
+    uniform export) takes its pivots from the row of the same element and
+    time order there; its moment is then None (moment checks skipped).
     """
     pat = re.compile(rf"blade{blade}\.surface\.csv$")
     for f in sorted(directory.glob("*.csv")):
@@ -207,12 +263,28 @@ def read_station_csv(directory: Path, blade: int, rho: float):
         with f.open() as fh:
             rd = csv.DictReader(fh)
             need = ("pivot_x", "pivot_y", "pivot_z", "mx", "my", "mz")
-            if not rd.fieldnames or not all(k in rd.fieldnames for k in need):
+            borrowed = None
+            if not rd.fieldnames:
                 continue
+            if not all(k in rd.fieldnames for k in need):
+                if pivots_from is None or "force_x" not in rd.fieldnames:
+                    continue
+                borrowed = read_station_csv(Path(pivots_from), blade, 1.0)
+                if not borrowed:
+                    continue
             for r in rd:
                 t = r["time"]
                 k = count.get(t, 0)
                 count[t] = k + 1
+                if borrowed is not None:
+                    j = len(out.get(k, []))
+                    if k not in borrowed or j >= len(borrowed[k]):
+                        continue
+                    out.setdefault(k, []).append((
+                        float(t), borrowed[k][j][1],
+                        tuple(float(r[c]) / rho for c in ("force_x", "force_y", "force_z")),
+                        None))
+                    continue
                 out.setdefault(k, []).append((
                     float(t),
                     (float(r["pivot_x"]), float(r["pivot_y"]), float(r["pivot_z"])),
@@ -223,7 +295,8 @@ def read_station_csv(directory: Path, blade: int, rho: float):
     return {}
 
 
-def read_element_csvs(directory: Path, blade: int, rho: float = 1.0):
+def read_element_csvs(directory: Path, blade: int, rho: float = 1.0,
+                      pivots_from=None):
     """{element index: [(time, (x,y,z), (fx,fy,fz), (mx,my,mz) | None)]}.
 
     Element CSVs `*blade<i>.element<k>.csv` (kinematic loads, position =
@@ -233,7 +306,7 @@ def read_element_csvs(directory: Path, blade: int, rho: float = 1.0):
     out = {}
     pat = re.compile(rf"blade{blade}\.element(\d+)\.csv$")
     if not any(pat.search(f.name) for f in directory.glob("*.csv")):
-        return read_station_csv(directory, blade, rho)
+        return read_station_csv(directory, blade, rho, pivots_from)
     for f in sorted(directory.glob("*.csv")):
         m = pat.search(f.name)
         if not m:
@@ -266,7 +339,33 @@ def assign_patches(points, elem_pos):
     sn = vnorm(s)
     s = tuple(x / sn for x in s) if sn > 0.0 else (0.0, 1.0, 0.0)
     ep = [vdot(e, s) for e in elem_pos]
-    return [min(range(n), key=lambda k: abs(vdot(p, s) - ep[k])) for p in points]
+    order = sorted(range(n), key=lambda k: (ep[k], k))
+    keys = [ep[k] for k in order]
+    out = []
+    for p in points:
+        q = vdot(p, s)
+        j = bisect.bisect_left(keys, q)
+        cand = [order[c] for c in (j - 1, j) if 0 <= c < n]
+        out.append(min(cand, key=lambda k: (abs(q - ep[k]), k)))
+    return out
+
+
+def group_sums(points, forces, about, idx, n):
+    """Per patch (force sum, moment about about[patch], sum|r x F|, node count,
+    largest |F|) in one pass."""
+    fs = [(0.0, 0.0, 0.0)] * n
+    ms = [(0.0, 0.0, 0.0)] * n
+    sc = [0.0] * n
+    cnt = [0] * n
+    mx = [0.0] * n
+    for p, f, k in zip(points, forces, idx):
+        m = vcross(vsub(p, about[k]), f)
+        fs[k] = vadd(fs[k], f)
+        ms[k] = vadd(ms[k], m)
+        sc[k] += vnorm(m)
+        cnt[k] += 1
+        mx[k] = max(mx[k], vnorm(f))
+    return fs, ms, sc, cnt, mx
 
 
 def sums(points, forces, about, idx=None, which=None):
@@ -290,6 +389,9 @@ def rel_err(a, b, scale):
 
 def conservation(args, run, solid_file, fluid, solid, axis, origin) -> bool:
     """Force-sum and moment conservation, per blade and per element patch."""
+    if args.co_rotate:
+        return conservation_corotating(args, run, solid_file, fluid, solid,
+                                       axis, origin)
     ok = True
     for idx, blocks in fluid.items():
         mesh = f"Blade{idx}-Solid"
@@ -401,6 +503,198 @@ def element_patches(args, idx, blocks, fpos, spos, ssteps) -> bool:
     return ok
 
 
+def read_reference_cloud(run: Path, idx: int):
+    """coords-blade<i>.dat (the FSI reference vertices written by the case)."""
+    f = run / f"coords-blade{idx}.dat"
+    if not f.is_file():
+        return None
+    out = []
+    for ln in f.read_text().splitlines():
+        if ln.startswith("#") or not ln.strip():
+            continue
+        out.append(tuple(float(x) for x in ln.split()[:3]))
+    return out
+
+
+def percentile(values, q):
+    v = sorted(values)
+    return v[min(len(v) - 1, int(q * (len(v) - 1) + 0.5))] if v else 0.0
+
+
+def conservation_corotating(args, run, solid_file, fluid, solid, axis, origin) -> bool:
+    """Spinning one-way run: fluid and solid compared in one frame, per window.
+
+    The solid keeps the reference coordinates while the fluid cloud turns by
+    theta_k about the axis: the solid positions are turned by the fitted
+    theta_k (the forces are global-frame vectors and stay as received).
+    """
+    ok = True
+    for idx, blocks in fluid.items():
+        mesh = f"Blade{idx}-Solid"
+        ssteps = solid.get(mesh, {})
+        spos = read_solid_positions(run, mesh, solid_file)
+        if not ssteps or spos is None or not blocks:
+            print(f"  FAIL: {mesh} conservation: no solid trace/positions")
+            ok = False
+            continue
+        ref = spos if len(spos) == len(blocks[0][1]) else None
+        if ref is None:
+            ref = read_reference_cloud(run, idx)
+        if ref is None or len(ref) != len(blocks[0][1]):
+            ref = blocks[0][1]
+            print(f"  Blade{idx}: no reference cloud of the fluid vertices: "
+                  "the first window is the zero-rotation reference")
+
+        worst_f = worst_m = 0.0
+        angles = []
+        steps = []
+        for step in range(min(len(blocks), len(ssteps))):
+            sdata = ssteps.get(step)
+            if sdata is None:
+                continue
+            sF = [d[0] for d in sdata]
+            if len(sF) != len(spos):
+                print(f"  FAIL: {mesh} step {step}: {len(sF)} solid forces vs "
+                      f"{len(spos)} positions")
+                ok = False
+                break
+            theta = spin_angle(ref, blocks[step][1], axis, origin)
+            angles.append(theta)
+            spos_k = [rotate_about(p, axis, origin, theta) for p in spos]
+            ff, fm, fscale = sums(blocks[step][1], blocks[step][2], origin)
+            sf, sm, sscale = sums(spos_k, sF, origin)
+            fscale_f = max(sum(vnorm(f) for f in blocks[step][2]), 1e-12)
+            worst_f = max(worst_f, vnorm(vsub(ff, sf)) / fscale_f)
+            worst_m = max(worst_m, rel_err(fm, sm, max(fscale, sscale)))
+            steps.append((step, theta, spos_k, sF))
+
+        if angles:
+            print(f"  {mesh}: co-rotating frame, rotation {math.degrees(angles[0]):.4f} "
+                  f"deg at the first window .. {math.degrees(angles[-1]):.4f} deg at "
+                  f"the last about axis {axis}")
+        print(f"  {mesh}: total force sum rel err {worst_f:.3e}, "
+              f"total moment (about origin, co-rotating) rel err {worst_m:.3e}")
+        if worst_f > args.tol_force_sum:
+            print(f"  FAIL: Blade{idx} total force sum not conserved "
+                  f"({worst_f:.3e} > {args.tol_force_sum:.3e}) [force sum]")
+            ok = False
+        if worst_m > args.tol_moment:
+            print(f"  FAIL: Blade{idx} total moment not conserved "
+                  f"({worst_m:.3e} > {args.tol_moment:.3e}) [moment]")
+            ok = False
+        if args.elements is not None:
+            ok = element_patches_corotating(args, idx, blocks, steps) and ok
+    return ok
+
+
+def element_patches_corotating(args, idx, blocks, steps) -> bool:
+    ok = True
+    elems = read_element_csvs(args.elements, idx, args.rho, args.pivots_from)
+    if not elems:
+        print(f"  FAIL: Blade{idx}: no element CSV in {args.elements}")
+        return False
+    ids = sorted(elems)
+    moment_cols = all(rows and rows[0][3] is not None for rows in elems.values())
+    if not moment_cols:
+        print(f"  Blade{idx}: element CSV has no moment columns (mx,my,mz): "
+              "moment vs CSV skipped")
+
+    n = len(ids)
+    err_f = [[] for _ in ids]   # per element: relative patch force error per window
+    err_m = [[] for _ in ids]
+    peak = [0.0] * n
+    wf = wm = 0.0               # strict fluid-vs-solid, worst
+    cum_worst = 0.0
+    n_matched = 0
+    for step, _theta, spos_k, sF in steps:
+        t, fpos, fF, _ = blocks[step]
+        rows = [nearest_row(elems[k], t, args.time_tol) for k in ids]
+        if any(r is None for r in rows):
+            continue
+        n_matched += 1
+        epos = [r[1] for r in rows]
+        fidx = assign_patches(fpos, epos)
+        # matching mesh: node i is node i (the trace positions carry ~6
+        # digits, a vertex on a patch edge would flip with the rotated copy)
+        sidx = fidx if (not args.non_matching and len(spos_k) == len(fpos)) \
+            else assign_patches(spos_k, epos)
+        cum_f = cum_c = (0.0, 0.0, 0.0)
+        total_abs = max(sum(vnorm(f) for f in fF), 1e-12)
+        fFs, fMs, fSc, fCnt, fMax = group_sums(fpos, fF, epos, fidx, n)
+        sFs, sMs, sSc, _, _ = group_sums(spos_k, sF, epos, sidx, n)
+        fAbs = [0.0] * n
+        for i, f in enumerate(fF):
+            fAbs[fidx[i]] += vnorm(f)
+        for pos in range(n):
+            ff, fm, fs = fFs[pos], fMs[pos], fSc[pos]
+            sf, sm, ss = sFs[pos], sMs[pos], sSc[pos]
+            wf = max(wf, vnorm(vsub(ff, sf)) / max(fAbs[pos], 1e-12))
+            wm = max(wm, rel_err(fm, sm, max(fs, ss)))
+            csvf = tuple(args.rho * c for c in rows[pos][2])
+            err_f[pos].append(vnorm(vsub(ff, csvf)) / max(vnorm(csvf), 1e-12))
+            if moment_cols and rows[pos][3] is not None:
+                csvm = tuple(args.rho * c for c in rows[pos][3])
+                err_m[pos].append(rel_err(fm, csvm, max(fs, vnorm(csvm))))
+            cum_f, cum_c = vadd(cum_f, ff), vadd(cum_c, csvf)
+            cum_worst = max(cum_worst, vnorm(vsub(cum_f, cum_c)) / total_abs)
+            if fCnt[pos] >= 4:
+                peak[pos] = max(peak[pos],
+                                fMax[pos] / max(vnorm(csvf), 1e-12))
+    if n_matched == 0:
+        print(f"  FAIL: Blade{idx}: no window matched an element CSV time")
+        return False
+    if n_matched < len(steps):
+        print(f"  FAIL: Blade{idx}: {len(steps) - n_matched} of {len(steps)} "
+              "windows have no element CSV row at their time")
+        ok = False
+
+    med_f = [percentile(e, 0.5) for e in err_f]
+    med_m = [percentile(e, 0.5) for e in err_m if e]
+    for pos, k in enumerate(ids):
+        print(f"  Blade{idx} element {k}: force vs CSV median {med_f[pos]:.3e} "
+              f"max {max(err_f[pos]):.3e}"
+              + (f", moment vs CSV median {percentile(err_m[pos], 0.5):.3e} "
+                 f"max {max(err_m[pos]):.3e}" if err_m[pos] else "")
+              + f", peak node force/patch force {peak[pos]:.3e}")
+    all_f = [v for e in err_f for v in e]
+    all_m = [v for e in err_m for v in e]
+    print(f"  Blade{idx}: {n_matched} matched windows, {n} elements; patch "
+          f"fluid-vs-solid force {wf:.3e} moment {wm:.3e}; force vs CSV median "
+          f"{percentile(all_f, 0.5):.3e} p90 {percentile(all_f, 0.9):.3e} max "
+          f"{max(all_f):.3e}"
+          + (f"; moment vs CSV median {percentile(all_m, 0.5):.3e} p90 "
+             f"{percentile(all_m, 0.9):.3e} max {max(all_m):.3e}" if all_m else "")
+          + f"; root-to-element cumulative force vs CSV worst {cum_worst:.3e}")
+    if wf > args.tol_force_sum:
+        print(f"  FAIL: Blade{idx} patch force sum fluid vs solid ({wf:.3e})")
+        ok = False
+    if wm > args.tol_patch_moment:
+        print(f"  FAIL: Blade{idx} patch moment fluid vs solid ({wm:.3e} > "
+              f"{args.tol_patch_moment:.3e})")
+        ok = False
+    if percentile(all_f, 0.5) > args.tol_partition:
+        print(f"  FAIL: Blade{idx} median patch force vs element CSV "
+              f"({percentile(all_f, 0.5):.3e} > {args.tol_partition:.3e}) "
+              "[force vs element CSV]")
+        ok = False
+    if all_m and percentile(all_m, 0.5) > args.tol_partition:
+        print(f"  FAIL: Blade{idx} median patch moment vs element CSV "
+              f"({percentile(all_m, 0.5):.3e} > {args.tol_partition:.3e}) "
+              "[moment vs element CSV]")
+        ok = False
+    if cum_worst > args.tol_cum:
+        print(f"  FAIL: Blade{idx} cumulative force vs element CSV "
+              f"({cum_worst:.3e} > {args.tol_cum:.3e})")
+        ok = False
+    for pos, k in enumerate(ids):
+        if peak[pos] > args.tol_peak:
+            print(f"  FAIL: Blade{idx} element {k} peak node force is "
+                  f"{peak[pos]:.3e} x the patch force (> {args.tol_peak:.3e}): "
+                  "cancelling nodal forces")
+            ok = False
+    return ok
+
+
 def rigid_check(args, rigid, fluid) -> bool:
     ok = True
     for idx, blocks in fluid.items():
@@ -454,6 +748,24 @@ def main(argv: list[str]) -> int:
                          "6 significant digits)")
     ap.add_argument("--time-tol", type=float, default=1e-9,
                     help="absolute window-time match tolerance to the CSV")
+    ap.add_argument("--co-rotate", action="store_true",
+                    help="spinning one-way run: compare fluid and solid in one "
+                         "frame (see the module doc)")
+    ap.add_argument("--pivots-from", type=Path, default=None,
+                    help="station CSV directory supplying the pivots when "
+                         "--elements has no pivot/moment columns")
+    ap.add_argument("--tol-partition", type=float, default=0.1,
+                    help="--co-rotate: median patch force/moment vs CSV "
+                         "(vertex vs face-centroid patches differ at the edges)")
+    ap.add_argument("--tol-patch-moment", type=float, default=1e-3,
+                    help="--co-rotate: patch moment fluid vs solid relative to "
+                         "sum|r x F| (the trace prints 6 significant digits of "
+                         "coordinates ~100 m from the origin: ~1e-4 m)")
+    ap.add_argument("--tol-cum", type=float, default=0.05,
+                    help="--co-rotate: root-to-element cumulative force vs CSV, "
+                         "relative to the total |F|")
+    ap.add_argument("--tol-peak", type=float, default=1.0,
+                    help="--co-rotate: largest node force over the patch force")
     ap.add_argument("--rigid", default=None, metavar="SPEC",
                     help="rigid-body displacement mode, see the module doc")
     ap.add_argument("--tol-rigid", type=float, default=1e-9,
@@ -562,7 +874,10 @@ def main(argv: list[str]) -> int:
             print(f"  FAIL: {mesh} displacement does not match the fluid field "
                   f"({max_disp_err:.3e} m)")
             ok = False
-        if max_u <= 1e-12:
+        if max_u <= 1e-12 and args.co_rotate:
+            print(f"  {mesh}: displacement is zero (one-way run, --co-rotate): "
+                  "the zero rigid motion is not a failure")
+        elif max_u <= 1e-12:
             print(f"  FAIL: {mesh} displacement is zero: the blade did not move")
             ok = False
 

@@ -16,8 +16,10 @@ Inputs per run directory
 * `postProcessing/bladeSurface/<owner>.surface.csv` (station CSV). Only the
   pressure run has `pivot_x..z`, `mx..mz`: pivots and element order are taken
   from it (the uniform run is used when it has them and the pressure run has
-  not). The CSV time of a step is the row block of the same rank (step index
-  among the trace steps, clamped to the last block). The CSV is read with
+  not). The CSV time block of a step is the one whose time is nearest to the
+  `# t` of the same step in `fsi-trace-blade<i>.dat` (same block rank); with no
+  fluid trace it is the block of the same rank (step index among the trace
+  steps, clamped to the last block). The CSV is read with
   `check_coupling.read_station_csv` (imported, not duplicated), and nodes are
   assigned to elements with `check_coupling.assign_patches` (nearest pivot
   along the span).
@@ -36,6 +38,19 @@ Outputs
 3. totals: force and moment about `--origin` in both runs, moment difference,
    root torsion.
 
+4. Summary: median / max / worst element of the force difference, of the
+   pressure moment residual against the CSV constraint and of the cumulative
+   torsion difference; elements that used the Cp table vs the fallback (counted
+   per reason from the pressure CSV `cp_used`, `cp_reason`).
+
+Frame: the dummy solid keeps the reference coordinates while a spinning rotor
+turns the fluid cloud and the CSV pivots, so the node positions are taken from
+the fluid trace `fsi-trace-blade<i>.dat` of the same step (the cloud is the
+solid's, 1:1) when it exists in the run, else from the solid trace. The node
+partition is by the nearest pivot along the span, a vertex partition: the CSV
+patches are partitioned by face centroids, so the per-element numbers differ
+at the patch edges (the cumulative torsion does not accumulate that error).
+
 Span: root -> tip principal direction of the node cloud unless `--span` is
 given (oriented away from `--origin`). Read-only on both run directories.
 
@@ -53,6 +68,7 @@ import argparse
 import csv
 import importlib.util
 import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -132,19 +148,53 @@ def principal_direction(points, origin):
     return v
 
 
-def station_rows(run: Path, blade: int, rank: int):
-    """[(pivot, moment)] per element of the CSV time block `rank`, or None."""
+def fluid_block(run: Path, blade: int, rank: int):
+    """(time, positions) of block `rank` of the fluid trace, or None."""
+    f = run / f"fsi-trace-blade{blade}.dat"
+    if not f.is_file():
+        return None
+    blocks = check.read_fluid_trace(f)
+    if rank >= len(blocks):
+        return None
+    return blocks[rank][0], blocks[rank][1]
+
+
+def station_rows(run: Path, blade: int, rank: int, time=None):
+    """[(pivot, moment, cp_used, cp_reason)] per element of one CSV time block.
+
+    The block is the one nearest to `time` when given, else the block of the
+    same `rank` (clamped). Returns None when there is no usable CSV.
+    """
     d = run / "postProcessing" / "bladeSurface"
     if not d.is_dir():
         return None
     elems = check.read_station_csv(d, blade, 1.0)
     if not elems:
         return None
+    first = elems[sorted(elems)[0]]
+    if time is not None:
+        j = min(range(len(first)), key=lambda q: abs(first[q][0] - time))
+    else:
+        j = min(rank, len(first) - 1)
+    used: dict = {}
+    reasons: dict = {}
+    f = next((x for x in sorted(d.glob("*.csv"))
+              if x.name.endswith(f"blade{blade}.surface.csv")), None)
+    if f is not None:
+        with f.open() as fh:
+            rd = csv.DictReader(fh)
+            if rd.fieldnames and "cp_used" in rd.fieldnames:
+                seen: dict = {}
+                for r in rd:
+                    k = seen.get(r["time"], 0)
+                    seen[r["time"]] = k + 1
+                    if abs(float(r["time"]) - first[j][0]) <= 1e-9 * max(1.0, abs(first[j][0])):
+                        used[k] = int(float(r["cp_used"]))
+                        reasons[k] = r.get("cp_reason", "")
     rows = []
     for k in sorted(elems):
-        r = elems[k]
-        row = r[min(rank, len(r) - 1)]
-        rows.append((row[1], row[3]))
+        row = elems[k][min(j, len(elems[k]) - 1)]
+        rows.append((row[1], row[3], used.get(k), reasons.get(k)))
     return rows
 
 
@@ -182,8 +232,17 @@ def compare(uniform: Path, pressure: Path, origin=(0.0, 0.0, 0.0),
                                  for a, b in zip(pos, tp[step])):
         raise InputError("the two runs do not export the same node set")
 
-    srows = (station_rows(Path(pressure), blade, rank)
-             or station_rows(Path(uniform), blade, rank))
+    # spinning rotor: the fluid cloud (and the CSV pivots) at the step time,
+    # not the solid's reference coordinates
+    t_step = None
+    for run in (Path(pressure), Path(uniform)):
+        fb = fluid_block(run, blade, rank)
+        if fb is not None and len(fb[1]) == len(pos):
+            t_step, pos = fb[0], [tuple(q) for q in fb[1]]
+            break
+
+    srows = (station_rows(Path(pressure), blade, rank, t_step)
+             or station_rows(Path(uniform), blade, rank, t_step))
     if not srows:
         raise InputError("no station CSV with pivot_x..z/mx..mz found in "
                          "<run>/postProcessing/bladeSurface (pressure export "
@@ -243,7 +302,40 @@ def compare(uniform: Path, pressure: Path, origin=(0.0, 0.0, 0.0),
     return {"step": step, "mesh": mesh, "span": span, "pitch_axis_point": p_axis,
             "origin": origin, "axis": axis, "elements": elements,
             "max_force_rel_diff": max(e["force_rel_diff"] for e in elements),
-            "totals": totals}
+            "totals": totals, "summary": summarise(elements, srows)}
+
+
+def _stat(elements, key):
+    """(median, max, element of the max) of elements[key] (None values skipped)."""
+    vals = [(e[key], e["element"]) for e in elements if e[key] is not None]
+    if not vals:
+        return None, None, None
+    mx = max(vals)
+    return statistics.median(v for v, _ in vals), mx[0], mx[1]
+
+
+def summarise(elements, srows):
+    s = {"elements": len(elements)}
+    for key, name in (("force_rel_diff", "force_rel_diff"),
+                      ("residual_rel", "residual_rel"),
+                      ("cum_diff_rel", "cum_diff_rel")):
+        if key == "cum_diff_rel":
+            vals = [{"element": e["element"], key: abs(e[key])} for e in elements]
+        else:
+            vals = elements
+        med, mx, who = _stat(vals, key)
+        s[f"{name}_median"], s[f"{name}_max"], s[f"{name}_max_element"] = med, mx, who
+    used = [r[2] for r in srows]
+    known = [u for u in used if u is not None]
+    s["table_elements"] = sum(1 for u in known if u == 1)
+    s["fallback_elements"] = sum(1 for u in known if u != 1)
+    reasons: dict = {}
+    for r in srows:
+        if r[2] is not None and r[2] != 1:
+            reasons[r[3]] = reasons.get(r[3], 0) + 1
+    s["fallback_reasons"] = reasons
+    s["table_known"] = bool(known)
+    return s
 
 
 def _v(a):
@@ -275,6 +367,20 @@ def report(res) -> str:
                  f"{e['torsion_pressure']:16.6e}  {e['cum_uniform']:12.6e}  "
                  f"{e['cum_pressure']:12.6e}  {e['cum_diff']:13.6e}  "
                  f"{e['cum_diff_rel']:.3e}")
+    sm = res["summary"]
+    L += ["", "Summary"]
+    L.append(f"  force rel diff uniform vs pressure: median {sm['force_rel_diff_median']:.3e}, "
+             f"max {sm['force_rel_diff_max']:.3e} (element {sm['force_rel_diff_max_element']})")
+    if sm["residual_rel_max"] is not None:
+        L.append(f"  residual vs CSV moment (constraint): median {sm['residual_rel_median']:.3e}, "
+                 f"max {sm['residual_rel_max']:.3e} (element {sm['residual_rel_max_element']})")
+    L.append(f"  |cumulative torsion difference| rel: median {sm['cum_diff_rel_median']:.3e}, "
+             f"max {sm['cum_diff_rel_max']:.3e} (element {sm['cum_diff_rel_max_element']})")
+    if sm["table_known"]:
+        n = sm["table_elements"] + sm["fallback_elements"]
+        L.append(f"  table elements {sm['table_elements']} of {n} "
+                 f"({100.0 * sm['table_elements'] / n:.1f} %), fallback "
+                 f"{sm['fallback_elements']} {sm['fallback_reasons']}")
     t = res["totals"]
     L += ["", f"Totals (moments about origin {_v(res['origin'])})",
           f"  force   uniform {_v(t['force_uniform'])} pressure {_v(t['force_pressure'])}",

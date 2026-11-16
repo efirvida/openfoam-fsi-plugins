@@ -132,6 +132,12 @@ non-zero displacement, rotation. Extensions, all opt-in:
 | `--rho R` | `1.0` | CSV force scale (the fluid trace is in N, the incompressible CSV per unit density) |
 | `--tol-elem-force R` | `1e-4` | patch vs CSV (CSV has 6 significant digits) |
 | `--time-tol T` | `1e-9` | window time vs CSV time (also relative 1e-5) |
+| `--co-rotate` | off | spinning one-way run, see "Spinning rotor" below |
+| `--pivots-from DIR` | off | with `--co-rotate`: station CSV directory supplying the pivots to a CSV that has only `force_x..z` (the uniform export) |
+| `--tol-partition R` | `0.1` | `--co-rotate`: median patch force / moment vs CSV |
+| `--tol-patch-moment R` | `1e-3` | `--co-rotate`: patch moment fluid vs solid (trace coordinates have 6 significant digits) |
+| `--tol-cum R` | `0.05` | `--co-rotate`: root-to-element cumulative force vs CSV, relative to total `\|F\|` |
+| `--tol-peak R` | `1.0` | `--co-rotate`: largest node force over its patch force (cancelling nodal forces fail) |
 | `--rigid SPEC` | off | fluid-read displacement must equal the rigid motion at the reference vertex positions (see below) |
 | `--tol-rigid M` | `1e-9` | absolute error [m]; with a non-matching nearest-neighbor map the rotation part is off by about `angle x node offset` |
 
@@ -245,6 +251,30 @@ Launch the two participants concurrently (the adapter waits for the solid). On
 the development queue, run both in a single allocation: the OpenFOAM solver in
 the background and the dummy in the foreground, both writing to the same
 `precice-config.xml`.
+### Spinning rotor (`--co-rotate`)
+
+The dummy solid keeps the reference coordinates (identity map, zero rigid motion)
+while the rotor spins, so the fluid cloud, the fluid forces and the CSV pivots
+are rotated and the solid positions are not. Without `--co-rotate` the moment and
+patch comparisons mix the two frames: the pressure smoke run (IEA-15, 0.84 deg per
+window) gave a total moment error of 1.5e-2 (uniform) / 3.0e-3 (pressure) and every
+patch failed. With it, per window: the rotation angle is fitted (fluid cloud vs the
+solid reference, else `coords-blade<i>.dat`, else the first window), the solid
+positions are turned by it, and the element pivots and moments are read at the
+**window time** (the matched CSV row; a window without a row fails). Measured on the
+real run: total force sum 0, total moment 1.9e-7 (pressure) / 6.2e-8 (uniform),
+patch force fluid vs solid 0 (matching mesh: node i is node i), patch moment 6e-5.
+
+The element CSV patches are partitioned by face centroid, the trace has only the
+vertices (each shared by faces of two patches), so the vertex patches differ from
+the CSV ones at the patch edges (about one row of faces, ~1e3 N on the IEA-15 blade).
+Versus the CSV the check is therefore statistical (median over elements and
+windows, `--tol-partition`) plus the root-to-element cumulative force (the
+edge error does not accumulate) and the node peak: a node carrying more than its
+patch force (`--tol-peak`) means cancelling nodal forces, an export defect. The
+per-element numbers are printed so the distribution can be read. A zero
+displacement is expected (one-way) and is not a failure; `--rigid` does not apply
+(the displacement is zero by design).
 
 See `scripts/` for the SLURM driver.
 
@@ -265,11 +295,23 @@ sh scripts/prepare_iea_case.sh <iea-run> <run-dir> uniform|pressure [tables-dir]
 # both exports, one-way (zero rigid motion), on the dev queue, from fsi-smoke/
 sbatch -p sequana_cpu_dev --ntasks=96 \
   --export=ALL,TEMPLATE=<iea-run>,OUT=<out>,LIB_DIR=<libturbinesFoam dir>,ADAPTER_DIR=<adapter dir> \
-  scripts/slurm/iea-smoke.slurm          # STEPS (8), MODES, TABLES optional
+  scripts/slurm/iea-smoke.slurm          # STEPS (8), MODES, TABLES, RHO (1), ROTOR_ORIGIN (0,0,0), ROTOR_AXIS (0,-1,0) optional
 
 # per-element moment about the pivot and blade torsion, uniform vs pressure
 python3 ../tools/compare_fsi_exports.py <out>/uniform <out>/pressure --origin 0,0,0 --axis <rotor axis>
 ```
+
+The Slurm script runs, per mode, `check_coupling.py --conservation --co-rotate
+--elements <run>/postProcessing/bladeSurface --rho $RHO --origin --axis` (the uniform run
+takes the pivots from the pressure run, `--pivots-from`; not `--rigid`) into
+`<run>/log.check_coupling`, then `compare_fsi_exports.py` into
+`<out>/log.compare_fsi_exports` and `<out>/compare_fsi_exports.csv`, and exits
+non-zero when a check fails. `compare_fsi_exports.py` takes the node positions of the
+step from `fsi-trace-blade<i>.dat` (the solid trace has the reference coordinates)
+and the CSV block of the same time, and ends with a summary: median / max / worst
+element of the force difference, of the pressure moment residual against the CSV
+constraint and of the cumulative torsion difference, and the elements that used the
+table vs the fallback by reason.
 
 `prepare_iea_case.sh` anchors the template's relative polar `#include` paths,
 starts from time 0 and sets the preCICE time window to `deltaT`.

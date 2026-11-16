@@ -232,3 +232,82 @@ def test_no_pivots_anywhere(runs, capsys):
     write_station_csv(p, "uniform")
     assert run_cli(u, p) == 2
     assert "pivot" in capsys.readouterr().err
+
+
+# ---------------------------------------------------- spinning run (T7 real data)
+# The dummy solid keeps the reference coordinates (solid-trace x y z), the fluid
+# cloud (fsi-trace-blade<i>.dat) and the CSV pivots follow the rotor.
+
+
+def write_fluid_trace(run, steps_times, mirror=False):
+    """fsi-trace-blade1.dat blocks `# t <time> n 4`; node x mirrored on request."""
+    lines = []
+    for t in steps_times:
+        lines.append(f"# t {t} n 4\n")
+        for i, (x, y, z) in enumerate(NODES):
+            lines.append(f"{i} {-x if mirror else x} {y} {z} 0 0 0 0 0 0\n")
+    (run / "fsi-trace-blade1.dat").write_text("".join(lines))
+
+
+def test_fluid_trace_positions_define_the_frame(runs):
+    u, p = runs
+    ref = analyse(u, p)
+    assert ref["elements"][0]["moment_pressure"] == pytest.approx((0, 1.0, 0))
+    for run in (u, p):
+        write_fluid_trace(run, (0.008, 0.016), mirror=True)
+    got = analyse(u, p)
+    # positions from the fluid trace (x mirrored): My = -dx*Fz flips sign
+    assert got["elements"][0]["moment_pressure"] == pytest.approx((0, -1.0, 0))
+    assert got["elements"][1]["moment_uniform"] == pytest.approx((0, 0.5, 0))
+
+
+def test_step_is_matched_to_the_csv_block_of_the_same_time(runs):
+    u, p = runs
+    for run in (u, p):
+        write_fluid_trace(run, (0.008, 0.016))
+        f = run / "postProcessing" / "bladeSurface" / "blade1.surface.csv"
+        lines = f.read_text().splitlines()
+        # an extra leading time block (t = 0.004): rank 1 would now hit 0.008
+        extra = [ln.replace("0.008,", "0.004,", 1) for ln in lines[1:3]]
+        f.write_text("\n".join([lines[0]] + extra + lines[1:]) + "\n")
+    got = analyse(u, p)
+    assert got["elements"][0]["moment_csv"] == pytest.approx((0, 1.0, 0))
+    assert got["elements"][1]["moment_csv"] == pytest.approx((0, 0.4, 0))
+
+
+def test_rank_fallback_without_a_fluid_trace_is_unchanged(runs):
+    got = analyse(*runs)
+    assert got["elements"][0]["moment_csv"] == pytest.approx((0, 1.0, 0))
+
+
+def test_summary_statistics_and_table_fraction(runs):
+    res = analyse(*runs)
+    s = res["summary"]
+    assert s["elements"] == 2
+    assert s["force_rel_diff_max"] == pytest.approx(0.0, abs=1e-14)
+    assert s["force_rel_diff_median"] == pytest.approx(0.0, abs=1e-14)
+    # residual_rel: e0 0, e1 0.1 / max(|0.4|, sum|r x F| of e1 pressure = 1.0)
+    assert s["residual_rel_max"] == pytest.approx(0.1)
+    assert s["residual_rel_max_element"] == 1
+    assert s["residual_rel_median"] == pytest.approx(0.05)
+    assert s["table_elements"] == 2 and s["fallback_elements"] == 0
+    assert s["fallback_reasons"] == {}
+    assert s["cum_diff_rel_max"] == pytest.approx(2.0 / 1.5)
+    assert s["cum_diff_rel_max_element"] == 0
+
+
+def test_fallback_reasons_counted_from_the_pressure_csv(runs):
+    u, p = runs
+    f = p / "postProcessing" / "bladeSurface" / "blade1.surface.csv"
+    text = f.read_text().replace("0.4,0,1,ok", "0.4,0,0,noTable")
+    f.write_text(text)
+    s = analyse(u, p)["summary"]
+    assert s["table_elements"] == 1 and s["fallback_elements"] == 1
+    assert s["fallback_reasons"] == {"noTable": 1}
+
+
+def test_cli_prints_the_summary(runs, capsys):
+    assert run_cli(*runs) == 0
+    out = capsys.readouterr().out
+    assert "Summary" in out and "table elements 2 of 2" in out
+    assert "residual vs CSV moment" in out

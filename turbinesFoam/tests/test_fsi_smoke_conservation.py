@@ -642,6 +642,189 @@ def test_wire_case_default_fsi_block_has_no_force_distribution(tmp_path):
     assert "forceDistribution" not in (run / "system" / "fvOptions").read_text()
 
 
+
+# --------------------------------------------------------- spinning one-way run
+# (T7: the fluid cloud rotates about the rotor axis, the dummy solid keeps the
+# reference positions; the station CSV pivots follow the fluid)
+
+SPIN = 0.1  # rad per window about the rotor axis (x)
+
+
+def rot_x(p, theta):
+    c, s_ = math.cos(theta), math.sin(theta)
+    return (p[0], c * p[1] - s_ * p[2], s_ * p[1] + c * p[2])
+
+
+def spinning_run(tmp_path, moment_scale=1.0, force_scale=1.0, lose_force=False):
+    """Fluid at rotated positions (and forces), solid at reference positions
+    with the same forces, station CSV with the rotated pivots/moments."""
+    pts = fluid_points()
+    F = fluid_forces()
+    solid_lines = ["# step mesh point Fx Fy Fz ux uy uz x y z"]
+    fluid_lines = []
+    csv_rows = ["time,station,root_dist,area,force_x,force_y,force_z,c_ref_n,c_ref_t,"
+                "f_ref_n,f_ref_t,pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason"]
+    for k in range(N_WIN):
+        th = SPIN * (k + 1)
+        t = DT * (k + 1)
+        rp = [rot_x(p, th) for p in pts]
+        rF = [rot_x(f, th) for f in F]
+        fluid_lines.append(f"# t {t} n {len(pts)}")
+        for i, p in enumerate(rp):
+            fluid_lines.append(f"{i} {p[0]!r} {p[1]!r} {p[2]!r} "
+                               f"{rF[i][0]!r} {rF[i][1]!r} {rF[i][2]!r} 0 0 0")
+        for i, p in enumerate(pts):
+            f = rF[i]
+            if lose_force and i == 3:
+                f = (0.5 * f[0], f[1], f[2])
+            solid_lines.append(f"{k} Blade1-Solid {i} {f[0]!r} {f[1]!r} {f[2]!r} "
+                               f"0 0 0 {p[0]!r} {p[1]!r} {p[2]!r}")
+        about = [rot_x((0.0, ey, 0.02 * ey), th) for ey in ELEMENT_Y]
+        sums = patch_sums(rp, rF, about)
+        for e, (fs, ms) in enumerate(sums):
+            csv_rows.append(
+                f"{t},{ELEMENT_Y[e]},0.5,1,"
+                + ",".join(repr(force_scale * c) for c in fs) + ",0,0,0,0,"
+                + ",".join(repr(c) for c in about[e]) + ","
+                + ",".join(repr(moment_scale * c) for c in ms) + ",1,ok")
+    (tmp_path / "fsi-trace-blade1.dat").write_text("\n".join(fluid_lines) + "\n")
+    (tmp_path / "solid-trace.dat").write_text("\n".join(solid_lines) + "\n")
+    d = tmp_path / "stations"
+    d.mkdir()
+    (d / "turbine.blade1.surface.csv").write_text("\n".join(csv_rows) + "\n")
+    return pts, F
+
+
+def test_spin_angle_recovers_rotation_about_axis_through_origin():
+    pts = fluid_points()
+    th = 0.37
+    got = check.spin_angle(pts, [rot_x(p, th) for p in pts], (1.0, 0.0, 0.0),
+                           (0.0, 0.0, 0.0))
+    assert got == pytest.approx(th)
+    assert check.spin_angle(pts, pts, (1.0, 0.0, 0.0), (0.0, 0.0, 0.0)) == 0.0
+
+
+def test_spinning_total_moment_needs_a_common_frame(tmp_path, capsys):
+    """Preserved behaviour: the reference-frame comparison flags a spinning rotor."""
+    spinning_run(tmp_path)
+    assert run_check(tmp_path, "--conservation", "--non-matching") == 1
+    assert "[moment]" in capsys.readouterr().out
+
+
+def test_spinning_total_moment_passes_in_co_rotating_frame(tmp_path, capsys):
+    spinning_run(tmp_path)
+    assert run_check(tmp_path, "--conservation", "--co-rotate",
+                     "--non-matching") == 0
+    out = capsys.readouterr().out
+    assert "rotation" in out and "FAIL" not in out
+
+
+def test_spinning_co_rotating_still_detects_lost_force(tmp_path, capsys):
+    spinning_run(tmp_path, lose_force=True)
+    assert run_check(tmp_path, "--conservation", "--co-rotate",
+                     "--non-matching") == 1
+    assert "[force sum]" in capsys.readouterr().out
+
+
+def test_spinning_elements_match_csv_at_matched_times(tmp_path, capsys):
+    spinning_run(tmp_path)
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(tmp_path / "stations")) == 0
+    out = capsys.readouterr().out
+    assert "element 2" in out and "moment vs CSV" in out and "FAIL" not in out
+
+
+def test_spinning_matching_mesh_uses_node_identity_for_the_solid_patches(tmp_path, capsys):
+    """Matching mesh (no --non-matching): same result as the position match."""
+    spinning_run(tmp_path)
+    assert run_check(tmp_path, "--conservation", "--co-rotate",
+                     "--elements", str(tmp_path / "stations")) == 0
+    assert "FAIL" not in capsys.readouterr().out
+
+
+def test_spinning_elements_without_co_rotation_fail_patches(tmp_path, capsys):
+    """Preserved: stale first-window pivots mis-assign the rotated nodes."""
+    spinning_run(tmp_path)
+    assert run_check(tmp_path, "--conservation", "--non-matching",
+                     "--elements", str(tmp_path / "stations")) == 1
+
+
+def test_spinning_elements_csv_moment_mismatch_fails(tmp_path, capsys):
+    spinning_run(tmp_path, moment_scale=20.0)
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(tmp_path / "stations")) == 1
+    assert "moment vs element CSV" in capsys.readouterr().out
+
+
+def test_spinning_elements_csv_force_mismatch_fails(tmp_path, capsys):
+    spinning_run(tmp_path, force_scale=1.5)
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(tmp_path / "stations")) == 1
+    assert "force vs element CSV" in capsys.readouterr().out
+
+
+def test_spinning_elements_are_compared_at_the_window_time(tmp_path, capsys):
+    """A CSV whose rows are shifted by one window does not match."""
+    spinning_run(tmp_path)
+    f = tmp_path / "stations" / "turbine.blade1.surface.csv"
+    lines = f.read_text().splitlines()
+    shifted = [lines[0]] + [ln.replace(f"{DT * 3},", f"{DT * 9},", 1) for ln in lines[1:]]
+    f.write_text("\n".join(shifted) + "\n")
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(tmp_path / "stations")) == 1
+
+
+def test_node_force_peak_larger_than_patch_force_is_flagged(tmp_path, capsys):
+    """Cancelling nodal forces (+-big, net small) are an export defect."""
+    spinning_run(tmp_path)
+    t = (tmp_path / "solid-trace.dat").read_text().splitlines()
+    fl = (tmp_path / "fsi-trace-blade1.dat").read_text().splitlines()
+    # point 0 and 1 (same patch): +-1e4 on top of their force in both traces
+    def bump(line, cols, v):
+        w = line.split()
+        for c, sgn in cols:
+            w[c] = repr(float(w[c]) + sgn * v)
+        return " ".join(w)
+    t = [bump(ln, [(3, 1)], 1e4) if ln.split()[:3][2:] == ["0"] and not ln.startswith("#")
+         else bump(ln, [(3, -1)], 1e4) if ln.split()[2:3] == ["1"] and not ln.startswith("#")
+         else ln for ln in t]
+    fl = [bump(ln, [(4, 1)], 1e4) if not ln.startswith("#") and ln.split()[0] == "0"
+          else bump(ln, [(4, -1)], 1e4) if not ln.startswith("#") and ln.split()[0] == "1"
+          else ln for ln in fl]
+    (tmp_path / "solid-trace.dat").write_text("\n".join(t) + "\n")
+    (tmp_path / "fsi-trace-blade1.dat").write_text("\n".join(fl) + "\n")
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(tmp_path / "stations"),
+                     "--tol-partition", "1e9", "--tol-cum", "1e9") == 1
+    assert "peak node force" in capsys.readouterr().out
+
+
+def test_uniform_station_csv_takes_pivots_from_the_pressure_run(tmp_path, capsys):
+    """The uniform CSV has force_x..z but no pivots/moments."""
+    spinning_run(tmp_path)
+    src = tmp_path / "stations" / "turbine.blade1.surface.csv"
+    uni = tmp_path / "uniform_csv"
+    uni.mkdir()
+    rows = [ln.split(",") for ln in src.read_text().splitlines()]
+    (uni / "turbine.blade1.surface.csv").write_text(
+        "\n".join(",".join(r[:11]) for r in rows) + "\n")
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(uni)) == 1
+    assert "no element CSV" in capsys.readouterr().out
+    assert run_check(tmp_path, "--conservation", "--co-rotate", "--non-matching",
+                     "--elements", str(uni), "--pivots-from", str(tmp_path / "stations")) == 0
+    out = capsys.readouterr().out
+    assert "moment vs CSV median" not in out and "force vs CSV median" in out
+
+
+def test_co_rotate_is_off_by_default_and_existing_static_run_unchanged(tmp_path, capsys):
+    pts, F = matching_run(tmp_path)
+    write_station_csv(tmp_path / "stations", pts, F)
+    assert run_check(tmp_path, "--static", "--conservation",
+                     "--elements", str(tmp_path / "stations"), "--rho", "2.5") == 0
+    assert "co-rotating" not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("name", ["precice-config.xml", "precice-config-2blade.xml"])
 def test_aitken_acceleration_names_its_data(name):
     """preCICE 3 rejects an aitken block without <data> (precice-config-validate)."""
