@@ -734,6 +734,17 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
         }
     }
 
+    // The fem-shell contract registers the raw file vertices as the structural
+    // mesh coordinates, so the file must be in the structural frame f
+    if (fsiFemShell() && !bladeRootFrame_)
+    {
+        FatalIOErrorInFunction(dict)
+            << "fsi contract femShell requires surfaceFrame bladeRoot: the "
+            << "surface file is the structural mesh frame f (+z span from "
+            << "the blade root)" << nl
+            << exit(FatalIOError);
+    }
+
     if (elements.size() == 0)
     {
         FatalErrorInFunction

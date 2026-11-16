@@ -100,6 +100,68 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
         bladeSubDict.add("fieldNames", coeffs_.lookup("fieldNames"));
         bladeSubDict.add("profileData", profileData_);
 
+        // fem-shell contract, S10: a blade may copy another blade's elastic
+        // displacement (fsi { contract femShell; deformationFrom <blade>; })
+        // instead of owning a preCICE mesh. The donor must be another blade
+        // with its own femShell fsi block; its registry displacement field
+        // name is injected for the sampler
+        if (bladeSubDict.found("fsi"))
+        {
+            const dictionary& fsiDict = bladeSubDict.subDict("fsi");
+
+            if (fsiDict.found("deformationFrom"))
+            {
+                const word donor = fsiDict.get<word>("deformationFrom");
+
+                if (!bladesDict_.isDict(donor) || donor == bladeName)
+                {
+                    FatalIOErrorInFunction(fsiDict)
+                        << "Unknown deformationFrom target '" << donor
+                        << "' for " << bladeName << nl
+                        << "Valid targets (another blade): "
+                        << bladeNames_ << nl << exit(FatalIOError);
+                }
+
+                const dictionary& donorFsi =
+                    bladesDict_.subDict(donor).subOrEmptyDict("fsi");
+
+                if
+                (
+                    donorFsi.getOrDefault<word>("contract", "legacy")
+                 != "femShell"
+                 || donorFsi.found("deformationFrom")
+                )
+                {
+                    FatalIOErrorInFunction(fsiDict)
+                        << "deformationFrom " << donor << " of " << bladeName
+                        << ": the target must have its own fsi block with "
+                        << "'contract femShell' (and no deformationFrom)" << nl
+                        << exit(FatalIOError);
+                }
+
+                bladeSubDict.findDict("fsi", keyType::LITERAL)->add
+                (
+                    "deformationFromField",
+                    donorFsi.getOrDefault<word>
+                    (
+                        "displacementField",
+                        "surfaceDisplacement"
+                    ),
+                    true
+                );
+                bladeSubDict.findDict("fsi", keyType::LITERAL)->add
+                (
+                    "deformationFromCoordField",
+                    donorFsi.getOrDefault<word>
+                    (
+                        "coordinateField",
+                        "surfaceCoords"
+                    ),
+                    true
+                );
+            }
+        }
+
         // Disable individual lifting line end effects model if rotor-level
         // end effects model is active
         if
@@ -187,7 +249,10 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
             // Set initial velocity of quarter chord
             scalar radiusCorr = sqrt(magSqr((chordMount - 0.25)*chordLength)
                                      + magSqr(radius));
-            vector initialVelocity = azimuthalDirection_*omega_*radiusCorr;
+            // Under fsiRotor the sign of omega is applied by setSpeed(), so the
+            // seed only carries the direction (right-handed about the axis)
+            const scalar omegaSeed = hasFsiRotor_ ? mag(omega_) : omega_;
+            vector initialVelocity = azimuthalDirection_*omegaSeed*radiusCorr;
             scalar velAngle = atan2(((chordMount - 0.25)*chordLength), radius);
             rotateVector(initialVelocity, vector::zero, axis_, velAngle);
             initialVelocities[j] = initialVelocity;
@@ -1313,7 +1378,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -1413,7 +1478,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -1514,7 +1579,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }

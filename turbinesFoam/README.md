@@ -611,8 +611,8 @@ azimuth/tilt/yaw/pitch), in the global frame. At zero displacement the
 per-step centroids and normals of an FSI run therefore equal those of the same
 case without `fsi`, at every step (`tests/test_blade_surface_frame.py`); the
 nacelle sampler, which never places its surface, keeps the raw file vertices.
-The exported coordinates and forces stay in the global frame; this change does
-not implement the fem-shell exchange contract.
+With the default `contract legacy` the exported coordinates and forces stay in
+the global frame; the fem-shell exchange is the opt-in contract below.
 
 For a structural participant that works in the file frame (T13 of
 `odd/tasks/fsi-surface-pressure-forces.md`) the sampler exposes
@@ -623,6 +623,75 @@ transform composed in) and, for the blade, `bladeRootFrame()` / `rootOffset()`.
 The rotor rotation accumulated after the reference (`fsiTotalAngle_` about
 `fsiRotationAxis_` through `fsiRotationPoint_`, applied in `fsiUpdateGeometry`)
 is protected state; T13 adds an accessor if it needs it.
+
+### fem-shell exchange contract (`fsi { contract femShell; }`)
+
+Notation: *G* global frame, *O* rotor origin, *a* rotor axis, `Q(th)` the
+right-handed rotation about *a* by `th`, `R_s(th)` the right-handed rotation
+about the solid axis `solidRotationAxis` (default `(0 1 0)`, +y of the frame
+*f*; no translation), blade placement `x = R_b X + t_b` (the T12 affine map at
+zero rotor azimuth, with blade offset, cone, tilt and hub offset), `th` the
+solid-published `Theta`. The blade file is in the structural frame *f*, hence
+`surfaceFrame bladeRoot` is **required** (fatal otherwise; the nacelle sampler
+rejects the contract).
+
+```
+fsi
+{
+    contract         femShell;       // legacy (default, bitwise unchanged) | femShell
+    solidRotationAxis (0 1 0);       // optional, femShell only
+    coordinateFile   "coords.dat";   // optional, as in the legacy contract
+    deformationFrom  blade1;         // optional, see below
+}
+```
+
+* **Vertices.** The preCICE cloud (`surfaceCoords`, `coordinateFile`) is the
+  raw frame-*f* file vertices `X_i`, registered once and never moved (the solid
+  mesh coordinates at `theta = 0`; the legacy contract registers the placed
+  global cloud). The vertex order is the surface reader's (it merges duplicate
+  vertices), the same order as the legacy cloud.
+* **Force.** The vertex force written to `surfaceForces` is
+  `F_w = R_s(th) (Q(th) R_b)^T F_G` in newtons (the `rho` scaling is kept),
+  `F_G` the legacy global-frame vertex force: the inertial force in the *f*
+  axes at `theta = 0`; the solid applies `R^T(theta)` itself.
+* **Displacement.** The value read into `surfaceDisplacement` is the solid's
+  `d = R_s(th) u` (elastic part only, the rigid rotation is added here).
+  The surface and the face centroids are rebuilt every step as
+  `x = O + Q(th) (R_b (X + u) + t_b - O)`, `u = R_s(th)^T d`; at `u = 0` they
+  are the legacy non-FSI placement at the same azimuth.
+* **Blades 2 and 3.** `fsi { contract femShell; deformationFrom blade1; }`
+  makes a blade apply blade 1's `u` (same surface file: the vertex coordinates
+  in frame *f* are compared with the target's at the first update, fatal if they
+  differ) with its own `R_b`, `t_b`; it registers no preCICE fields and writes no
+  force. The target must be another blade with its own `contract femShell`
+  block and no `deformationFrom` of its own (`Unknown deformationFrom target
+  '<name>'`, fatal). One coupled mesh per blade stays possible: give each blade
+  its own `fsi` block with `displacementField`/`forceField` names.
+* **Test hook (without preCICE).** A start-time file `<time>/surfaceDisplacement`
+  (a `vectorField`, one `d` per vertex in the surface vertex order, `femShell`
+  only, `READ_IF_PRESENT`; the field name is `displacementField`) presets the
+  displacement; the legacy contract never reads it.
+
+**Rotor drive (turbine level).** `fsiRotor { thetaField Theta; omegaField
+AngularVelocity; }` in the turbine coeffs (both keys optional, shown are the
+defaults; `fsiRotor {}` is valid) makes the solid drive the rotor: the azimuth
+is the value (rad, right-handed about the turbine axis, relative to the
+construction placement; the blade offsets are already in `R_b`) of the
+Time-registry `uniformDimensionedScalarField` `thetaField`, and the blade
+angular velocity (rad/s) that of `omegaField`. The fields are created when
+absent (0, or the start-time file `<time>/Theta`, `<time>/AngularVelocity`), so
+the preCICE adapter's `globalData` interface binds to them by name. The rotor
+is updated on every call, also repeatedly at one time (implicit iterations). A rotor that
+starts at rest, or whose `AngularVelocity` arrives after construction, rotates
+its elements correctly: when an element's velocity is zero and a non-zero speed
+is requested, `actuatorLineElement::setSpeed(point, axis, omega)` recovers the
+direction from the geometry (`axis ^ r`); non-zero velocities and zero-speed
+requests are unchanged.
+`tipSpeedRatio` only normalises the coefficients; `rotationDirection` and
+`tsrAmplitude` do not apply (Theta is already right-handed about the axis). Absent
+`fsiRotor`, the legacy azimuth integration is untouched. `fsiRotor` together
+with `omegaOverrideField` is fatal. Tested without preCICE by
+`tests/test_fsi_femshell_fluid.py`.
 
 ### FSI force export distribution (opt-in)
 

@@ -4,6 +4,23 @@
 
 ### Features
 
+#### fem-shell FSI exchange contract (T13)
+
+**Files:** `turbinesFoam/src/fvOptions/nacelleSurface/{surfaceSamplerBase.{H,C},surfaceSamplerBaseI.H,nacelleSurfaceSampler.C}`,
+`turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.C`, `turbinesFoam/src/fvOptions/turbineALSource/turbineALSource.{H,C}`,
+`turbinesFoam/src/fvOptions/{axialFlowTurbineALSource,crossFlowTurbineALSource}/*.C`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/fsi-smoke/` (dummy solid, `precice-config-femshell.xml`, `wire_case.py`, `check_coupling.py`),
+`turbinesFoam/tests/test_fsi_femshell_{fluid,wiring}.py`.
+
+**Problem:** the AeroElast structural solver (fem-shell) registers one blade in its frame *f* at theta=0, reads forces in
+inertial axes and applies R^T(theta), writes the elastic displacement R(theta)u and publishes Theta/AngularVelocity; the
+OpenFOAM side exchanged the placed global cloud and global forces and integrated its own azimuth.
+
+**Fix:** opt-in `fsi { contract femShell; }` (default `legacy`, bitwise unchanged): frame-*f* vertex cloud, forces
+`R_s(th)(Q(th)R_1)^T F`, displacement `u = R_s(th)^T d` placed with the rigid rotation; `deformationFrom blade1` for
+blades 2/3; turbine `fsiRotor { thetaField; omegaField; }` drives the azimuth from the solid Theta. Dummy solid,
+preCICE config and wiring gain the matching `--contract femshell` mode.
+
 #### IEA rotors turn the physical way (T11)
 
 **Files:** `turbinesFoam/validation/iea{15,22}mw/tools/{generate_case.py,blade_geometry.py}`,

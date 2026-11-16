@@ -173,6 +173,18 @@ protected:
         //- Owner of the omega override field when created by this source
         autoPtr<uniformDimensionedScalarField> omegaOverrideFieldPtr_;
 
+        //- fem-shell rotor drive (fsiRotor {} in the coeffs): the azimuth is
+        //  the registry field fsiThetaField_ (rad) and the angular velocity
+        //  (rad/s) the registry field fsiOmegaField_, both published by the
+        //  structural participant (preCICE globalData)
+        bool hasFsiRotor_;
+        word fsiThetaField_;
+        word fsiOmegaField_;
+
+        //- Owners of the fsiRotor fields when created by this source
+        autoPtr<uniformDimensionedScalarField> fsiThetaFieldPtr_;
+        autoPtr<uniformDimensionedScalarField> fsiOmegaFieldPtr_;
+
         //- Persisted azimuth checkpoint, "angleRad.<name>". OpenFOAM's
         //  dimensionless angle convention is radians, so the value is stored in
         //  radians while the source works in degrees internally. Written at the
@@ -212,6 +224,10 @@ protected:
 
         //- Create the omega override field if it does not already exist
         void createOmegaOverrideField();
+
+        //- Create the fsiRotor registry fields when absent: the value is
+        //  zero, or the one of a start-time file <name> (READ_IF_PRESENT)
+        void createFsiRotorFields();
 
         //- Rotate the turbine according to its angular velocity and time step
         virtual void rotate();

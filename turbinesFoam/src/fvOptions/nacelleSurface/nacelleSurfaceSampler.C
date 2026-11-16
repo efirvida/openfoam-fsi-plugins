@@ -98,6 +98,13 @@ Foam::fv::nacelleSurfaceSampler::nacelleSurfaceSampler
     noseStreamwise_(0.0),
     streamwiseCoords_()
 {
+    if (fsiFemShell())
+    {
+        FatalIOErrorInFunction(dict)
+            << "fsi contract femShell is only supported by the blade surface"
+            << nl << exit(FatalIOError);
+    }
+
     forces_.setSize(nNodes(), vector::zero);
     nodeForces_.setSize(nNodes(), vector::zero);
 

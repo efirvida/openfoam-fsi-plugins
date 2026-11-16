@@ -1443,6 +1443,23 @@ void Foam::fv::actuatorLineElement::setSpeed
     scalar radius = mag((position_ - point) ^ (position_ - point2))
                   / mag(point2 - point);
     scalar speed = omega*radius;
+
+    // setSpeed(scalar) rescales the current direction, so a zero velocity
+    // (rotor started at rest, or an omega that is published after
+    // construction) would stay zero for ever. Only in that case, and only
+    // when a non-zero speed is requested, recover the direction from the
+    // geometry: right-handed rotation about the axis, v ~ axis ^ r. A
+    // non-zero velocity, and every zero-speed request, are untouched
+    if (mag(velocity_) == 0 && speed != 0)
+    {
+        const vector tangent = axis ^ (position_ - point);
+
+        if (mag(tangent) > SMALL)
+        {
+            velocity_ = tangent/mag(tangent);
+        }
+    }
+
     setSpeed(speed);
 
     scalar angleLE = 0.0;

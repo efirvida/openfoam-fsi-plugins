@@ -577,7 +577,7 @@ void Foam::fv::crossFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -656,7 +656,7 @@ void Foam::fv::crossFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -735,7 +735,7 @@ void Foam::fv::crossFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }

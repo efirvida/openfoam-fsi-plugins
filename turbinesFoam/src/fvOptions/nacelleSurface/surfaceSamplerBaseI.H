@@ -124,6 +124,12 @@ inline bool Foam::fv::surfaceSamplerBase::fsiGeometryInitialized() const
 }
 
 
+inline bool Foam::fv::surfaceSamplerBase::fsiFemShell() const
+{
+    return fsiFemShell_;
+}
+
+
 inline const Foam::List<Foam::point>&
 Foam::fv::surfaceSamplerBase::fsiCurrentPoints() const
 {
