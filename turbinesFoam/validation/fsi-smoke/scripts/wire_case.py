@@ -13,8 +13,13 @@ It modifies the run directory in place:
     system/fvOptions     add the 'fsi' block per blade (distinct field names)
     system/preciceDict   one pointCloud interface per blade
     system/controlDict   load the adapter, add the function object
-    <case>/precice-config.xml   copied from the harness
-    solid-meshes.dat     the dummy's mesh list (mesh name + coordinates file)
+    <case>/precice-config.xml   copied from the harness (mapping selectable)
+    solid-meshes.dat     the dummy's mesh list (mesh name + coordinates file
+                         [+ triangles file])
+
+Non-matching solid: --solid-coords 'nodes-blade{i}.dat' makes the dummy use its
+own node set (see tools/shell_nodes.py) instead of the fluid cloud, and
+--mapping / --write-mapping choose the preCICE mapping (SUPPORTED_MAPPINGS).
 
 The blade subdictionaries carry 'surface<i>Coords' etc.; the sampler writes
 the reference cloud to 'coords-blade<i>.dat' at FSI init (coordinateFile), so
@@ -30,6 +35,107 @@ import sys
 from pathlib import Path
 
 HARNESS = Path(__file__).resolve().parents[1]
+
+
+# preCICE v3 (3.4.1, `precice-tools xml`): mapping method -> accepted
+# constraints and whether the geometric mapping needs mesh connectivity.
+# nearest-projection projects onto the triangles of the mesh that carries
+# connectivity (the dummy's solid mesh, via the triangles file); without
+# connectivity preCICE falls back to nearest-neighbor. conservative is the
+# force constraint (read mapping Fluid -> Solid), consistent the displacement
+# constraint (write mapping Solid -> Fluid).
+_ALL_CONSTRAINTS = (
+    "conservative",
+    "consistent",
+    "scaled-consistent-surface",
+    "scaled-consistent-volume",
+)
+SUPPORTED_MAPPINGS = {
+    "nearest-neighbor": {"constraints": _ALL_CONSTRAINTS,
+                         "needs_connectivity": False},
+    "nearest-projection": {"constraints": _ALL_CONSTRAINTS,
+                           "needs_connectivity": True},
+    "rbf-global-direct": {"constraints": _ALL_CONSTRAINTS,
+                          "needs_connectivity": False},
+    "rbf-pum-direct": {"constraints": _ALL_CONSTRAINTS,
+                       "needs_connectivity": False},
+}
+
+
+def apply_mapping(config: str, read_mapping: str, write_mapping: str) -> str:
+    """Select the mapping method of the read (force) and write (displacement)
+    mappings of a harness preCICE config; constraints are left untouched."""
+    for name in (read_mapping, write_mapping):
+        if name not in SUPPORTED_MAPPINGS:
+            raise SystemExit(
+                f"wire_case: unsupported mapping '{name}' "
+                f"(choose from {', '.join(SUPPORTED_MAPPINGS)})"
+            )
+
+    def repl(m: re.Match) -> str:
+        body = m.group(0)
+        d = re.search(r'direction="(read|write)"', body)
+        if d is None:
+            return body
+        name = read_mapping if d.group(1) == "read" else write_mapping
+        return re.sub(r"<mapping:[A-Za-z0-9-]+", f"<mapping:{name}", body, count=1)
+
+    return re.sub(r"<mapping:[A-Za-z0-9-]+.*?/>", repl, config, flags=re.S)
+
+
+def check_mapping_inputs(read_mapping: str, write_mapping: str,
+                         solid_triangles: dict, blades: list[int] | None = None) -> None:
+    """Refuse mappings that need connectivity when no triangles are supplied."""
+    needs = [
+        n for n in (read_mapping, write_mapping)
+        if SUPPORTED_MAPPINGS[n]["needs_connectivity"]
+    ]
+    if not needs:
+        return
+    wanted = blades if blades is not None else [1]
+    if not solid_triangles or any(i not in solid_triangles for i in wanted):
+        raise SystemExit(
+            f"wire_case: mapping '{needs[0]}' needs solid mesh connectivity; "
+            "pass --solid-triangles (tools/shell_nodes.py --triangles), "
+            "otherwise preCICE silently falls back to nearest-neighbor"
+        )
+
+
+def write_meshes_file(run: Path, blades: list[int],
+                      solid_coords: dict | None = None,
+                      solid_triangles: dict | None = None) -> None:
+    """Write solid-meshes.dat; custom node sets are copied into the run dir."""
+    solid_coords = solid_coords or {}
+    solid_triangles = solid_triangles or {}
+    with (run / "solid-meshes.dat").open("w") as fh:
+        fh.write("# meshName coordinatesFile [trianglesFile]\n")
+        for i in blades:
+            coords = f"coords-blade{i}.dat"
+            if i in solid_coords:
+                coords = f"solid-coords-blade{i}.dat"
+                shutil.copyfile(solid_coords[i], run / coords)
+            line = f"Blade{i}-Solid {coords}"
+            if i in solid_triangles:
+                if i not in solid_coords:
+                    raise SystemExit(
+                        f"wire_case: blade {i}: triangles need --solid-coords"
+                    )
+                tri = f"solid-triangles-blade{i}.dat"
+                shutil.copyfile(solid_triangles[i], run / tri)
+                line += f" {tri}"
+            fh.write(line + "\n")
+
+
+def _per_blade(pattern: str | None, blades: list[int]) -> dict:
+    if pattern is None:
+        return {}
+    out = {}
+    for i in blades:
+        p = Path(pattern.format(i=i))
+        if not p.is_file():
+            raise SystemExit(f"wire_case: {p} not found (pattern '{pattern}')")
+        out[i] = p
+    return out
 
 
 def find_block(text: str, name: str) -> tuple[int, int, int] | None:
@@ -199,7 +305,22 @@ def main(argv: list[str]) -> int:
                         help="zero the tip-speed ratio (no rotation)")
     parser.add_argument("--config", type=Path, default=None,
                         help="preCICE config to install (default per blade count)")
+    parser.add_argument("--solid-coords", default=None,
+                        help="structural node file per blade, '{i}' = blade "
+                             "index (default: the fluid cloud)")
+    parser.add_argument("--solid-triangles", default=None,
+                        help="structural triangle connectivity per blade "
+                             "('{i}' pattern); required by nearest-projection")
+    parser.add_argument("--mapping", default="nearest-neighbor",
+                        choices=sorted(SUPPORTED_MAPPINGS),
+                        help="mapping of the force (read, conservative) "
+                             "direction (default nearest-neighbor)")
+    parser.add_argument("--write-mapping", default=None,
+                        choices=sorted(SUPPORTED_MAPPINGS),
+                        help="mapping of the displacement (write, consistent) "
+                             "direction (default: same as --mapping)")
     args = parser.parse_args(argv[1:])
+    write_mapping = args.write_mapping or args.mapping
 
     run = args.run_dir.resolve()
     fvopts = run / "system" / "fvOptions"
@@ -207,6 +328,10 @@ def main(argv: list[str]) -> int:
         raise SystemExit(f"wire_case: {fvopts} not found (render the base case)")
 
     blades = list(range(1, args.blades + 1))
+
+    solid_coords = _per_blade(args.solid_coords, blades)
+    solid_triangles = _per_blade(args.solid_triangles, blades)
+    check_mapping_inputs(args.mapping, write_mapping, solid_triangles, blades)
 
     # ---- fvOptions ---------------------------------------------------------
     text = fvopts.read_text()
@@ -244,13 +369,12 @@ def main(argv: list[str]) -> int:
     if config is None:
         config = HARNESS / ("precice-config.xml" if args.blades == 1
                             else "precice-config-2blade.xml")
-    shutil.copyfile(config, run / "precice-config.xml")
+    (run / "precice-config.xml").write_text(
+        apply_mapping(config.read_text(), args.mapping, write_mapping)
+    )
 
     # ---- dummy mesh list ---------------------------------------------------
-    with (run / "solid-meshes.dat").open("w") as fh:
-        fh.write("# meshName coordinatesFile\n")
-        for i in blades:
-            fh.write(f"Blade{i}-Solid coords-blade{i}.dat\n")
+    write_meshes_file(run, blades, solid_coords, solid_triangles)
 
     print(f"wire_case: wired {args.blades} blade(s)"
           f"{' (static)' if args.static else ''} into {run}")

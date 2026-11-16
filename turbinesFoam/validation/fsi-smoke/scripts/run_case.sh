@@ -8,6 +8,8 @@
 # Environment:
 #   RANKS   number of fluid ranks (default 1). >1 runs decomposePar and
 #           mpirun -np RANKS pimpleFoam -parallel; the dummy stays serial.
+#   DUMMY_ARGS  extra dummy arguments, e.g. "--rigid 0.01,0,0,0,0,1,0.02,0,0,0"
+#           (rigid-body displacement mode, see the README).
 #
 # <run-dir> is a rendered + wired run directory (see wire_case.py). The mesh is
 # generated here if it is missing. The fluid is launched first; the script waits
@@ -88,7 +90,8 @@ fi
 
 # ---- Launch the solid -----------------------------------------------------
 echo "run_case.sh: starting the dummy solid"
-"$DUMMY" precice-config.xml Solid solid-meshes.dat solid-trace.dat > log.solid 2>&1 &
+# shellcheck disable=SC2086  # DUMMY_ARGS is a word list on purpose
+"$DUMMY" precice-config.xml Solid solid-meshes.dat solid-trace.dat ${DUMMY_ARGS:-} > log.solid 2>&1 &
 SOLID=$!
 
 # ---- Wait for both --------------------------------------------------------

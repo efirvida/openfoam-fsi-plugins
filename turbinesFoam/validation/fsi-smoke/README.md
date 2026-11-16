@@ -26,7 +26,11 @@ dummy-solid/
     build.sh                build with GCC 14 (matching libstdc++)
 tools/
     stl_vertices.py         unique binary-STL vertices -> coordinates file
-scripts/                    (added with the case wiring)
+    shell_nodes.py          coarser / shifted structural node set (+ triangles)
+scripts/
+    wire_case.py            case wiring, solid node set and mapping selection
+    run_case.sh             fluid + dummy launcher
+    check_coupling.py       coupling correctness checks
 ```
 
 ## Build the dummy
@@ -52,7 +56,106 @@ python3 tools/stl_vertices.py \
 
 The preCICE nearest-neighbor mapping only needs the coordinates (order is
 irrelevant), so the fluid and the solid may differ in vertex count; using the
-same STL gives an exact 1:1 cloud.
+same STL gives an exact 1:1 cloud. For a different node set see the
+non-matching section below.
+
+## Non-matching solid mesh (shell-like nodes)
+
+The real structural solver owns its nodes (shell MITC3/4), not the fluid
+cloud. To test that path generate a different node set from the same STL:
+
+```sh
+# voxel-cluster the STL vertices (cell h in metres): coarser, shifted nodes,
+# with a triangle connectivity remapped from the STL
+python3 tools/shell_nodes.py ../../geometry/stl/phaseVI_blade.stl \
+    runs/<id>/shell-nodes.dat --mode cluster --cell 0.05 \
+    --triangles runs/<id>/shell-tri.dat
+# or one node per STL triangle (centroids; no connectivity)
+python3 tools/shell_nodes.py <stl> runs/<id>/shell-nodes.dat --mode centroids
+```
+
+Wire it with `wire_case.py` (`{i}` is the blade index; the files are copied into
+the run directory as `solid-coords-blade<i>.dat` / `solid-triangles-blade<i>.dat`):
+
+```sh
+python3 scripts/wire_case.py --run-dir <run> --blades 1 --static \
+    --solid-coords 'runs/<id>/shell-nodes.dat' \
+    --solid-triangles 'runs/<id>/shell-tri.dat' \
+    --mapping nearest-projection --write-mapping nearest-projection
+```
+
+| Option | Meaning |
+|---|---|
+| `--solid-coords P` | per-blade structural node file (default: the fluid `coords-blade<i>.dat`) |
+| `--solid-triangles P` | per-blade triangle connectivity (needs `--solid-coords`); the dummy calls `setMeshTriangles` when preCICE asks for connectivity |
+| `--mapping M` | method of the read (force, `conservative`) mapping Fluid -> Solid; default `nearest-neighbor` (unchanged) |
+| `--write-mapping M` | method of the write (displacement, `consistent`) mapping Solid -> Fluid; default = `--mapping` |
+
+`solid-meshes.dat` is `<meshName> <coordinatesFile> [<trianglesFile>]`.
+
+Mapping methods, checked against `precice-tools xml` of preCICE 3.4.1 (the
+`~/venv` build). All of them accept the constraints `conservative`,
+`consistent`, `scaled-consistent-surface` and `scaled-consistent-volume`
+(the `scaled-*` ones need connectivity):
+
+| Method (`wire_case.py` name) | conservative (force) | consistent (displacement) | connectivity |
+|---|---|---|---|
+| `nearest-neighbor` | yes: exact force sum, moment error ~ \|F\| x node offset | yes | none |
+| `nearest-projection` | yes: projects on the triangles of the *target* mesh (the Solid mesh) | yes: projects on the triangles of the *source* mesh (the Solid mesh) | Solid triangles required; without them preCICE warns and falls back to nearest-neighbor, so `wire_case.py` refuses it |
+| `rbf-global-direct` | yes | yes | none (dense solve, fine for the test sizes) |
+| `rbf-pum-direct` | yes | yes | none (use for large clouds; `project-to-input` is on by default, suited to shells) |
+
+Not offered: `linear-cell-interpolation` (2D meshes only), the multiscale and
+coarse-graining mappings. Which pair conserves the **moment** is a property of
+the mapping, not of preCICE's constraint: a conservative map always conserves
+the force sum; the per-element moment is only conserved up to the mapping
+error, which is what `check_coupling.py --conservation` measures. The
+projection/RBF behaviour above is the documented preCICE v3 semantics; it was
+not exercised in a live coupling here.
+
+## Correctness checks
+
+```sh
+python3 scripts/check_coupling.py <run-dir> [--static] [options]
+```
+
+Default (unchanged): point-wise force equality, displacement fluid == solid,
+non-zero displacement, rotation. Extensions, all opt-in:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--non-matching` | off | solid mesh is not the fluid cloud: skip the point-wise force/displacement comparison |
+| `--conservation` | off | per blade, fluid vs solid total force sum and total moment about `--origin` (axis component reported); solid positions from the solid trace columns `x y z`, else `solid-meshes.dat` |
+| `--tol-force-sum R` | `1e-6` | relative to `sum\|F\|` |
+| `--tol-moment R` | `1e-6` | relative to `sum\|r x F\|`; loosen for non-matching nearest-neighbor |
+| `--elements DIR` | off | per element patch (with `--conservation`): vertices grouped by the nearest element along the span (1-D Voronoi of the CSV element positions at the first matched time) on both sides; patch force vs `fx,fy,fz` of `DIR/*blade<i>.element<k>.csv`, patch moment about the element position vs `mx,my,mz` when the CSV has them (otherwise reported and skipped) |
+| `--rho R` | `1.0` | CSV force scale (the fluid trace is in N, the incompressible CSV per unit density) |
+| `--tol-elem-force R` | `1e-4` | patch vs CSV (CSV has 6 significant digits) |
+| `--time-tol T` | `1e-9` | window time vs CSV time (also relative 1e-5) |
+| `--rigid SPEC` | off | fluid-read displacement must equal the rigid motion at the reference vertex positions (see below) |
+| `--tol-rigid M` | `1e-9` | absolute error [m]; with a non-matching nearest-neighbor map the rotation part is off by about `angle x node offset` |
+
+Moments use the reference positions (first fluid window): the preCICE meshes are
+fixed at their initial coordinates even when the rotor turns. The element CSV
+written by `actuatorLineElement` currently has `fx,fy,fz` but no cm / moment
+columns, so the moment-vs-CSV comparison activates only once those columns are
+exported under the names `mx,my,mz`.
+
+## Rigid-body displacement mode
+
+```sh
+solverdummy precice-config.xml Solid solid-meshes.dat solid-trace.dat \
+    --rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz
+DUMMY_ARGS="--rigid ..." scripts/run_case.sh <run-dir>
+python3 scripts/check_coupling.py <run-dir> --rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz
+```
+
+The dummy writes `u(X) = t + R(a, angle)(X - c) - (X - c)` at every structural
+node (Rodrigues rotation of `angle` radians about axis `a` through `c`, no clamp,
+force ignored) instead of `u = kF`. The same formula runs in `check_coupling.py`,
+which verifies that the displacement the fluid reads (consistent map) matches
+the rigid motion at each fluid vertex. The solid trace now also carries the node
+position (`x y z` columns appended; the previous columns are unchanged).
 
 ## Case wiring (fluid side)
 
