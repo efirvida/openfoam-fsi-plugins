@@ -264,6 +264,15 @@ class bladeSurfaceSampler
         //- Station/chord association and the 1-D Voronoi patch partition
         void buildPartition(PtrList<actuatorLineElement>& elements);
 
+        //- Registration report (dict key reportRegistration): per sampled
+        //  element the chord_fraction range of its patch and the in-plane
+        //  offset of the patch against the element chord line, as metres
+        //  along the chord and as an angle about the rotor axis (T20)
+        void reportRegistration
+        (
+            PtrList<actuatorLineElement>& elements
+        ) const;
+
         //- Kernel support radius of a node
         scalar nodeSupport(const scalar h) const;
 

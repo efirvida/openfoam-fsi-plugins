@@ -160,6 +160,25 @@ The `chordwiseCpSides` test driver gained `-alpha` (negative angles).
 
 ### Bug fixes
 
+#### Blade-surface `chord_fraction` registered against the element quarter-chord axis (T20)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.C`,
+`turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.H`,
+`turbinesFoam/validation/phaseVI/scripts/slurm/t20-registration.slurm`.
+
+**Problem:** in the canonical frame the sampler took its span axis from the injected tip - root
+element points. Those points sit `(chordMount - 0.25)` chords off the quarter-chord axis, so a
+chordMount or chord change along the blade tilts the axis in the rotor plane (Phase VI 0.0081 rad).
+The STL sections then landed up to 0.10 chord off the element line, growing with r. `chord_fraction`
+went negative at the leading edge (-0.113 at the Phase VI tip), and the pressure export clamped those
+lower-surface faces to the x/c = 0 table row (suction instead of stagnation).
+
+**Fix:** the span axis is rebuilt from the first and last element quarter-chord points, which pitch
+leaves fixed. A `bladeRoot` surface or an explicit `bodyAxis` keeps its own axis. A new optional
+dictionary key `reportRegistration` (default `false`) prints the per-element `chord_fraction` range
+and the in-plane offset. On the H7 restart the angle went from 0.0078-0.0081 rad to below 7e-5 rad,
+and every patch now spans [0.0000, 1.0005].
+
 #### `actuatorLineElement::pitch()`: pivot offset now scaled by the chord length
 
 **Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorLineElement.C`,

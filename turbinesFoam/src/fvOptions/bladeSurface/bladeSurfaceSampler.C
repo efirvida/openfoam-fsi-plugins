@@ -257,6 +257,55 @@ void Foam::fv::bladeSurfaceSampler::buildPartition
 }
 
 
+void Foam::fv::bladeSurfaceSampler::reportRegistration
+(
+    PtrList<actuatorLineElement>& elements
+) const
+{
+    const label nElements = elements.size();
+    const labelList sampled
+    (
+        {0, nElements/4, nElements/2, (3*nElements)/4, nElements - 1}
+    );
+
+    Info<< "Blade surface registration (chord_fraction of the element "
+        << "patch vs the element chord line):" << nl;
+
+    forAll(sampled, k)
+    {
+        const label e = sampled[k];
+
+        scalar cfMin = VGREAT;
+        scalar cfMax = -VGREAT;
+
+        forAll(patch_, i)
+        {
+            if (patch_[i] == e)
+            {
+                cfMin = min(cfMin, chordFraction_[i]);
+                cfMax = max(cfMax, chordFraction_[i]);
+            }
+        }
+
+        const scalar c = elements[e].chordLength();
+        const scalar radius =
+            (elements[e].position() - surfaceOrigin_) & spanAxis_;
+
+        // A patch centred on the element has (cfMin + cfMax)/2 = 1/2; the
+        // chord_fraction decreases along the chord unit, so the patch lies
+        // (0.5 - mid)*c along +chord of where it should
+        const scalar shift = (0.5 - 0.5*(cfMin + cfMax))*c;
+
+        Info<< "  element " << e << ": r " << radius << ", chord " << c
+            << ", chord_fraction [" << cfMin << ", " << cfMax << "]"
+            << ", shift along chord " << shift << " m, in-plane angle "
+            << shift/max(radius, SMALL) << " rad" << nl;
+    }
+
+    Info<< endl;
+}
+
+
 Foam::scalar Foam::fv::bladeSurfaceSampler::nodeSupport(const scalar h) const
 {
     if (kernelMode_ == "gaussian")
@@ -889,6 +938,41 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     }
     chordAxis_ /= mag(chordAxis_);
 
+    // Canonical frame: the injected span is tipPoint - rootPoint of the
+    // element points, which sit (chordMount - 0.25) chords behind the
+    // quarter-chord axis, so a chordMount or chord change between the root
+    // and the tip tilts it in the rotor plane (Phase VI: 0.0081 rad, the
+    // STL sections end up 0.016-0.10 chords off the element line growing
+    // with r). The sampler rebuilds the span from the element quarter-chord
+    // points, which pitch leaves fixed, i.e. the same coned/prebent axis the
+    // elements are laid on. A bladeRoot surface keeps its injected coned span
+    {
+        const label last = elements.size() - 1;
+
+        if (!bladeRootFrame_ && !dict.found("bodyAxis") && last > 0)
+        {
+            FixedList<vector, 2> quarterChord;
+
+            forAll(quarterChord, k)
+            {
+                actuatorLineElement& el = elements[k == 0 ? 0 : last];
+                const vector chordUnit =
+                    el.chordDirection()/mag(el.chordDirection());
+
+                quarterChord[k] =
+                    el.position()
+                  + (el.chordMount() - 0.25)*el.chordLength()*chordUnit;
+            }
+
+            const vector axis = quarterChord[1] - quarterChord[0];
+
+            if (mag(axis) > SMALL && (axis & spanAxis_) > 0.0)
+            {
+                spanAxis_ = axis/mag(axis);
+            }
+        }
+    }
+
     normalAxis_ = chordAxis_ ^ spanAxis_;
 
     if (mag(normalAxis_) < SMALL)
@@ -961,6 +1045,11 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     // patch partition
     placeCanonicalNodes();
     buildPartition(elements);
+
+    if (dict.getOrDefault<bool>("reportRegistration", false))
+    {
+        reportRegistration(elements);
+    }
 
     nodeForces_.setSize(nNodes(), vector::zero);
     forces_.setSize(nNodes(), vector::zero);
