@@ -21,7 +21,10 @@
 # long-job partitions) so no partition is filled while another is free.
 # LABEL_SUFFIX (default empty) is appended to the run label and job name,
 # e.g. LABEL_SUFFIX=-pitchfix LIB_DIR=.../lib-v15-pitchfix-6f27aad for the
-# v1.5 pitch-fix cells (matrix M6).
+# v1.5 pitch-fix cells (matrix M6). ALL_R20=1 runs every cell for 20
+# revolutions (label suffix -r20, plateau rev 12..20; owner rule: no test
+# below 20 revolutions, odd/tasks/phasevi-20rev-matrix.md). Pitch sequences
+# I, T, U, J are skipped for asm and asm-mesh (runPhaseVI.sh refuses them).
 set -eu
 
 MODEL=${1:?usage: submit-v14-matrix.sh MODEL [--dry-run] [--only CELLS]}
@@ -44,6 +47,7 @@ LIB_DIR=${LIB_DIR:-$ROOT/turbinesFoam/validation/phaseVI/runs/lib-neartip-6f27aa
 VARIANT=tip-pitch-dag-sorensen-neartip
 LABEL_SUFFIX=${LABEL_SUFFIX:-}
 LABEL=var-tip-pitch-dag-sorensen-total-neartip$LABEL_SUFFIX
+ALL_R20=${ALL_R20:-0}
 PARTITIONS=${PARTITIONS:-"sequana_cpu sequana_cpu_bigmem sequana_cpu_long sequana_cpu_bigmem_long"}
 EXCLUDE=${EXCLUDE:-"sdumont[6029-6030]"}
 
@@ -72,8 +76,10 @@ for cell in $CELLS; do
         case "$ONLY" in *",$cell,"*) ;; *) continue ;; esac
     fi
     seq=$(printf '%s' "$cell" | cut -c1)
+    case "$MODEL:$seq" in asm:[ITUJ]|asm-mesh:[ITUJ]) continue ;; esac
     rest=$(printf '%s' "$cell" | cut -c2-)
     speed=${rest%r20}
+    [ "$ALL_R20" = 1 ] && rest=${speed}r20
     label=$LABEL
     revs=12
     wall=$WALL
