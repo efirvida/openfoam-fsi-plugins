@@ -145,8 +145,8 @@ output) but differs in three ways:
    `meshFactor 1` (the NREL Phase VI case does) uses `eps = 2*cbrt(V)`, half
    of that. State the value used whenever a result is quoted. `meshFactor`
    scales the ALM and the no-mesh ASM projection epsilon and the ASM+mesh
-   `kernel gaussian` ablation; it has no effect on the default ASM+mesh cosine
-   kernel (support `2.5*h` of the cell).
+   `kernel gaussian` ablation; it has no effect on the ASM+mesh cosine kernels
+   (`cosine`, `cosineConservative`; support `2.5*h` of the cell).
 
 The cell loop that deposits the force is prefiltered with the chord bounding
 box grown by the kernel's truncation radius `eps*sqrt(ln 1000)` in metres; the
@@ -493,8 +493,8 @@ surfaceSpanDirection  (0 0 1);        // outward root -> tip; injected by AFTAL
 surfaceChordDirection (0 -1 0);       // trailing -> leading; injected by AFTAL
 surfaceFrame          canonical;      // canonical (default) | bladeRoot: input frame of the file
 surfaceRootOffset     0.0;            // bladeRoot only (required there): hub radius, m
-kernel                cosine;         // cosine (default) | gaussian (ablation)
-meshFactor            1.0;            // gaussian kernel only (inert for cosine); fallback below
+kernel                cosine;         // cosine (default) | cosineConservative | gaussian (ablation)
+meshFactor            1.0;            // gaussian kernel only (inert for the cosine kernels); fallback below
 rho                   1.0;            // reference density for the SI contract/CSV
 referenceVelocity     1.0;            // accepted for shared-template parity; unused
 nu                    -1.0;           // accepted for shared-template parity; unused
@@ -512,6 +512,27 @@ resolution). `axialFlowTurbineALSource` injects `surfaceOrigin`,
 (trailing -> leading, before element pitch) from the blade construction frame
 after cone/azimuth; a standalone source supplies them itself, and a user
 `bodyOrigin`/`bodyAxis` overrides the body-frame defaults.
+
+**Conservative cosine kernel (`kernel cosineConservative`).** The default
+`cosine` kernel deposits `f_c = -F w_c/V_c` with the dimensionless weight
+`w_c` (Eq. 8), which is neither multiplied by the cell volume nor
+renormalised: the deposited integral is `Sum_c f_c V_c = -F Sum_c w_c`, equal to
+`-F` only on a uniform cubic stencil. On a graded mesh it is off: 1.43-1.63x
+on the IEA-15 asm-mesh template (nodes up to 4.6x at the refinement interface,
+under-deposit 0.53-0.9 on the fine side), 1.0002 on the Phase VI mesh
+(`validation/tools/deposit_weight_sum.py` measures it). `cosineConservative`
+keeps the same weights and deposits `f_c = -F w_c/Sum_c'(w_c' V_c')`, so that
+`Sum_c f_c V_c = -F` to round-off for every node (the sign is the reaction on
+the flow). The denominator is accumulated per node over the local cells and
+reduced across ranks in one list reduction per distribution, so a support
+crossing a processor boundary is normalised by its full cell set (tested on 2
+ranks, `tests/test_conservative_kernel.py`; the cost is a second pass over each
+node's support). A node whose support has no receiving cell on any rank
+(zero total weight) deposits nothing, as the plain cosine path does, and is
+counted (`bladeSurfaceSampler::zeroSupportNodes()`, with a warning). The
+default `cosine` path is bitwise unchanged; the IEA-15/22 asm-mesh case
+generators render `kernel cosineConservative`, and the fsi-smoke
+`KERNEL=` pass-through accepts it.
 
 **Input frame of the surface file (`surfaceFrame`).** The default,
 `surfaceFrame canonical`, is the legacy convention: the file is in the

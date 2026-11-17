@@ -281,6 +281,7 @@ def test_asm_mesh_twin_reads_the_surface_as_the_blade_root_frame():
         'surfaceGeometry "constant/triSurface/iea22mw_blade.stl";\n'
         "                surfaceFrame bladeRoot;\n"
         "                surfaceRootOffset 4.2;\n"
+        "                kernel cosineConservative;\n"
     ) in text
 
 

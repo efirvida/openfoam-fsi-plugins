@@ -151,6 +151,10 @@ class bladeSurfaceSampler
         //- Local cell size of every node, cbrt(V) of its containing cell
         List<scalar> nodeH_;
 
+        //- Nodes of the last cosineConservative distribution whose support
+        //  had no receiving cell (zero total weight; force not deposited)
+        mutable label zeroSupportNodes_;
+
         //- Wall seconds of refreshNodeH() since the last distribution on
         //  this rank: the per-node findCell loop and the list reduction
         //  (instrumentation only, reset by bladeSurfaceSource)
@@ -213,7 +217,9 @@ class bladeSurfaceSampler
         //- Root chord pitch-axis point (root quarter-chord at construction)
         point pitchPoint_;
 
-        //- Kernel mode: cosine ([YangSotiropoulos2018] Eq. 8) or gaussian (D7 ablation)
+        //- Kernel mode: cosine ([YangSotiropoulos2018] Eq. 8), cosineConservative
+        //  (cosine weights, f_c = F w_c/Sum(w V): Sum f V = F exactly, MPI
+        //  reduced denominator) or gaussian (D7 ablation)
         word kernelMode_;
 
         //- Gaussian width factor (meshFactor), D7 fallback chain
@@ -267,6 +273,20 @@ class bladeSurfaceSampler
         //- Refresh the per-node local cell size h_i at the current geometry
         //  (one findCell per node plus a single list reduction)
         void refreshNodeH();
+
+        //- Scan one node's support box at its current position. With
+        //  \c ffPtr null it accumulates the local Sum w V into \c sumWV (the
+        //  cosineConservative denominator); with \c denom < 0 it deposits
+        //  F*w/V (cosine, gaussian); with \c denom >= 0 it deposits F*w/denom.
+        //  Returns the number of receiving cells.
+        label scanNode
+        (
+            volVectorField* ffPtr,
+            const label i,
+            const vector& F,
+            const scalar denom,
+            scalar& sumWV
+        ) const;
 
         //- Distribute one node's force over the cells of its support box at
         //  the node's current position; returns the number of receiving cells
@@ -371,8 +391,12 @@ public:
             //- Per-node force on the blade in SI newtons, body frame
             inline const List<vector>& forces() const;
 
-            //- Kernel mode ('cosine' or 'gaussian')
+            //- Kernel mode ('cosine', 'cosineConservative' or 'gaussian')
             inline const word& kernelMode() const;
+
+            //- Nodes with zero total weight in the last cosineConservative
+            //  distribution (rank-local count of replicated nodes)
+            inline label zeroSupportNodes() const;
 
             //- Gaussian width factor
             inline scalar meshFactor() const;

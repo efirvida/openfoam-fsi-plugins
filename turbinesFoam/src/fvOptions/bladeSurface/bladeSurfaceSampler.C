@@ -549,11 +549,13 @@ void Foam::fv::bladeSurfaceSampler::rotateGeometry
 }
 
 
-Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
+Foam::label Foam::fv::bladeSurfaceSampler::scanNode
 (
-    volVectorField& ff,
+    volVectorField* ffPtr,
     const label i,
-    const vector& F
+    const vector& F,
+    const scalar denom,
+    scalar& sumWV
 ) const
 {
     // A rank with no local cell owns no receiving cell
@@ -629,9 +631,25 @@ Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
 
                     if (w > 0.0)
                     {
-                        // Eq. 18 with the [YangSotiropoulos2018]'s negative sign: the distributed
-                        // force acts on the flow, F acts on the blade
-                        ff[cellI] -= F*(w/V[cellI]);
+                        if (!ffPtr)
+                        {
+                            // cosineConservative denominator pass: local
+                            // part of Sum_c' w_c' V_c'
+                            sumWV += w*V[cellI];
+                        }
+                        else if (denom >= 0.0)
+                        {
+                            // cosineConservative: f_c = F w_c/Sum(w V), so
+                            // that Sum f_c V_c = F exactly
+                            (*ffPtr)[cellI] -= F*(w/denom);
+                        }
+                        else
+                        {
+                            // Eq. 18 with the [YangSotiropoulos2018]'s negative sign: the distributed
+                            // force acts on the flow, F acts on the blade
+                            (*ffPtr)[cellI] -= F*(w/V[cellI]);
+                        }
+
                         ++visited;
                     }
                 }
@@ -640,6 +658,19 @@ Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
     }
 
     return visited;
+}
+
+
+Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
+(
+    volVectorField& ff,
+    const label i,
+    const vector& F
+) const
+{
+    scalar unused = 0.0;
+
+    return scanNode(&ff, i, F, -1.0, unused);
 }
 
 
@@ -653,6 +684,66 @@ void Foam::fv::bladeSurfaceSampler::distributeNodeForces
 {
     localCandidates = 0;
     localMax = 0;
+
+    if (kernelMode_ == "cosineConservative")
+    {
+        // Per-node denominator Sum_c' w_c' V_c' over ALL ranks: the node set
+        // is replicated and a support crossing a processor boundary has its
+        // cells on several ranks, so the local sums are combined with ONE
+        // list reduction (collective, every rank calls it, also those that
+        // own no receiving cell)
+        List<scalar> denom(nodeForces.size(), 0.0);
+
+        forAll(nodeForces, i)
+        {
+            scalar sumWV = 0.0;
+            scanNode(nullptr, i, vector::zero, -1.0, sumWV);
+            denom[i] = sumWV;
+        }
+
+        if (denom.size())
+        {
+            reduce
+            (
+                &denom[0],
+                int(denom.size()),
+                sumOp<scalar>(),
+                UPstream::msgType()
+            );
+        }
+
+        label nZero = 0;
+
+        forAll(nodeForces, i)
+        {
+            if (denom[i] <= VSMALL)
+            {
+                // No receiving cell anywhere: nothing can be deposited, as
+                // the cosine path does for an empty support. Counted
+                ++nZero;
+                continue;
+            }
+
+            scalar unused = 0.0;
+            const label visited =
+                scanNode(&ff, i, nodeForces[i], denom[i], unused);
+
+            localCandidates += visited;
+            localMax = max(localMax, visited);
+        }
+
+        zeroSupportNodes_ = nZero;
+
+        if (nZero)
+        {
+            WarningInFunction
+                << nZero << " blade surface nodes have a support with no "
+                << "receiving cell (zero total weight): their force is not "
+                << "deposited" << endl;
+        }
+
+        return;
+    }
 
     forAll(nodeForces, i)
     {
@@ -680,6 +771,7 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     patch_(),
     patchAreaShare_(),
     nodeH_(),
+    zeroSupportNodes_(0),
     refreshSearchSeconds_(0.0),
     refreshReduceSeconds_(0.0),
     localBounds_(),
@@ -753,11 +845,17 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
             << exit(FatalError);
     }
 
-    if (kernelMode_ != "cosine" && kernelMode_ != "gaussian")
+    if
+    (
+        kernelMode_ != "cosine"
+     && kernelMode_ != "cosineConservative"
+     && kernelMode_ != "gaussian"
+    )
     {
         FatalErrorInFunction
             << "Unknown blade surface kernel '" << kernelMode_ << "'" << nl
-            << "Valid kernels: cosine (paper Eq. 8), gaussian (ablation)"
+            << "Valid kernels: cosine (paper Eq. 8), cosineConservative "
+            << "(cosine weights normalised to Sum f V = F), gaussian (ablation)"
             << nl << exit(FatalError);
     }
 

@@ -106,6 +106,12 @@ inline const Foam::word& Foam::fv::bladeSurfaceSampler::kernelMode() const
 }
 
 
+inline Foam::label Foam::fv::bladeSurfaceSampler::zeroSupportNodes() const
+{
+    return zeroSupportNodes_;
+}
+
+
 inline Foam::scalar Foam::fv::bladeSurfaceSampler::meshFactor() const
 {
     return meshFactor_;

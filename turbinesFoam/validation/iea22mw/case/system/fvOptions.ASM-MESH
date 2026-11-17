@@ -71,6 +71,7 @@ turbine
                 surfaceGeometry "constant/triSurface/iea22mw_blade.stl";
                 surfaceFrame bladeRoot;
                 surfaceRootOffset 4.2;
+                kernel cosineConservative;
                 nElements 174;
                 elementProfiles
                 (

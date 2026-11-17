@@ -4,6 +4,20 @@
 
 ### Features
 
+#### Conservative cosine kernel for the blade-surface deposit (T17)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_conservative_kernel.py`, `turbinesFoam/validation/iea15mw/tools/generate_case.py`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions.ASM-MESH`, `turbinesFoam/validation/fsi-smoke/scripts/prepare_iea_case.sh`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`.
+
+**Problem:** the cosine deposit `F w_c / V_c` is neither volume-weighted nor renormalised: across a refinement interface
+it deposits 0.8x to 4.6x the node force (IEA-15 blade total 1.43-1.63x, T16).
+
+**Fix:** opt-in `kernel cosineConservative` (`f_c = F w_c / Sum(w V)`, denominator reduced across ranks; zero-support
+nodes counted): conservation 1.8e-16 serial, 2.9e-16 on 2 ranks. Default `cosine` bitwise unchanged; IEA asm-mesh cases
+use the conservative kernel.
+
 #### Blade surface span placement for frame-f surfaces; IEA cases read the blade in frame f (T15)
 
 **Files:** `turbinesFoam/src/fvOptions/axialFlowTurbineALSource/axialFlowTurbineALSource.C`, `turbinesFoam/README.md`,

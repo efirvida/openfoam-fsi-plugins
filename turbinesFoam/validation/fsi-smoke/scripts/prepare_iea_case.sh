@@ -23,9 +23,11 @@
 # COUPLING=implicit (default: the contract's parallel-implicit + Aitken) | explicit
 # (femshell only: parallel-explicit, no iterations; a smoke variant for turbine
 # sources that cannot be re-iterated within a window).
-# KERNEL=gaussian [MESHFACTOR=x] (femshell only): the blade surface kernel entries
-# added to blade1 (default: none, the sampler's cosine kernel). The cosine kernel
-# is too concentrated on the IEA mesh (T7 diagnosis, see the odd task log).
+# KERNEL=cosine|cosineConservative|gaussian [MESHFACTOR=x] (femshell only): the
+# blade surface kernel entries added to blade1, replacing the kernel line of the
+# template (default: none, the template's kernel, cosineConservative for the
+# generated IEA asm-mesh twins). The plain cosine kernel over-deposits 1.4-1.6x on
+# the IEA mesh (T7 diagnosis, T16 measurement, see the odd task log).
 set -e -u
 TEMPLATE="${1:?usage: prepare_iea_case.sh <template-run> <run-dir> uniform|pressure [tables-dir]}"
 RUN="${2:?missing run-dir}"
@@ -47,8 +49,8 @@ if [ -n "$KERNEL" ] || [ -n "$MESHFACTOR" ]; then
         exit 2
     fi
     case "${KERNEL:-gaussian}" in
-        cosine|gaussian) ;;
-        *) echo "prepare_iea_case.sh: unknown KERNEL '$KERNEL' (cosine|gaussian)" >&2; exit 2 ;;
+        cosine|cosineConservative|gaussian) ;;
+        *) echo "prepare_iea_case.sh: unknown KERNEL '$KERNEL' (cosine|cosineConservative|gaussian)" >&2; exit 2 ;;
     esac
 fi
 COUPLING="${COUPLING:-implicit}"
@@ -113,6 +115,7 @@ sed -i "s/<time-window-size value=\"[0-9.eE+-]*\" \/>/<time-window-size value=\"
 if [ -n "$KERNEL" ] || [ -n "$MESHFACTOR" ]; then
     entries="            kernel            ${KERNEL:-gaussian};"
     [ -n "$MESHFACTOR" ] && entries="$entries\n            meshFactor        $MESHFACTOR;"
+    sed -i '/^ *kernel  */d' "$RUN/system/fvOptions"
     sed -i "/surfaceRootOffset/a\\$entries" "$RUN/system/fvOptions"
 fi
 if [ "$COUPLING" = explicit ]; then

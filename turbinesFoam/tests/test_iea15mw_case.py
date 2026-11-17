@@ -1510,6 +1510,7 @@ class TestWriteNodePerf:
             'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
             "                surfaceFrame bladeRoot;\n"
             "                surfaceRootOffset 3.97;\n"
+            "                kernel cosineConservative;\n"
             "                writeNodePerf true;\n"
         ) in text
         blades = _coeffs(_parse_foam(text))["blades"]
@@ -2264,6 +2265,7 @@ class TestBladeSurfaceFrame:
             'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
             "                surfaceFrame bladeRoot;\n"
             "                surfaceRootOffset 3.97;\n"
+            "                kernel cosineConservative;\n"
         ) in text
         # only the mesh twin carries a surface
         for other in ("fvOptions.ALM", "fvOptions.ASM"):
@@ -2319,3 +2321,12 @@ class TestBladeSurfaceFrame:
         # the tip cap, p99 0.125 m); an unconverted or mirrored file is metres away (max 2.1 m)
         assert d.max() < 0.35
         assert np.percentile(d, 99) < 0.15
+
+
+def test_asm_mesh_blades_use_the_conservative_cosine_kernel():
+    """T17 (L28/L30): the plain cosine kernel over-deposits 1.43-1.63x on the graded mesh (T16)."""
+    assert generate_case.SURFACE_KERNEL == "cosineConservative"
+    text = (CASE_DIR / "system" / "fvOptions.ASM-MESH").read_text(encoding="utf-8")
+    assert text.count("kernel cosineConservative;") == 1  # blade2/blade3 inherit `$blade1;`
+    for other in ("fvOptions.ALM", "fvOptions.ASM"):
+        assert "kernel" not in (CASE_DIR / "system" / other).read_text(encoding="utf-8")

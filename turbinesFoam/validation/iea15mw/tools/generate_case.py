@@ -65,8 +65,8 @@ scales the ALM/ASM projection epsilon. Published guidance is
 ``epsilon_opt = 0.25*c``; ``meshFactor 1`` gives 1.89 m inside the disk against
 1.05 m at mid-span, and too wide a kernel weakens the near-wake induction.
 ``meshFactor`` scales the ALM and the no-mesh ASM projection epsilon and the
-ASM+mesh ``kernel gaussian`` ablation; it has NO effect on the default ASM+mesh
-cosine kernel (support 2.5*h of the cell), which has no free width.
+ASM+mesh ``kernel gaussian`` ablation; it has NO effect on the rendered ASM+mesh
+``cosineConservative`` kernel (support 2.5*h of the cell), which has no free width.
 
 Inflow sampling: ``axialFlowTurbineALSource`` already reads
 ``velocitySampleRadius`` (in units of the projection epsilon) and
@@ -134,6 +134,12 @@ TOWER_N_ELEMENTS = 40
 #: mid-span), so the factor must be selectable. The committed default stays 1.0
 #: for the in-flight campaign.
 DEFAULT_MESH_FACTOR = 1.0
+#: Blade-surface force kernel rendered for the ASM+mesh blades (T17): the
+#: cosine weights normalised by Sum_c(w_c V_c), so the deposited body force
+#: integral equals the node force on any mesh (the plain ``cosine`` kernel
+#: measured 1.43-1.63x on the IEA graded mesh).
+SURFACE_KERNEL = "cosineConservative"
+
 #: Environment bridge for ``meshFactor``. The runner
 #: (``scripts/run_iea15mw_case.sh``) must not be edited while live jobs execute
 #: it, so a non-default value is injected through the environment and reaches
@@ -1460,6 +1466,11 @@ def render_fv_options(
             surface_keys += (
                 f"                surfaceRootOffset {blade_geometry.HUB_RADIUS:.8g};\n"
             )
+            # Conservative cosine deposit: the default `cosine` kernel is not
+            # volume weighted nor renormalised and over-deposits 1.4-1.6x on
+            # this graded mesh (up to 4.6x at the refinement interface, T16);
+            # cosineConservative gives Sum f V = F exactly per node (T17).
+            surface_keys += f"                kernel {SURFACE_KERNEL};\n"
             if write_node_perf:
                 # Opt-in per-node dump (see WRITE_NODE_PERF_ENV). blade2/blade3
                 # inherit this through `$blade1;`, so every blade sub-dictionary
@@ -2621,8 +2632,8 @@ def main(argv: list[str] | None = None) -> int:
             "GaussianCoeffs/meshFactor for every profile (effective default "
             f"{DEFAULT_MESH_FACTOR:g}); turns the ALM/ASM projection epsilon "
             "into 2*cbrt(V_cell)*meshFactor (ALM, no-mesh ASM and the ASM+mesh "
-            "'kernel gaussian' ablation); NO effect on the default ASM+mesh "
-            "cosine kernel (support 2.5*h of the cell). Explicit flag beats "
+            "'kernel gaussian' ablation); NO effect on the rendered ASM+mesh "
+            "cosineConservative kernel (support 2.5*h of the cell). Explicit flag beats "
             f"{MESH_FACTOR_ENV}, which beats {DEFAULT_MESH_FACTOR:g}"
         ),
     )
