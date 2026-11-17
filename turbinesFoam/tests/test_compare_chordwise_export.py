@@ -305,3 +305,18 @@ def test_node_beyond_every_station_row_at_a_time_without_rows_exits_2(tmp_path):
     sc.write_text("\n".join([lines[0]] + [l for l in lines[1:] if not l.startswith(str(TIMES[0]) + ",")]) + "\n")
     with pytest.raises(cc.BadInput, match="no station row"):
         cc.read_export_run(run)
+
+
+def test_diagnose_export_sides_reports_le_faces_per_class(tmp_path, capsys):
+    sys.path.insert(0, str(Path(cc.__file__).resolve().parent))
+    import diagnoseExportSides as ds
+    run = tmp_path / "run"
+    write_export_run(run, "pressure")
+    assert ds.main([str(run), "--stations", "0.30", "--xc-max", "0.5"]) == 0
+    out = capsys.readouterr().out
+    assert "ns>+0.1" in out and "ns<-0.1" in out
+    rows = [l.split() for l in out.splitlines() if l.strip().startswith("0.30")]
+    cps = {r[1]: float(r[5]) for r in rows}
+    assert cps["ns>+0.1"] == pytest.approx(CP_UPPER, abs=1e-9)
+    assert cps["ns<-0.1"] == pytest.approx(CP_LOWER, abs=1e-9)
+    assert ds.main([str(tmp_path / "missing")]) == 2
