@@ -4,6 +4,24 @@
 
 ### Features
 
+#### Exported nodal forces vs Phase VI taps and conservation residuals (T5)
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/compareChordwiseCp.py`,
+`turbinesFoam/validation/phaseVI/scripts/prepareT5ExportRestart.py`,
+`turbinesFoam/validation/phaseVI/scripts/slurm/t5-export-restart.slurm`, `turbinesFoam/validation/phaseVI/README.md`,
+`turbinesFoam/tests/test_compare_chordwise_export.py`, `turbinesFoam/tests/test_prepare_t5_export_restart.py`.
+
+**Problem:** the blade-surface fsi export (area-uniform vs pressure-weighted nodal forces) had no check against the
+Phase VI pressure taps, and no report of how well the nodal forces and moments conserve the element force and moment.
+
+**Fix:** `compareChordwiseCp.py --export-run LABEL=RUN_DIR` (with `--moment-ref`, `--rho`, `--cp-bins`, `--times`,
+`--blade`) converts the exported face forces to Cp at the five stations (RMS per surface, suction peak, x_cp, cn vs taps)
+and writes per-element force/moment conservation residuals; `prepareT5ExportRestart.py` + `t5-export-restart.slurm`
+restart the H7 asm-mesh state with either export (no preCICE). Default behaviour of the script is unchanged
+(`--alm-dir` stays required unless `--export-run` is given). The restart rewrites relative `#include` paths of
+`system/` as absolute paths against the source case (job 11745000 failed on the copied polar include); a missing
+include target exits 2 before anything is written.
+
 #### Blade node CSV written whenever writeNodePerf is on; live deformation-copy check (T18)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,

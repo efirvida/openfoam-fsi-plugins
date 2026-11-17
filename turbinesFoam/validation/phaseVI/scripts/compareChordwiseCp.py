@@ -431,6 +431,384 @@ def write_figure(path, table, results):
     return True
 
 
+# ----------------------------------------------------------------------------
+# exported nodal forces (bladeSurface fsi export) -> Cp, conservation
+#   odd/tasks/fsi-surface-pressure-forces.md T5 (S1-S4)
+# ----------------------------------------------------------------------------
+KEY_DIGITS = 9
+SIDE_NORMAL_MIN = 0.1  # as bladeSurfaceSource: below it the side comes from the position
+
+
+def _key(value: float) -> float:
+    return round(float(value), KEY_DIGITS)
+
+
+class ExportRun:
+    """Node/station/element output of one blade-surface run with the fsi export on."""
+
+    def __init__(self, path, nodes, stations, elements, has_export, node_columns):
+        self.path = Path(path)
+        self.nodes = nodes          # {time: {station: {column: ndarray}}}
+        self.stations = stations    # {(time, station): {column: float or str}}
+        self.elements = elements    # [(root_dist, {time: rel_vel_mag})] sorted by root_dist
+        self.has_export = has_export
+        self.node_columns = node_columns
+
+    def times(self):
+        return sorted(self.nodes)
+
+
+def _read_csv(path: Path):
+    with open(path, newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def read_export_run(run_dir, blade: str = "blade1") -> ExportRun:
+    """Read `postProcessing/bladeSurface/turbine.<blade>.surface{,_nodes}.csv` and the element CSVs.
+
+    Raises BadInput when the run, the node CSV (needs `writeNodePerf true`), the
+    station CSV or the element CSVs are missing.
+    """
+    run_dir = Path(run_dir)
+    if not run_dir.is_dir():
+        raise BadInput(f"export run not found: {run_dir}")
+    bdir = run_dir / "postProcessing" / "bladeSurface"
+    node_csv = bdir / f"turbine.{blade}.surface_nodes.csv"
+    station_csv = bdir / f"turbine.{blade}.surface.csv"
+    for path, hint in ((node_csv, "needs `writeNodePerf true` on the blade"),
+                       (station_csv, "needs `writePerf true` on the blade")):
+        if not path.is_file():
+            raise BadInput(f"export file not found: {path} ({hint})")
+
+    node_rows = _read_csv(node_csv)
+    if not node_rows:
+        raise BadInput(f"{node_csv}: no data rows")
+    columns = list(node_rows[0])
+    has_export = "exp_fx" in columns
+    grouped: dict = {}
+    for row in node_rows:
+        grouped.setdefault(_key(row["time"]), {}).setdefault(_key(row["station"]), []).append(row)
+    numeric = [c for c in columns if c != "node"]
+    nodes = {
+        t: {s: {c: np.array([float(r[c]) for r in rows]) for c in numeric}
+            for s, rows in per.items()}
+        for t, per in grouped.items()
+    }
+
+    stations = {}
+    for row in _read_csv(station_csv):
+        stations[(_key(row["time"]), _key(row["station"]))] = {
+            k: (float(v) if k != "cp_reason" else v) for k, v in row.items()}
+    if not stations:
+        raise BadInput(f"{station_csv}: no data rows")
+
+    elements = []
+    files = sorted(run_dir.glob(f"postProcessing/actuatorLineElements/*/turbine.{blade}.element*.csv"))
+    if not files:
+        raise BadInput(f"element CSVs not found under {run_dir / 'postProcessing/actuatorLineElements'}"
+                       " (needed for the dynamic pressure)")
+    by_element: dict = {}
+    for path in files:
+        for row in _read_csv(path):
+            by_element.setdefault(path.name, []).append(row)
+    for rows in by_element.values():
+        elements.append((comparePhaseVI.mean([float(r["root_dist"]) for r in rows]),
+                         {_key(r["time"]): float(r["rel_vel_mag"]) for r in rows}))
+    elements.sort(key=lambda item: item[0])
+    return ExportRun(run_dir, nodes, stations, elements, has_export, columns)
+
+
+def nodal_force(nodes, rho: float):
+    """(n, 3) exported face force in N: the `exp_f*` columns, else rho * the kinematic `f*`."""
+    if "exp_fx" in nodes:
+        return np.column_stack([nodes["exp_fx"], nodes["exp_fy"], nodes["exp_fz"]])
+    return rho * np.column_stack([nodes["fx"], nodes["fy"], nodes["fz"]])
+
+
+def element_cp_profile(nodes, q: float, rho: float = 1.0, nbins: int = 12):
+    """Cp(x/c) of one element patch from its nodal forces: (bin centres, Cp upper, Cp lower).
+
+    Face Cp = -(F . n)/(A q) with n the outward face normal (the export puts F =
+    -Cp q A n on a table-driven face). The element normal nE is the dominant
+    axis of the area-weighted normals (thickness direction), signed so that the
+    net force along it is positive (suction on the nE side, as the export's
+    kappa > 0 convention); a face is upper when n . nE > 0 (by position about
+    the patch centre when |n . nE| < 0.1, as the export). Bins are uniform in
+    x/c, area-weighted; an empty bin is NaN.
+    """
+    n = np.column_stack([nodes["nx"], nodes["ny"], nodes["nz"]])
+    pos = np.column_stack([nodes["x"], nodes["y"], nodes["z"]])
+    area = np.asarray(nodes["area"], float)
+    force = nodal_force(nodes, rho)
+
+    tensor = (n * area[:, None]).T @ n
+    _, vectors = np.linalg.eigh(tensor)
+    nE = vectors[:, -1]
+    if float(force.sum(axis=0) @ nE) < 0.0:
+        nE = -nE
+
+    ns = n @ nE
+    centre = (pos * area[:, None]).sum(axis=0) / area.sum()
+    upper = np.where(np.abs(ns) > SIDE_NORMAL_MIN, ns > 0.0, (pos - centre) @ nE >= 0.0)
+    cp = -np.einsum("ij,ij->i", force, n) / (area * q)
+
+    xc = np.asarray(nodes["chord_fraction"], float)
+    idx = np.clip(np.floor(xc * nbins).astype(int), 0, nbins - 1)
+    out = {}
+    for side, mask in (("upper", upper), ("lower", ~upper)):
+        values = np.full(nbins, np.nan)
+        for b in range(nbins):
+            sel = mask & (idx == b)
+            if sel.any():
+                values[b] = float((cp[sel] * area[sel]).sum() / area[sel].sum())
+        out[side] = values
+    return (np.arange(nbins) + 0.5) / nbins, out["upper"], out["lower"]
+
+
+def _rel_velocity(run: ExportRun, root_dist: float, time: float) -> float:
+    """rel_vel_mag of the element nearest in root distance, at the nearest written time."""
+    _, series = min(run.elements, key=lambda e: abs(e[0] - root_dist))
+    t = min(series, key=lambda s: abs(s - time))
+    return series[t]
+
+
+def run_profiles(run: ExportRun, rho: float, nbins: int, times=None):
+    """[(r/R, mean Cp upper, mean Cp lower)] over the window, sorted by r/R, one per element."""
+    selected = [t for t in run.times() if times is None or times[0] <= t <= times[1]]
+    if not selected:
+        raise BadInput(f"{run.path}: no exported time in the window {times}")
+    radius = float(comparePhaseVI.load_config(comparePhaseVI.DEFAULT_CONFIG)["turbine"]["radius"])
+    acc: dict = {}
+    for t in selected:
+        for station, nodes in run.nodes[t].items():
+            row = run.stations.get((t, station))
+            if row is None:
+                raise BadInput(f"{run.path}: node station {station:g} at t={t:g} has no station row")
+            rd = row["root_dist"]
+            q = 0.5 * rho * _rel_velocity(run, rd, t) ** 2
+            _, up, lo = element_cp_profile(nodes, q, rho, nbins)
+            acc.setdefault(station, [rd, [], []])[1].append(up)
+            acc[station][2].append(lo)
+    out = []
+    for rd, ups, los in acc.values():
+        with np.errstate(all="ignore"):
+            out.append((comparePhaseVI.r_over_r_from_root_dist(rd, radius),
+                        np.nanmean(np.array(ups), axis=0), np.nanmean(np.array(los), axis=0)))
+    out.sort(key=lambda item: item[0])
+    return out
+
+
+def station_profile(profiles, station: float):
+    """Cp upper/lower at r/R `station`, linear between the bracketing elements (NaN-aware)."""
+    rr = np.array([p[0] for p in profiles])
+    if station <= rr[0]:
+        return profiles[0][1], profiles[0][2]
+    if station >= rr[-1]:
+        return profiles[-1][1], profiles[-1][2]
+    j = int(np.searchsorted(rr, station))
+    w = (station - rr[j - 1]) / (rr[j] - rr[j - 1])
+    out = []
+    for k in (1, 2):
+        a, b = profiles[j - 1][k], profiles[j][k]
+        with np.errstate(all="ignore"):
+            blend = (1 - w) * a + w * b
+        blend = np.where(np.isnan(a), b, np.where(np.isnan(b), a, blend))
+        out.append(blend)
+    return out[0], out[1]
+
+
+def evaluate_export_station(station, x_bins, cp_upper, cp_lower, tap_rows):
+    """Tap-grid metrics of an exported-force Cp profile (same definitions as evaluate_station)."""
+    curves = tap_curves(tap_rows)
+    ok_u, ok_l = ~np.isnan(cp_upper), ~np.isnan(cp_lower)
+    if not ok_u.any() or not ok_l.any():
+        raise BadInput(f"r/R {station:.2f}: the exported Cp profile has no filled bin on a side")
+    fu = lambda x: np.interp(x, x_bins[ok_u], cp_upper[ok_u])  # noqa: E731
+    fl = lambda x: np.interp(x, x_bins[ok_l], cp_lower[ok_l])  # noqa: E731
+    xe, eu, el, _, _ = on_union_grid(curves, lambda x: x, lambda x: x)
+    cn_exp, xcp_exp = cn_and_xcp(xe, eu, el)
+    xs, _, _, su, sl = on_union_grid(curves, fu, fl)
+    cn_t, xcp = cn_and_xcp(xs, su, sl)
+    tu, tl = fu(curves["upper"][0]), fl(curves["lower"][0])
+    metrics = {
+        "station": station, "cn_exp": cn_exp, "xcp_exp": xcp_exp,
+        "cn_tapgrid": cn_t, "xcp": xcp, "xcp_err": xcp - xcp_exp,
+        "rms_upper": float(np.sqrt(np.mean((tu - curves["upper"][1]) ** 2))),
+        "rms_lower": float(np.sqrt(np.mean((tl - curves["lower"][1]) ** 2))),
+        "cpmin": float(tu.min()),
+        "cpmin_err": float(tu.min() - curves["upper"][1].min()),
+        "bins_filled_upper": int(ok_u.sum()), "bins_filled_lower": int(ok_l.sum()),
+    }
+    return metrics, curves, (fu, fl)
+
+
+def conservation_rows(run: ExportRun, rho: float = 1.0, moment_ref: ExportRun | None = None,
+                      times=None):
+    """Per (time, element): sum of the nodal forces and of their moment about the quarter-chord
+    pivot against the element force (station CSV) and element moment.
+
+    The element moment and pivot come from the run's own station CSV when it has
+    `mx..mz`/`pivot_*` (pressure export), else from `moment_ref` (a run of the same
+    flow with the pressure export: the flow deposition is unchanged by it), else the
+    moment residual is NaN (`moment_checked` False). force_residual = |sum F - F_el| /
+    |F_el|; moment_residual = |sum (X - P) x F - M_el| / |M_el| (error also in N m).
+    """
+    radius = float(comparePhaseVI.load_config(comparePhaseVI.DEFAULT_CONFIG)["turbine"]["radius"])
+    rows = []
+    for t in run.times():
+        if times is not None and not times[0] <= t <= times[1]:
+            continue
+        for station, nodes in sorted(run.nodes[t].items()):
+            srow = run.stations.get((t, station))
+            if srow is None:
+                raise BadInput(f"{run.path}: node station {station:g} at t={t:g} has no station row")
+            force = nodal_force(nodes, rho)
+            pos = np.column_stack([nodes["x"], nodes["y"], nodes["z"]])
+            f_el = np.array([srow["force_x"], srow["force_y"], srow["force_z"]])
+            f_err = float(np.linalg.norm(force.sum(axis=0) - f_el))
+            row = {"time": t, "station": station,
+                   "r_over_r": comparePhaseVI.r_over_r_from_root_dist(srow["root_dist"], radius),
+                   "n_nodes": int(len(force)), "force_error_N": f_err,
+                   "force_residual": f_err / max(float(np.linalg.norm(f_el)), 1e-30),
+                   "moment_checked": False, "moment_error_Nm": float("nan"),
+                   "moment_residual": float("nan")}
+            msrc = srow if "mx" in srow else (moment_ref.stations.get((t, station))
+                                              if moment_ref is not None else None)
+            if msrc is not None and "mx" in msrc:
+                pivot = np.array([msrc["pivot_x"], msrc["pivot_y"], msrc["pivot_z"]])
+                m_el = np.array([msrc["mx"], msrc["my"], msrc["mz"]])
+                m_nodal = np.cross(pos - pivot, force).sum(axis=0)
+                m_err = float(np.linalg.norm(m_nodal - m_el))
+                row.update(moment_checked=True, moment_error_Nm=m_err,
+                           moment_residual=m_err / max(float(np.linalg.norm(m_el)), 1e-30))
+            rows.append(row)
+    return rows
+
+
+def parse_export_runs(items):
+    out = {}
+    for item in items:
+        label, sep, path = item.partition("=")
+        if not sep or not label or not path:
+            raise BadInput(f"--export-run expects LABEL=RUN_DIR, got '{item}'")
+        if label in out:
+            raise BadInput(f"--export-run label '{label}' given twice")
+        out[label] = Path(path)
+    return out
+
+
+def export_main(args) -> int:
+    out = args.out or Path("results") / f"chordwise-U{args.speed:g}-{args.sequence}"
+    try:
+        paths = parse_export_runs(args.export_run)
+        if args.moment_ref is not None and args.moment_ref not in paths:
+            raise BadInput(f"--moment-ref '{args.moment_ref}' is not one of the --export-run labels")
+        taps = read_taps(args.experiment_dir, args.sequence, args.speed)
+        window = tuple(args.times) if args.times else None
+        runs = {label: read_export_run(path, args.blade) for label, path in paths.items()}
+        ref = runs[args.moment_ref] if args.moment_ref else None
+        metrics, series, conservation = {}, {}, []
+        for label, run in runs.items():
+            profiles = run_profiles(run, args.rho, args.cp_bins, window)
+            for station in STATIONS:
+                up, lo = station_profile(profiles, station)
+                x_bins = (np.arange(args.cp_bins) + 0.5) / args.cp_bins
+                m, curves, fns = evaluate_export_station(station, x_bins, up, lo, taps[station])
+                metrics[(label, station)] = m
+                series[(label, station)] = (curves, fns)
+            for row in conservation_rows(run, args.rho, ref if ref is not run else None, window):
+                conservation.append({"run": label, **row})
+    except BadInput as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "export_station_metrics.csv", "w", newline="") as handle:
+        keys = ["run"] + list(next(iter(metrics.values())))
+        writer = csv.DictWriter(handle, fieldnames=keys)
+        writer.writeheader()
+        for (label, _), m in metrics.items():
+            writer.writerow({"run": label, **{k: (f"{v:.6g}" if isinstance(v, float) else v)
+                                              for k, v in m.items()}})
+    with open(out / "export_conservation.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(conservation[0]))
+        writer.writeheader()
+        for row in conservation:
+            writer.writerow({k: (f"{v:.9g}" if isinstance(v, float) else v) for k, v in row.items()})
+    with open(out / "export_cp_comparison.csv", "w", newline="") as handle:
+        labels = list(runs)
+        writer = csv.writer(handle)
+        writer.writerow(["station", "surface", "x_over_c", "cp_exp"]
+                        + [f"cp_{label}" for label in labels])
+        for station in STATIONS:
+            curves = series[(labels[0], station)][0]
+            for surface, idx in (("upper", 0), ("lower", 1)):
+                x, cp, _ = curves[surface]
+                for xi, cpi in zip(x, cp):
+                    writer.writerow([f"{station:.2f}", surface, f"{xi:.5f}", f"{cpi:.6f}"]
+                                    + [f"{float(series[(label, station)][1][idx](xi)):.6f}"
+                                       for label in labels])
+
+    lines = [f"Exported nodal forces -> Cp vs taps: sequence {args.sequence}, {args.speed:g} m/s, "
+             f"rho {args.rho:g}, {args.cp_bins} chordwise bins"
+             + (f", times {window[0]:g}..{window[1]:g}" if window else ""),
+             "Cp = -(F.n)/(A q), q from the element rel_vel_mag; uniform = tangential+normal "
+             "share of the element force, so its Cp is what the structure receives, not a pressure.",
+             "", f"{'run':>10} {'r/R':>5} {'cn_exp':>7} {'cn_exp_nodal':>12} {'rmsU':>6} {'rmsL':>6} "
+             f"{'cpminErr':>8} {'xcp':>6} {'xcpExp':>6}"]
+    for (label, station), m in metrics.items():
+        lines.append(f"{label:>10} {station:5.2f} {m['cn_exp']:7.3f} {m['cn_tapgrid']:12.3f} "
+                     f"{m['rms_upper']:6.3f} {m['rms_lower']:6.3f} {m['cpmin_err']:8.3f} "
+                     f"{m['xcp']:6.3f} {m['xcp_exp']:6.3f}")
+    lines += ["", "Conservation (all elements, all times): max over rows; moment about the quarter-chord "
+              "pivot against the element moment (NaN = no moment source)",
+              f"{'run':>10} {'rows':>5} {'force_res_max':>13} {'force_res_mean':>14} "
+              f"{'moment_checked':>14} {'moment_res_max':>14} {'moment_res_mean':>15}"]
+    for label in runs:
+        rows = [r for r in conservation if r["run"] == label]
+        fr = np.array([r["force_residual"] for r in rows])
+        mr = np.array([r["moment_residual"] for r in rows if r["moment_checked"]])
+        lines.append(f"{label:>10} {len(rows):5d} {fr.max():13.3e} {fr.mean():14.3e} "
+                     f"{len(mr):14d} {(mr.max() if len(mr) else float('nan')):14.3e} "
+                     f"{(mr.mean() if len(mr) else float('nan')):15.3e}")
+    (out / "export_report.txt").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+    write_export_figure(out / "export_cp.png", runs, series)
+    return 0
+
+
+def write_export_figure(path, runs, series):
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("note: matplotlib unavailable, figure skipped", file=sys.stderr)
+        return False
+    fig, axes = plt.subplots(1, len(STATIONS), figsize=(4 * len(STATIONS), 4.2), sharey=True)
+    xg = np.linspace(0, 1, 200)
+    first = next(iter(runs))
+    for ax, station in zip(axes, STATIONS):
+        curves = series[(first, station)][0]
+        for surface, marker in (("upper", "o"), ("lower", "s")):
+            x, cp, std = curves[surface]
+            ax.errorbar(x, -cp, yerr=std, fmt=marker, ms=3, lw=0.8, color="k",
+                        mfc="none" if surface == "lower" else "k", label=f"exp {surface}")
+        for i, label in enumerate(runs):
+            fu, fl = series[(label, station)][1]
+            ax.plot(xg, -fu(xg), "-", color=f"C{i}", lw=1.1, label=label)
+            ax.plot(xg, -fl(xg), "-", color=f"C{i}", lw=1.1)
+        ax.set_title(f"r/R {station:.2f}", fontsize=9)
+        ax.set_xlabel("x/c")
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("-Cp")
+    axes[0].legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return True
+
+
 DEPOSITED_FIELDS = ("n_strips", "shape_used_fraction", "rms_dcp_deposited", "rms_dcp_uniform",
                     "xcp_deposited", "xcp_uniform", "xcp_err_deposited", "xcp_err_uniform")
 
@@ -438,7 +816,24 @@ DEPOSITED_FIELDS = ("n_strips", "shape_used_fraction", "rms_dcp_deposited", "rms
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--alm-dir", type=Path, required=True)
+    parser.add_argument("--alm-dir", type=Path, default=None,
+                        help="ALM/ASM run to reconstruct from the airfoil table "
+                             "(required unless --export-run is given)")
+    parser.add_argument("--export-run", action="append", default=[], metavar="LABEL=RUN_DIR",
+                        help="run with the blade-surface fsi export (writeNodePerf true): convert "
+                             "its exported nodal forces to Cp and compare with the taps; repeatable "
+                             "(e.g. uniform=... pressure=...)")
+    parser.add_argument("--moment-ref", default=None, metavar="LABEL",
+                        help="--export-run label whose station CSV (pivot, mx..mz; pressure export) "
+                             "supplies the element moment of runs that do not write it")
+    parser.add_argument("--rho", type=float, default=1.0,
+                        help="blade-dict rho of the export runs (kinematic forces of incompressible "
+                             "runs are scaled by it; default 1, the dictionary default)")
+    parser.add_argument("--cp-bins", type=int, default=12,
+                        help="chordwise bins of the exported-force Cp (default 12)")
+    parser.add_argument("--times", nargs=2, type=float, metavar=("T0", "T1"), default=None,
+                        help="exported-time window of --export-run (default all)")
+    parser.add_argument("--blade", default="blade1", help="blade of --export-run (default blade1)")
     parser.add_argument("--sequence", default="S", help="H, S, T, U, J, I (experiment taps)")
     parser.add_argument("--config-sequence", default=None,
                         help="sequence table for the TSR check (default: S for T/U/J/I, else --sequence)")
@@ -451,6 +846,12 @@ def main(argv=None) -> int:
                         help="continue (with a WARNING) when cp/cd drift exceeds 1 %%")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.alm_dir is None and not args.export_run:
+        parser.error("one of --alm-dir or --export-run is required")
+    if args.export_run:
+        code = export_main(args)
+        if args.alm_dir is None or code != 0:
+            return code
 
     config_sequence = args.config_sequence or (
         args.sequence if args.sequence in ("H", "S") else "S")

@@ -923,6 +923,46 @@ profileData { S809 { ...  chordwisePressure { active on; table "system/S809_Re1M
   grid, and the table is a 2D attached-flow shape (inboard r/R < 0.47 and alpha > 14 deg are
   outside the evidence; see `compareChordwiseCp.py`).
 
+### Exported nodal forces vs taps and conservation (`--export-run`, fsi-surface-pressure-forces T5)
+
+`compareChordwiseCp.py --export-run LABEL=RUN_DIR` (repeatable) reads a run of the asm-mesh
+blade surface with the `fsi` export on and `writeNodePerf true`
+(`postProcessing/bladeSurface/turbine.blade1.surface{,_nodes}.csv` and the element CSVs),
+converts the exported face forces to Cp and compares them with the taps at the five
+stations. No `--alm-dir` is needed (give it too to also run the table reconstruction).
+
+- Face Cp = `-(F.n)/(A q)`, `F` the exported force in N (`exp_f*` columns of the pressure
+  export; for the area-uniform export `rho` times the kinematic `fx..fz`, so pass `--rho`
+  equal to the blade `rho` of the run, default 1), `q = 0.5 rho |U_rel|^2` from the element
+  CSV (`rel_vel_mag`, nearest element and time). The element normal is the dominant axis of
+  the area-weighted face normals, signed so the net force along it is positive; a face is
+  upper when `n.nE > 0` (position about the patch centre when `|n.nE| < 0.1`, as the
+  export). Faces are binned uniformly in x/c (`--cp-bins`, default 12, area-weighted, empty
+  bin NaN); a station profile is linear in r/R between the bracketing elements, averaged
+  over the exported times (`--times T0 T1`). The uniform export is not a pressure: its Cp is
+  what the structure receives (normal plus tangential share of the element force).
+- Conservation, every element and time: `|sum F - F_el|/|F_el|` against the station CSV force
+  and `|sum (X-P) x F - M_el|/|M_el|` about the quarter-chord pivot against the element
+  moment. `pivot_*`/`mx..mz` exist only in a pressure-export station CSV; for a uniform run
+  pass `--moment-ref LABEL` (the pressure run: the flow deposition is unchanged by the export,
+  so both runs share the element moment).
+- Outputs: `export_station_metrics.csv` (per run and station: RMS Cp per surface, suction peak
+  error, `x_cp/c`, cn on the tap grid), `export_conservation.csv`, `export_cp_comparison.csv`,
+  `export_report.txt`, `export_cp.png`.
+
+```sh
+python3 scripts/compareChordwiseCp.py --export-run uniform=runs-t5/uniform \
+    --export-run pressure=runs-t5/pressure --moment-ref pressure \
+    --sequence S --speed 7 --out results/chordwise-export-t5
+```
+
+Runs: `scripts/prepareT5ExportRestart.py SRC DEST --mode uniform|pressure --steps N` builds a
+restart of a decomposed asm-mesh case (read-only `SRC`: latest time and processor meshes copied,
+blade 1 gets `fsi { }` with the S809 `cpTable` for `pressure` and `writeNodePerf true`, no
+preCICE) and `scripts/slurm/t5-export-restart.slurm` runs both modes on the H7 state
+(`runs-t5/`, gitignored, private library snapshot via `LIB_DIR`). The single S809 table also
+covers the cylinder root elements; only the r/R >= 0.30 stations are compared.
+
 ### Probe inflow angle and root flap moment (H and pitch sequences)
 
 ```sh
