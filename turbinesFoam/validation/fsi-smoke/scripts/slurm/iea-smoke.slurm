@@ -23,6 +23,7 @@
 # --contract femshell --force-lag 1 --relaxed-displacement` and check_theta_follow.py
 # (turbine azimuth vs Theta; COUPLING=explicit selects the parallel-explicit variant); compare_fsi_exports.py is legacy-only (it reads the
 # legacy solid trace) and is skipped.
+# DUMMY_EXTRA (femshell): extra dummy arguments, e.g. "--kspring 1e-4".
 # Submit from the fsi-smoke directory.
 #SBATCH --job-name=iea-fsi-smoke
 #SBATCH --time=00:20:00
@@ -63,7 +64,7 @@ for mode in $MODES; do
     run="$OUT/$mode"
     sh "$HARNESS/scripts/prepare_iea_case.sh" "$TEMPLATE" "$run" "$mode" ${TABLES:+"$TABLES"}
     if [ "$CONTRACT" = femshell ]; then
-        DUMMY_RUN_ARGS="--contract femshell --omega $OMEGA --theta0 $THETA0"
+        DUMMY_RUN_ARGS="--contract femshell --omega $OMEGA --theta0 $THETA0 ${DUMMY_EXTRA:-}"
     else
         DUMMY_RUN_ARGS="--rigid 0,0,0,0,0,1,0,0,0,0"
     fi

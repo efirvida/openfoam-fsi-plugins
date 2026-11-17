@@ -4,6 +4,19 @@
 
 ### Features
 
+#### Blade node CSV written whenever writeNodePerf is on; live deformation-copy check (T18)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_fsi_femshell_fluid.py`, `turbinesFoam/validation/fsi-smoke/scripts/compare_femshell_exports.py`,
+`turbinesFoam/validation/fsi-smoke/dummy-solid/solverdummy.cpp`, `turbinesFoam/validation/fsi-smoke/scripts/slurm/iea-smoke.slurm`.
+
+**Problem:** the node CSV was written only when `writePerf` and `writeNodePerf` were both on; IEA blades 2/3 set
+`writePerf false`, so the `deformationFrom` copy could not be checked in a live run.
+
+**Fix:** the node CSV follows `writeNodePerf` alone (station CSV still follows `writePerf`; cases with `writeNodePerf
+true; writePerf false;` now also get the node file). `compare_femshell_exports.py --copy-check` verifies blades 2/3;
+dummy `--kspring`. Live IEA-15 run 11743489: blades 1-3 placed within 3.6e-6 m (STL float floor) vs 1.1e-2 m without u.
+
 #### Pressure export: bounded kappa (T10)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,

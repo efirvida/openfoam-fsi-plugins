@@ -604,7 +604,7 @@ Written on the master rank under `postProcessing/bladeSurface/`:
   `root_dist` uses the element convention and `c_ref_*`/`f_ref_*` the element
   definitions, so `comparePhaseVI.py` consumes the file without a new
   conversion.
-- `<owner>.surface_nodes.csv` (`writeNodePerf`, default `false`):
+- `<owner>.surface_nodes.csv` (`writeNodePerf`, default `false`, written even with `writePerf false`, e.g. on `deformationFrom` blades):
   `time,node,x,y,z,nx,ny,nz,fx,fy,fz,area,station,chord_fraction`, per node in
   the **global mesh frame** (position, outward normal and force on the blade in
   SI units, `rho`-scaled) — the same frame as the element and turbine CSVs, so

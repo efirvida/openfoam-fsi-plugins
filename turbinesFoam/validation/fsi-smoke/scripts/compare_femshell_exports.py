@@ -222,20 +222,93 @@ def compare(uniform: Path, pressure: Path, stl: Path, hub_radius: float,
             "totals": totals, "summary": cfe.summarise(elements, srows)}
 
 
-def copy_check(run: Path, time: float, umax: float, blades=(1, 2, 3)):
-    """Rigid-fit residual of blades 2/3 face centroids against blade 1."""
-    _, c1 = read_node_block(run, 1, time)
-    out = []
-    for b in blades[1:]:
-        _, cb = read_node_block(run, b, time)
-        if len(cb) != len(c1):
-            out.append((b, None))
+def read_stl_triangles(path: Path) -> np.ndarray:
+    """(T, 3, 3) triangle vertices of an ASCII STL, in file order."""
+    text = path.read_text()
+    v = np.array([[float(x) for x in m.groups()] for m in re.finditer(
+        r"vertex\s+(\S+)\s+(\S+)\s+(\S+)", text)])
+    if len(v) == 0 or len(v) % 3:
+        raise InputError(f"{path}: no ASCII STL triangles")
+    return v.reshape(-1, 3, 3)
+
+
+def face_displacement(tris: np.ndarray, x_ref: np.ndarray, ub: np.ndarray,
+                      tol: float = 1e-4) -> np.ndarray:
+    """Mean body-frame displacement of each STL triangle's three vertices (the sampler averages
+    the vertex displacement over the face); vertices are matched to the solid reference
+    coordinates `x_ref` by nearest neighbour."""
+    from scipy.spatial import cKDTree
+
+    dist, idx = cKDTree(x_ref).query(tris.reshape(-1, 3))
+    if dist.max() > tol:
+        raise InputError(f"STL vertex {dist.max():.3e} m from the solid reference mesh")
+    return ub[idx].reshape(-1, 3, 3).mean(axis=1)
+
+
+def copy_errors(raw_centroids: np.ndarray, ubar: np.ndarray, placed: dict):
+    """Position error of each blade's placed face centroids against its own rigid placement of
+    the deformed shape X + u (S12 c/d: x = O + Q (R_b (X + u) + t_b - O)): Kabsch residual of
+    (X + u) -> placed, and the same for the undeformed X (the contrast: what an uncopied
+    deformation would give). Returns {blade: (max_with_u, max_without_u)}."""
+    out = {}
+    for b, pos in placed.items():
+        if len(pos) != len(raw_centroids):
+            out[b] = None
             continue
-        rot, _, res = kabsch(c1, cb)
-        ang = float(np.degrees(np.arccos(np.clip((np.trace(rot) - 1) / 2, -1, 1))))
-        out.append((b, {"angle_deg": ang, "rms": float(np.sqrt((res ** 2).mean())),
-                        "max": float(res.max()), "umax": umax}))
+        out[b] = (float(kabsch(raw_centroids + ubar, pos)[2].max()),
+                  float(kabsch(raw_centroids, pos)[2].max()))
     return out
+
+
+def copy_check(run: Path, stl: Path, time: float, blades=(1, 2, 3)):
+    """Blade placement check against the solid trace: the trace step whose body displacement
+    (blade 1) best reproduces blade 1's placed centroids is taken as the one applied at `time`;
+    blades 2 and 3 are then checked against the same u. Returns (step, umax, {blade: errors})."""
+    tris = read_stl_triangles(stl)
+    raw = tris.mean(axis=1)
+    tr = check.read_femshell_solid_trace(run / "solid-trace.dat").get("Solid-Mesh")
+    if not tr:
+        raise InputError(f"{run}/solid-trace.dat: no Solid-Mesh rows")
+    placed = {}
+    for b in blades:
+        placed[b] = read_node_block(run, b, time)[1]
+    best = None
+    for step, rows in sorted(tr.items()):
+        x = np.array([r["x"] for r in rows])
+        ub = np.array([r["ub"] for r in rows])
+        ubar = face_displacement(tris, x, ub)
+        err = copy_errors(raw, ubar, {blades[0]: placed[blades[0]]})[blades[0]]
+        if err is not None and (best is None or err[0] < best[0]):
+            best = (err[0], step, ubar, float(np.linalg.norm(ub, axis=1).max()))
+    if best is None:
+        raise InputError("blade 1 face count differs from the STL")
+    _, step, ubar, umax = best
+    return step, umax, copy_errors(raw, ubar, placed)
+
+
+def run_copy_check(run: Path, stl: Path, time, tol: float) -> int:
+    """Print the blade 2/3 deformation copy check; exit code 1 when a position error exceeds tol."""
+    try:
+        if time is None:  # the last block
+            time = max(float(r["time"]) for r in csv.DictReader(
+                next((run / "postProcessing" / "bladeSurface").glob("*blade1.surface_nodes.csv")).open()))
+        t_used, _ = read_node_block(run, 1, time)
+        step, umax, errs = copy_check(run, stl, t_used)
+    except InputError as exc:
+        print(f"compare_femshell_exports: {exc}", file=sys.stderr)
+        return 2
+    print(f"Blade 2/3 deformation copy at node CSV time {t_used:.6g} (solid trace step {step}, "
+          f"max |u_body| {umax:.3e} m): placed centroids vs O + Q (R_b (X + u) + t_b - O)")
+    bad = False
+    for b, e in errs.items():
+        if e is None:
+            print(f"  blade {b}: face count differs from the STL")
+            bad = True
+            continue
+        flag = "ok" if e[0] <= tol else "FAIL"
+        bad |= e[0] > tol
+        print(f"  blade {b}: max position error {e[0]:.3e} m (without u: {e[1]:.3e} m)  {flag}")
+    return 1 if bad else 0
 
 
 def main(argv=None) -> int:
@@ -250,8 +323,17 @@ def main(argv=None) -> int:
     ap.add_argument("--blade", type=int, default=1)
     ap.add_argument("--csv", type=Path, default=None)
     ap.add_argument("--copy-check", action="store_true")
+    ap.add_argument("--copy-only", action="store_true",
+                    help="only the deformation copy check on UNIFORM (PRESSURE is ignored)")
+    ap.add_argument("--copy-time", type=float, default=None,
+                    help="node CSV time of the copy check (default: the last one)")
+    ap.add_argument("--copy-tol", type=float, default=1e-5,
+                    help="max placed-position error [m] (default 1e-5: the single-precision STL reader gives ~4e-6 m on the 120 m blade)")
     a = ap.parse_args(argv)
     stl = a.stl or a.pressure / "constant" / "triSurface" / "iea15mw_blade.stl"
+    if a.copy_only:
+        return run_copy_check(a.uniform, a.stl or a.uniform / "constant" / "triSurface" / "iea15mw_blade.stl",
+                              a.copy_time, a.copy_tol)
     try:
         res = compare(a.uniform, a.pressure, stl, a.hub_radius, a.step, a.force_lag, a.blade)
         fit = res["fit"]
@@ -277,21 +359,10 @@ def main(argv=None) -> int:
         if a.csv is not None:
             cfe.write_csv(res, a.csv)
         if a.copy_check:
-            _, _, umax = body_trace(a.pressure)
-            um = umax[res["step"]]
-            print(f"\nBlade 2/3 deformation copy (face centroids vs blade 1, rigid fit; "
-                  f"max |u_body| of the step {um:.3e} m)")
-            try:
-                results = copy_check(a.pressure, fit["time_nodes"], um)
-            except InputError as exc:
-                print(f"  not checked: {exc}")
-                results = []
-            for b, r in results:
-                if r is None:
-                    print(f"  blade {b}: face count differs from blade 1")
-                else:
-                    print(f"  blade {b}: rotation {r['angle_deg']:.4f} deg, fit residual rms "
-                          f"{r['rms']:.3e} m max {r['max']:.3e} m")
+            print()
+            rc = run_copy_check(a.pressure, stl, fit["time_nodes"], a.copy_tol)
+            if rc:
+                return rc
     except InputError as exc:
         print(f"compare_femshell_exports: {exc}", file=sys.stderr)
         return 2

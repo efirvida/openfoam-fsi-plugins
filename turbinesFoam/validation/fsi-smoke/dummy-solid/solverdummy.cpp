@@ -22,7 +22,11 @@
 
   Usage:
     solverdummy <precice-config.xml> <participant> <meshesFile> [traceFile]
-                [--rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz]
+                [--rigid tx,ty,tz,ax,ay,az,angle,cx,cy,cz] [--kspring k]
+
+  --kspring sets the mock spring stiffness [m/N] (default 1e-6; u is still clamped
+  to 1e-2 m): a larger k makes the elastic displacement non-rigid and large enough
+  to discriminate the deformation copy of blades 2/3 (fsi-surface-pressure-forces T18).
 
   --rigid replaces the spring law by a rigid-body motion of the structure:
   u(X) = t + R(a, angle)(X - c) - (X - c) at every node X (translation t plus a
@@ -253,10 +257,22 @@ int main(int argc, char** argv)
     // Split the optional "--rigid SPEC" out of the positional arguments
     RigidMotion rigid;
     Contract contract;
+    double kSpringOption = 1.0e-6;
     std::vector<std::string> pos;
     for (int i = 0; i < argc; i++)
     {
         const std::string a(argv[i]);
+        if (a == "--kspring")
+        {
+            if (i + 1 >= argc)
+            {
+                std::cerr << "DUMMY: --kspring needs a value [m/N]\n";
+                return EXIT_FAILURE;
+            }
+            kSpringOption = std::stod(argv[i + 1]);
+            i++;
+            continue;
+        }
         if (a == "--contract" || a == "--omega" || a == "--theta0"
             || a == "--solid-axis")
         {
@@ -337,7 +353,7 @@ int main(int argc, char** argv)
     const int dimensions = 3;
 
     // Mock spring stiffness [m/N] and a safety clamp on |u| [m]
-    const double kSpring = 1.0e-6;
+    const double kSpring = kSpringOption;
     const double uMax = 1.0e-2;
 
     std::cout << "DUMMY: participant \"" << solverName << "\" reading \""

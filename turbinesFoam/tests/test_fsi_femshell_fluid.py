@@ -285,6 +285,9 @@ def runs(tmp_path_factory):
     # the injected file is in the surface vertex order
     files["surfaceDisplacement"] = vector_field("surfaceDisplacement", d[out["perm"]])
     out["two_disp"] = ok(run_case(mk("twod"), vf, tris, files0=files, **two))
+    # the IEA templates silence blades 2/3 (writePerf false) and still ask for their node CSV
+    quiet = dict(two, extra2=ROOT_F + " writePerf false; " + FEMSHELL_DEFORM)
+    out["two_quiet"] = ok(run_case(mk("twoq"), vf, tris, files0=files, **quiet))
     return out
 
 
@@ -363,6 +366,27 @@ def test_e_deformationFrom_blade_follows_blade1_elastic_displacement(runs):
     assert moved["blade1"] > 1e-3 and moved["blade2"] > 1e-3
     # blade 2 has its own placement: it is not blade 1's cloud
     assert np.abs(nodes(runs["two_disp"], "blade2", DT) - nodes(runs["two_disp"], "blade1", DT)).max() > 0.05
+
+
+def test_e_deformationFrom_blade_node_csv_with_writePerf_false(runs):
+    # T18: writeNodePerf is independent of writePerf; the placed node positions of blade 2 are
+    # O + Q(th) (R_2 (X + u) + t_2 - O) with u = R_s(th)^T d, as with writePerf true
+    tris, vf = runs["tris"], runs["vf"]
+    raw_cen = face_mean(tris, vf)
+    ubar = face_mean(tris, (rodrigues((0, 1, 0), TH1).T @ runs["d"].T).T)
+    case = runs["two_quiet"]
+    assert (case / (NODES % "blade2")).is_file(), "blade2 wrote no node CSV"
+    # writePerf false still silences the station CSV
+    assert not (case / "postProcessing/bladeSurface/turbine.blade2.surface.csv").exists()
+    c0 = nodes(runs["two_zero"], "blade2", DT)
+    A, b, res = affine_fit(raw_cen, c0)
+    assert res < TOL
+    got = nodes(case, "blade2", DT)
+    assert np.abs(got - ((A @ (raw_cen + ubar).T).T + b)).max() < TOL
+    assert np.abs(got - c0).max() > 1e-3
+    # blade 1 and the writePerf-true blade 2 are unchanged
+    assert np.abs(nodes(case, "blade1", DT) - nodes(runs["two_disp"], "blade1", DT)).max() < TOL
+    assert np.abs(got - nodes(runs["two_disp"], "blade2", DT)).max() < TOL
 
 
 def test_e_deformationFrom_blade_registers_no_preCICE_fields(runs):
@@ -575,3 +599,41 @@ def test_deformationFrom_rejects_a_different_surface_with_the_same_vertex_count(
     )
     assert code != 0
     assert "vertex coordinates differ" in out
+
+
+# ---- compare_femshell_exports.py --copy-check (T18 live check) -----------------------------
+
+def test_copy_check_detects_a_missing_or_wrong_deformation_copy():
+    import importlib.util
+    import sys
+
+    path = Path(__file__).resolve().parents[1] / "validation/fsi-smoke/scripts/compare_femshell_exports.py"
+    spec = importlib.util.spec_from_file_location("cfe_copy_check", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["cfe_copy_check"] = mod
+    spec.loader.exec_module(mod)
+
+    verts, tris = canonical_surface()
+    vf = to_frame_f(verts)
+    raw = face_mean(tris, vf)
+    u = 3e-3 * np.array([[np.sin(i), np.cos(2 * i), np.sin(3 * i + 1)] for i in range(len(vf))])
+    ubar = face_mean(tris, u)
+    th = 0.4
+    # blade b: x = O + Q(th) (R_b (X + u) + t_b - O), azimuth offsets 0 / 120 / 240 deg
+    O = np.array([0.1, 0.0, -0.2])
+    t_b = np.array([0.0, 0.0, 0.31])
+    placed = {}
+    for b, off in ((1, 0.0), (2, 120.0), (3, 240.0)):
+        R = rodrigues((0, 0, 1), np.radians(off))
+        placed[b] = (rodrigues((0, -1, 0), th) @ ((R @ (raw + ubar).T).T + t_b - O).T).T + O
+    err = mod.copy_errors(raw, ubar, placed)
+    for b in (1, 2, 3):
+        assert err[b][0] < 1e-12, b
+        assert err[b][1] > 1e-3, b  # undeformed shape does not fit: the check discriminates
+    # blade 3 placed from an undeformed blade 1 (copy missing) is detected
+    placed[3] = (rodrigues((0, -1, 0), th) @ ((rodrigues((0, 0, 1), np.radians(240)) @ raw.T).T + t_b - O).T).T + O
+    err = mod.copy_errors(raw, ubar, placed)
+    assert err[2][0] < 1e-12 and err[3][0] > 1e-3
+    # a vertex displacement is averaged over each face
+    fu = mod.face_displacement(np.array([vf[list(t)] for t in tris]), vf, u)
+    assert np.abs(fu - ubar).max() < 1e-15

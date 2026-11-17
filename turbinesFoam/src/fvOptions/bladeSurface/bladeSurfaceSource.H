@@ -58,7 +58,7 @@ Description
 
     \verbatim
     <owner>.surface.csv              per-station (writePerf, default true)
-    <owner>.surface_nodes.csv        per-node (writeNodePerf, default false)
+    <owner>.surface_nodes.csv        per-node (writeNodePerf, default false; independent of writePerf)
     <owner>.surface_distribution.csv per-addSup instrumentation (logDistribution)
     \endverbatim
 

@@ -240,7 +240,9 @@ void Foam::fv::bladeSurfaceSource::createOutputFiles()
         *stationFile_ << endl;
     }
 
-    if (writePerf_ and writeNodePerf_)
+    // Independent of writePerf: blades that copy another blade's deformation
+    // (fsi deformationFrom) silence the station CSV but still ask for nodes
+    if (writeNodePerf_)
     {
         nodeFile_ = new OFstream(dir/name_ + "_nodes.csv");
         nodeFile_->precision(12);
@@ -275,9 +277,12 @@ void Foam::fv::bladeSurfaceSource::createOutputFiles()
 
 void Foam::fv::bladeSurfaceSource::writeOutput()
 {
-    if (writePerf_ and Pstream::master())
+    if (Pstream::master())
     {
-        writeStationCsv();
+        if (writePerf_)
+        {
+            writeStationCsv();
+        }
 
         if (writeNodePerf_)
         {
@@ -642,7 +647,7 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
         }
     }
 
-    if (writePerf_ or logDistribution_)
+    if (writePerf_ or writeNodePerf_ or logDistribution_)
     {
         createOutputFiles();
     }
