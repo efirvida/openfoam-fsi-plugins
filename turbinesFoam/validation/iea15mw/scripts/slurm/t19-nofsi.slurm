@@ -12,9 +12,12 @@
 # 7.518 rpm), OUT (default runs-t19/<variant>), LIB_DIR (default runs-t19/lib,
 # a private copy of the T10 library snapshot), TEMPLATE (default T17 template),
 # STL (default runs/t7-femshell/stl/blade.stl, the fem-shell CLI STL; it is the
-# template's own STL). Submit from turbinesFoam/validation/iea15mw.
+# template's own STL), KEEP_STATE (1 keeps processor*/ with the last two
+# per-revolution writes so the run can be extended; default 0 removes them).
+# Submit from turbinesFoam/validation/iea15mw. 6 rev: STEPS=2566 (~4 h on 2
+# whole bigmem nodes; asm-mesh must not be scattered, L33).
 #SBATCH --ntasks=96
-#SBATCH --time=06:00:00
+#SBATCH --time=10:00:00
 #SBATCH --no-requeue
 #SBATCH -e runs-t19/%x.%j.err
 #SBATCH -o runs-t19/%x.%j.out
@@ -52,5 +55,5 @@ cp -r 0.org 0
 decomposePar -force > log.decomposePar 2>&1
 mpirun -np "${SLURM_NTASKS:-96}" pimpleFoam -parallel > log.pimpleFoam 2>&1 && rc=0 || rc=$?
 echo "$VARIANT: pimpleFoam exit $rc, steps $(grep -c '^Time = ' log.pimpleFoam)"
-rm -rf processor*
+[ "${KEEP_STATE:-0}" = 1 ] || rm -rf processor*
 exit $rc
