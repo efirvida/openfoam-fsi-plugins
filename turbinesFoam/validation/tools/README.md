@@ -144,6 +144,20 @@ returns the number of failed steps. A step sees `STEP_NODE`, `STEP_RANKS` and a
 `MPI_Init` was intermittent on this cluster). `parallel_steps_smoke.slurm` is
 the development-partition check of the pattern.
 
+### `element_history.py` — did one blade element settle, and how did it start?
+
+```sh
+python3 turbinesFoam/validation/tools/element_history.py --element 125 --rpm 7.518 runs-t19/asm-mesh runs-t19/alm runs-t19/asm
+python3 turbinesFoam/validation/tools/element_history.py --element 125 --column alpha_deg --first 12 --csv h.csv RUN...
+```
+
+Joins the `actuatorLineElements` segments of each run in numeric `timeName`
+order (like `rev_history.py`), prints the first `--first` rows of the column (the
+start-up transient) and one row per revolution (mean, min, max, last) with the
+change of the revolution mean; `--tol` (default 0.1) decides `settled` from the
+last two complete revolutions. Pure reader, written for the IEA-15 asm-mesh vs
+ALM vs ASM element-alpha question (fsi-surface-pressure-forces T19).
+
 ### `rev_history.py` — what did the run converge to, revolution by revolution?
 
 ```sh
