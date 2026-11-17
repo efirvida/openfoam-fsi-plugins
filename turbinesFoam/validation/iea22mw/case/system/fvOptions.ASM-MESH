@@ -69,6 +69,8 @@ turbine
                 elementType actuatorSurfaceElement;
                 nChordwise 5;
                 surfaceGeometry "constant/triSurface/iea22mw_blade.stl";
+                surfaceFrame bladeRoot;
+                surfaceRootOffset 4.2;
                 nElements 174;
                 elementProfiles
                 (

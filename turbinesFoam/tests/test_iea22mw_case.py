@@ -271,3 +271,28 @@ def test_generate_case_cli_defaults():
     ) == pytest.approx(9.1532, abs=1e-3)
     assert generate_case.N_ELEMENTS == 3 * 58
     assert generate_case.ROTOR_DIAMETER == 284.0
+
+
+# --- blade surface frame (fsi-surface-pressure-forces T15, S6) -------------------
+def test_asm_mesh_twin_reads_the_surface_as_the_blade_root_frame():
+    text = (PACKAGE / "case" / "system" / "fvOptions.ASM-MESH").read_text(encoding="utf-8")
+    assert blade_geometry.HUB_RADIUS == pytest.approx(4.2)
+    assert (
+        'surfaceGeometry "constant/triSurface/iea22mw_blade.stl";\n'
+        "                surfaceFrame bladeRoot;\n"
+        "                surfaceRootOffset 4.2;\n"
+    ) in text
+
+
+def test_stager_converts_to_the_blade_root_frame_with_the_iea22_hub_radius(tmp_path):
+    np = pytest.importorskip("numpy")
+    stage = _load("iea22mw_frame_stage", PACKAGE / "tools" / "stage_blade_stl.py")
+    source = stage.DEFAULT_STL
+    assert stage.main(["--run-dir", str(tmp_path)]) == 0
+    src = stage._impl.read_triangles(source)
+    out = stage._impl.read_triangles(tmp_path / stage.STAGED_RELATIVE)
+    expect = src[:, ::-1, :] * np.array([-1.0, 1.0, 1.0]) - np.array([0.0, 0.0, 4.2])
+    assert np.abs(out - expect).max() < 2e-5
+    assert out[:, :, 2].min() == pytest.approx(0.0, abs=1e-5)
+    volume = lambda t: np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum() / 6.0  # noqa: E731
+    assert volume(out) == pytest.approx(volume(src), rel=1e-4) and volume(out) > 0

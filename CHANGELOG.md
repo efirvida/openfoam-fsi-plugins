@@ -4,6 +4,22 @@
 
 ### Features
 
+#### Blade surface span placement for frame-f surfaces; IEA cases read the blade in frame f (T15)
+
+**Files:** `turbinesFoam/src/fvOptions/axialFlowTurbineALSource/axialFlowTurbineALSource.C`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/iea{15,22}mw/tools/{generate_case.py,stage_blade_stl.py}`, `iea15mw/tools/stl_frame_compare.py`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions.ASM-MESH`, `turbinesFoam/tests/test_surface_span_placement.py`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`, `turbinesFoam/tests/test_iea22_blade_stl.py`.
+
+**Problem:** for `surfaceFrame bladeRoot` the injected span was `tipPoint - rootPoint` of the ALM elements, which already
+carry prebend/sweep/cone, so a frame-f STL (prebend baked in) was placed up to 1.4 m chordwise / 4.4 m normal off the
+element line at the IEA-15 tip; the legacy IEA STL (case frame, +x chord) was read as canonical (+y chord), i.e. turned
+90 deg and mirrored; and the Glauert end-effect `exp(.../sin(phi))` raised SIGFPE when phi -> 0.
+
+**Fix:** `bladeRoot` injects the coned radial span (canonical unchanged, bitwise); IEA staging converts the legacy STL to
+frame f `(-x, y, z - hubRadius)` and the asm-mesh cases render `surfaceFrame bladeRoot`; guarded Glauert argument
+(bitwise identical whenever the old expression was finite). All earlier IEA asm-mesh results are superseded.
+
 #### fem-shell FSI exchange contract (T13)
 
 **Files:** `turbinesFoam/src/fvOptions/nacelleSurface/{surfaceSamplerBase.{H,C},surfaceSamplerBaseI.H,nacelleSurfaceSampler.C}`,
@@ -1599,6 +1615,18 @@ capture run. The default `alm` render stays byte-identical, the committed case
 is not regenerated, and `--check` still passes.
 
 ### Tooling
+
+#### Cosine-kernel deposit weight sum per blade-surface node (T16)
+
+**Files:** `turbinesFoam/validation/tools/deposit_weight_sum.py`, `turbinesFoam/validation/tools/tests/test_deposit_weight_sum.py`,
+`turbinesFoam/validation/tools/README.md`, `tools/analysis_gap.py`.
+
+**Problem:** the asm-mesh cosine deposit (`F w_c / V_c`) is neither volume-weighted nor renormalised; its conservation
+error was unmeasured.
+
+**Fix:** tool computing `Sum w` (what the code deposits) and `Sum w V/h^3` per node. Measured: IEA-15 total
+deposited/target 1.43 (legacy STL) and 1.63 (fem-shell STL), nodes up to 4.6x where a coarse-cell node's support reaches
+the |y| ~ 11.5 m refinement interface; Phase VI asm-mesh 1.0002 (per node 0.99-1.008).
 
 #### 20. Compare the five-hole-probe flow angle and the root flap moment with the ALM
 

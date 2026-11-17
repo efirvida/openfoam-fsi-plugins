@@ -1449,6 +1449,17 @@ def render_fv_options(
         surface_keys += f"                nChordwise {strips};\n"
         if surface_geometry:
             surface_keys += f'                surfaceGeometry "{surface_geometry}";\n'
+            # The staged STL is in the fem-shell/WindIO v2 blade-root frame f
+            # (stage_blade_stl.py converts the committed case-frame STL):
+            # +z span from the root, +x chord TE->LE, +y suction, prebend and
+            # sweep baked in, no cone; the sampler places it in the rotor
+            # (hub radius offset, then the injected coned span). The legacy
+            # canonical convention (+y chord) rotated the surface 90 deg about
+            # the span (fsi-surface-pressure-forces L20/L28).
+            surface_keys += "                surfaceFrame bladeRoot;\n"
+            surface_keys += (
+                f"                surfaceRootOffset {blade_geometry.HUB_RADIUS:.8g};\n"
+            )
             if write_node_perf:
                 # Opt-in per-node dump (see WRITE_NODE_PERF_ENV). blade2/blade3
                 # inherit this through `$blade1;`, so every blade sub-dictionary

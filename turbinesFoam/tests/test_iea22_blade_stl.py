@@ -23,6 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 TURBINESFOAM = Path(__file__).resolve().parents[1]
@@ -83,7 +84,13 @@ def test_staged_path_is_the_one_the_asm_mesh_twin_references():
 def test_stage_copies_the_stl_and_prints_the_digest(tmp_path, capsys):
     assert stage_blade_stl.main(["--run-dir", str(tmp_path)]) == 0
     staged = tmp_path / stage_blade_stl.STAGED_RELATIVE
-    assert staged.is_file() and sha256(staged) == sha256(STL)
+    assert staged.is_file()
+    # T15: staging converts the case-frame source to the fem-shell blade frame f
+    # (mirror x, shift by the hub radius); the printed digest is the source's.
+    expected = stage_blade_stl._impl.to_blade_root_frame(
+        stage_blade_stl._impl.read_triangles(STL), stage_blade_stl._impl.HUB_RADIUS
+    )
+    np.testing.assert_allclose(stage_blade_stl._impl.read_triangles(staged), expected, atol=1e-4)
     assert capsys.readouterr().out.strip() == sha256(STL)
 
 

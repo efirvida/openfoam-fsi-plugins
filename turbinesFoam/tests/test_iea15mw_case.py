@@ -1508,6 +1508,8 @@ class TestWriteNodePerf:
         # Immediately after the surfaceGeometry line, in the blade1 template.
         assert (
             'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
+            "                surfaceFrame bladeRoot;\n"
+            "                surfaceRootOffset 3.97;\n"
             "                writeNodePerf true;\n"
         ) in text
         blades = _coeffs(_parse_foam(text))["blades"]
@@ -2226,3 +2228,94 @@ class TestTipCorrection:
         # An explicit flag wins over the environment.
         assert generate_case.resolve_tip_correction_active("off") == "off"
         assert generate_case.resolve_wake_turns(4) == 4
+
+
+# --- blade surface frame (fsi-surface-pressure-forces T15, S6) -------------------
+class TestBladeSurfaceFrame:
+    """The asm-mesh twin reads its STL as the fem-shell/WindIO v2 blade-root frame f.
+
+    The committed STL is in the case frame (hub centre origin, +x chord LE->TE); read with the legacy
+    canonical convention (+y chord) the surface was turned 90 deg about the span, and its prebend was
+    counted twice. The twin now says `surfaceFrame bladeRoot; surfaceRootOffset <hub radius>` and the stager
+    converts the committed file to frame f: (-x, y, z - hub radius), a mirror (winding reversed).
+    """
+
+    FEMSHELL_STL = PACKAGE / "runs" / "t7-femshell" / "stl" / "blade.stl"
+    HUB = 3.97
+    TWIN = CASE_DIR / "system" / "fvOptions.ASM-MESH"
+    STAGE = PACKAGE / "tools" / "stage_blade_stl.py"
+    SOURCE = TURBINESFOAM / "geometry" / "stl" / "iea15mw_blade.stl"
+
+    @staticmethod
+    def _signed_volume(tris):
+        import numpy as np
+
+        return float(np.einsum("ij,ij->i", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum() / 6.0)
+
+    def _stage(self, tmp_path):
+        stage = _load("iea15mw_frame_stage_" + tmp_path.name, self.STAGE)
+        assert stage.main(["--run-dir", str(tmp_path)]) == 0
+        return stage, tmp_path / stage.STAGED_RELATIVE
+
+    def test_twin_declares_the_blade_root_frame_with_the_hub_radius(self):
+        text = self.TWIN.read_text(encoding="utf-8")
+        assert blade_geometry.HUB_RADIUS == pytest.approx(self.HUB)
+        assert (
+            'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
+            "                surfaceFrame bladeRoot;\n"
+            "                surfaceRootOffset 3.97;\n"
+        ) in text
+        # only the mesh twin carries a surface
+        for other in ("fvOptions.ALM", "fvOptions.ASM"):
+            assert "surfaceFrame" not in (CASE_DIR / "system" / other).read_text(encoding="utf-8")
+
+    def test_stager_converts_the_case_frame_to_the_blade_root_frame(self, tmp_path):
+        import numpy as np
+
+        stage, staged = self._stage(tmp_path)
+        src, out = stage.read_triangles(self.SOURCE), stage.read_triangles(staged)
+        assert out.shape == src.shape
+        # (x, y, z) -> (-x, y, z - hub), triangle (a, b, c) -> (c, b, a), single-precision file
+        expect = src[:, ::-1, :] * np.array([-1.0, 1.0, 1.0]) - np.array([0.0, 0.0, self.HUB])
+        assert np.abs(out - expect).max() < 2e-5
+        assert out[:, :, 2].min() == pytest.approx(0.0, abs=1e-5)
+        # a mirror with reversed winding keeps the outward normals: same signed volume, still positive
+        assert self._signed_volume(out) == pytest.approx(self._signed_volume(src), rel=1e-4)
+        assert self._signed_volume(out) > 0
+
+    def test_stager_prints_the_source_digest(self, tmp_path, capsys):
+        import hashlib
+
+        stage = _load("iea15mw_frame_stage_digest", self.STAGE)
+        assert stage.main(["--run-dir", str(tmp_path)]) == 0
+        assert capsys.readouterr().out.strip() == hashlib.sha256(self.SOURCE.read_bytes()).hexdigest()
+
+    def test_stager_rejects_a_stl_whose_root_plane_is_not_the_hub_radius(self, tmp_path, capsys):
+        import hashlib
+        import json
+        import numpy as np
+
+        stage = _load("iea15mw_frame_stage_reject", self.STAGE)
+        tris = stage.read_triangles(self.SOURCE) + np.array([0.0, 0.0, 0.5])
+        shifted = tmp_path / "shifted.stl"
+        stage.write_binary_stl(shifted, tris)
+        meta = tmp_path / "meta.json"
+        meta.write_text(json.dumps({"stl_sha256": hashlib.sha256(shifted.read_bytes()).hexdigest()}))
+        code = stage.main(["--run-dir", str(tmp_path / "run"), "--stl", str(shifted), "--metadata", str(meta)])
+        assert code == stage.EXIT_STAGING
+        assert "root plane" in capsys.readouterr().err
+        assert not (tmp_path / "run").exists()
+
+    @pytest.mark.skipif(not FEMSHELL_STL.is_file(), reason="fem-shell CLI blade STL (runs/t7-femshell) not present")
+    def test_staged_surface_is_the_femshell_frame_f_surface(self, tmp_path):
+        import numpy as np
+        from scipy.spatial import cKDTree
+
+        stage, staged = self._stage(tmp_path)
+        ref = np.unique(stage.read_triangles(self.FEMSHELL_STL).reshape(-1, 3).round(5), axis=0)
+        mine = np.unique(stage.read_triangles(staged).reshape(-1, 3).round(5), axis=0)
+        d = cKDTree(mine).query(ref)[0]
+        # the 1 m fem-shell mesh vs the dense committed surface: tessellation-sized (measured max 0.30 at
+        # the tip cap, p99 0.125 m); an unconverted or mirrored file is metres away (max 2.1 m)
+        assert d.max() < 0.35
+        assert np.percentile(d, 99) < 0.15

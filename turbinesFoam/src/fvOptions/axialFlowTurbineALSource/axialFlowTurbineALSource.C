@@ -361,6 +361,36 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
             // Outward root -> tip construction span
             vector surfaceSpanDirection = tipPoint - rootPoint;
 
+            // A blade-root-frame surface (fem-shell/WindIO v2, frame f)
+            // carries the prebend and the sweep itself, while the element
+            // points above already include them: tip - root would count them
+            // twice. Its construction span is the coned span only (the unit
+            // radial direction rotated by the cone, then the azimuth of the
+            // first element like the chord); the canonical frame keeps the
+            // legacy tip - root span (Phase VI bitwise unchanged).
+            if
+            (
+                bladeSubDict.getOrDefault<word>("surfaceFrame", "canonical")
+             == "bladeRoot"
+            )
+            {
+                surfaceSpanDirection = radialDirection_;
+                rotateVector
+                (
+                    surfaceSpanDirection,
+                    vector::zero,
+                    azimuthalDirection_,
+                    -coneAngleRadians
+                );
+                rotateVector
+                (
+                    surfaceSpanDirection,
+                    vector::zero,
+                    axis_,
+                    degToRad(elementData[0][2] + azimuthalOffset)
+                );
+            }
+
             if (mag(surfaceSpanDirection) < SMALL)
             {
                 FatalErrorInFunction
@@ -679,6 +709,40 @@ void Foam::fv::axialFlowTurbineALSource::createNacelle()
 }
 
 
+// Prandtl-type loss argument min(1, exp(numerator/sinPhi)) without the
+// floating-point overflow of exp(+large) (or of a division by a vanishing
+// sin(phi), as for a relative velocity lying in the rotor plane), which raises
+// SIGFPE under FOAM_SIGFPE. The numerator is -(B/2)*(...) and is negative
+// for a physical station. Whenever the legacy expression is finite the result
+// is bit-identical: a positive exponent only ever yielded 1 after the min().
+namespace
+{
+Foam::scalar glauertAcosArg
+(
+    const Foam::scalar numerator,
+    const Foam::scalar sinPhi
+)
+{
+    using namespace Foam;
+
+    scalar expo = 0;
+    if (mag(sinPhi) > VSMALL)
+    {
+        expo = numerator/sinPhi;
+    }
+    else if (numerator != 0)
+    {
+        // sin(phi) -> 0: the exponent diverges with the sign of the quotient
+        // (a vanishing sin(phi) counts as positive)
+        const bool negative = (numerator < 0) == (sinPhi >= 0);
+        expo = negative ? -GREAT : GREAT;
+    }
+
+    return Foam::exp(min(expo, scalar(0)));
+}
+}
+
+
 void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
 {
     if (debug)
@@ -738,9 +802,10 @@ void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
             {
                 if (endEffectsCoeffs.lookupOrDefault("tipEffects", true))
                 {
-                    scalar acosArg = Foam::exp
+                    scalar acosArg = glauertAcosArg
                     (
-                        -nBlades_/2.0*(1.0/rootDist - 1)/sin(phi)
+                        -nBlades_/2.0*(1.0/rootDist - 1),
+                        sin(phi)
                     );
                     f = 2.0/pi*acos(min(1.0, acosArg));
                 }
@@ -772,9 +837,10 @@ void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
                     }
                     const scalar rLocal =
                         hubRadius_ + rootDist*(rotorRadius_ - hubRadius_);
-                    scalar acosArg = Foam::exp
+                    scalar acosArg = glauertAcosArg
                     (
-                        -nBlades_/2.0*(rLocal - hubRadius_)/hubRadius_/sin(phi)
+                        -nBlades_/2.0*(rLocal - hubRadius_)/hubRadius_,
+                        sin(phi)
                     );
                     f *= 2.0/pi*acos(min(1.0, acosArg));
                 }

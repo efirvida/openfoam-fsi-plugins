@@ -15,6 +15,9 @@ The staged STL carries the rated collective pitch in its section chord angles
 (``make_blade_stl.py``, metadata ``inputs.collective_pitch_deg``); a run at another
 ``--pitch`` needs the surface regenerated with ``make_blade_stl.py --pitch-deg``.
 
+The staged STL is converted to the fem-shell blade-root frame f like the IEA-15 one
+(``surfaceFrame bladeRoot``; see that module), shifting by this package's hub radius.
+
 Usage:
     stage_blade_stl.py --run-dir DIR [--stl PATH] [--metadata PATH]
 
@@ -46,6 +49,8 @@ sha256_file = _impl.sha256_file
 _impl.DEFAULT_STL = DEFAULT_STL
 _impl.DEFAULT_METADATA = DEFAULT_METADATA
 _impl.STAGED_RELATIVE = STAGED_RELATIVE
+# the conversion to the blade-root frame f shifts by this package's hub radius
+_impl.HUB_RADIUS = _impl._load_hub_radius(PACKAGE / "tools" / "blade_geometry.py")
 
 
 def main(argv: list[str] | None = None) -> int:

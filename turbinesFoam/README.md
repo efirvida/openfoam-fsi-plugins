@@ -535,6 +535,22 @@ azimuth/tilt/yaw/pitch act on it. A frame-*f* file therefore gives the same
 centroids and normals as the equivalent canonical file read with the default.
 A missing `surfaceRootOffset` or an unknown `surfaceFrame` is fatal.
 
+**Construction span of a `bladeRoot` surface.** `axialFlowTurbineALSource`
+injects, for the canonical frame, `surfaceSpanDirection = tipPoint - rootPoint`
+of the element points (legacy, unchanged). A frame-*f* file already carries the
+prebend and the sweep, which the element points include as well, so that span
+would count them twice (measured on IEA-15: the placed quarter chord up to
+1.38 m chordwise and 4.42 m normal off the element line at the tip). With
+`surfaceFrame bladeRoot` the injected span is the **coned span** only: the unit
+radial direction rotated by `coneAngle` about the azimuthal direction, then by
+the azimuth of the first element (like the chord); tilt, yaw and pitch act on
+the placed surface afterwards as for the elements. The prebend and the sweep
+then come from the file alone and the placed section quarter-chord points lie
+on the element line (`tests/test_surface_span_placement.py`). The IEA-15/22
+asm-mesh twins render `surfaceFrame bladeRoot; surfaceRootOffset <hub radius>`
+and `tools/stage_blade_stl.py` converts the committed case-frame STL to frame
+*f* when staging it.
+
 **`projectElementForce` (suppression semantics):** when the surface is active,
 the blade source injects `projectElementForce false` into every element dict
 of that blade, so the element strip projection is suppressed and the node
