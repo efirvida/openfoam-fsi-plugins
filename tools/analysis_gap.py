@@ -138,6 +138,7 @@ TOOL_COVERAGE: dict[str, frozenset[str]] = {
     "summarizeSpanwise.py": frozenset({"experiment-ref", "case-output"}),
     "summarizeExtension.py": frozenset({"experiment-ref", "case-output", "element-csv"}),
     "compare_fsi_exports.py": frozenset({"case-output", "blade-surface"}),
+    "deposit_weight_sum.py": frozenset({"case-output", "blade-surface"}),
 }
 
 #: `validation/<area>` identifies which campaign a command belongs to.

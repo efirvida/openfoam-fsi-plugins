@@ -101,6 +101,24 @@ Related tools outside this directory:
 | `phaseVI/tools/case_config.py` | loads and validates `config/case.yaml` |
 | [`phaseVI/paper-yaw-2021/prepare.py`](../phaseVI/paper-yaw-2021/README.md) | preparation-only `--prepare` / read-only `--check` / `--report`, all with required `--output DIR`; four matched 7/13 m/s control/paper-like ALM dictionaries, input/dictionary hashes and nominal mesh/timestep arithmetic; never execution approval or a P/Q/Cp producer |
 
+### `deposit_weight_sum.py` — how much force does the cosine kernel actually deposit?
+
+```sh
+postProcess -func writeCellCentres -func writeCellVolumes -time 0     # in a copy of the case
+python3 turbinesFoam/validation/tools/deposit_weight_sum.py CASE \
+    CASE/postProcessing/bladeSurface/turbine.blade1.surface_nodes.csv [--time T] [--out per_node.csv] [--json] \
+    [--azimuths 0,90,180,270 --axis X Y Z --origin X Y Z]   # the same blade at other rotor azimuths
+```
+
+`bladeSurfaceSampler` deposits `F_i * Sum_c w_c` (`w_c = phi(dx/h) phi(dy/h) phi(dz/h)`,
+`ff_c -= F w_c / V_c`), which is 1 only on a uniform lattice. Per blade-surface node
+(node CSV from `writeNodePerf true`, one time) it reports `ratio = Sum w` (deposited /
+node force), `ratio_vol = Sum w V/h^3` (an integral-consistent kernel), `h`, the
+candidate count, whether the kernel support crosses a cell-size jump and the distance to
+it, per-station statistics, the |F|-weighted total deposited/target and the worst nodes.
+The containing cell (hence `h = cbrt(V)`) comes from the cell boxes of `CASE/constant/polyMesh` (ascii or binary; exact for graded hex cells). Reader of `C`/`V` (ascii or binary) and the node CSV; read-only, no calibrated quantity.
+Exit codes: `1` case/CSV missing, `2` no `<time>/C` and `<time>/V`, `3` time/rows not found.
+
 ### `window_response.py` — what did a model switched on at a restart do, window by window?
 
 ```sh
