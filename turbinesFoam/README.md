@@ -749,6 +749,7 @@ fsi
     alphaMax    14;
     maxAlphaGap 1.0;    // default 1.0
     minTotalCn  0.1;    // default 0.1
+    maxKappaRatio 4;    // kappa/q accepted in [1/4, 4], default 4 (>= 1)
     debugFile   "fsiForce.dat";  // optional per-vertex trace
     debugPrecision 6;            // significant digits of the trace (default 6)
 }
@@ -784,7 +785,8 @@ fsi
 5. **fallback**: a table status other than OK (`alphaRange`, `alphaGap`,
    `reRange`, `lowLoad`, `notFinite`), no `cpTable` (`noTable`), an element
    whose station has a tabled and a table-less airfoil (`mixedTable`, below), a zero normal
-   load (`noNormalLoad`), a wrong-signed `kappa` (`normalSign`) or a patch that
+   load (`noNormalLoad`), a wrong-signed `kappa` (`normalSign`), a `kappa` outside the accepted range
+   (`kappaRange`, below) or a patch that
    cannot carry the six constraints, e.g. a single face (`singular`, plain area
    split, no correction) give the area split corrected to the same force and
    moment. The first occurrence per element and reason is printed and the
@@ -829,11 +831,24 @@ Compressible overload: the pressure export uses the element force, which
 already carries the element-local density, instead of the node-local density
 of the area split.
 
+`kappa` range: `kappa = normalE/sumNormal` (element normal force over the normal
+component of the table loads `-Cp A n` at unit dynamic pressure) has a pole where
+`sumNormal` crosses zero, as on the IEA-15 blade near elements 135-136 (implied
+surface pressure 1.2, 1.6, 2.8, 7.4, 95 q over the last accepted elements).
+With `q = rho |U_rel|^2 / 2`, `kappa/q = F_n / (q sum(-Cp A n.n_e))` is
+about `cn_polar/cn_table` (projected area about `c span`), 1 for a polar
+consistent with its table; polar and table differ by at most a factor 2 on a
+healthy station (3D and rotational corrections, Re, thickness blend), so the
+accepted range is `[1/maxKappaRatio, maxKappaRatio]`, default 4 (admits the
+2.8 of the IEA-15 approach, rejects 7.4 and 95); outside it the element falls
+back (`kappaRange`, counted). Elements inside the range are bitwise unchanged.
+
 Additional output with `forceDistribution pressure` only (the default modes
 write the schemas above byte for byte): the station CSV gains
-`pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason` (the quarter-chord pivot,
-the element moment about it in N m — the constraint of the exported patch — and
-whether the table was used with the fallback reason), and the per-node CSV
+`pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason,kappa,kappa_q` (the quarter-chord pivot,
+the element moment about it in N m — the constraint of the exported patch —,
+whether the table was used with the fallback reason, and `kappa` with
+`kappa_q = kappa/q`, 0 when not computed), and the per-node CSV
 (`writeNodePerf`) gains `exp_fx,exp_fy,exp_fz`, the exported face force in
 newtons, global frame. `fsi-smoke/scripts/check_coupling.py --elements` reads
 the station CSV when no element CSV exists, so patch force and moment

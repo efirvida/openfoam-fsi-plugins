@@ -95,8 +95,17 @@ Description
       patch sum to the element force, the remainder of the element force
       spread by area (the tangential share), then the minimal-norm
       correction below. Any table status but OK, a missing table, a zero
-      normal load or a wrong-signed kappa falls back to the area split
-      corrected the same way; fallbacks are counted by reason.
+      normal load, a wrong-signed kappa or a kappa outside the range below
+      falls back to the area split corrected the same way; fallbacks are
+      counted by reason.
+
+      kappa = normalE/sumNormal has a pole where the table loads cancel in
+      the normal direction (sumNormal -> 0). With q = rho |U_rel|^2/2 the
+      ratio kappa/q = F_n,element/(q sum(-Cp A n.n_e)) is ~ cn_polar/cn_table
+      (projected area ~ c span), 1 for a polar consistent with its table.
+      Accepted range [1/maxKappaRatio, maxKappaRatio] (key \c maxKappaRatio,
+      default 4, >= 1), else reason \c kappaRange; kappa and kappa/q are
+      columns of the station CSV.
 
     Per-element tables (fsi-surface-pressure-forces T6b): instead of the single
     \c cpTable the 'fsi' dictionary may give
@@ -225,6 +234,9 @@ class bladeSurfaceSource
         scalar cpMaxAlphaGap_;
         scalar cpMinTotalCn_;
 
+        //- kappa/q is accepted in [1/cpMaxKappaRatio_, cpMaxKappaRatio_]
+        scalar cpMaxKappaRatio_;
+
         //- Kinematic viscosity for the element Reynolds number
         scalar nu_;
 
@@ -240,6 +252,11 @@ class bladeSurfaceSource
         List<vector> elementMoment_;
         List<label> elementShapeUsed_;
         List<label> elementReason_;
+
+        //- kappa (normalE/sumNormal, N/m^2 per unit Cp) and kappa/q of the
+        //  last distribute() (0 when not computed)
+        List<scalar> elementKappa_;
+        List<scalar> elementKappaQ_;
 
         //- Fallback counters by reason per element, and shape used count
         List<List<label>> nFallback_;

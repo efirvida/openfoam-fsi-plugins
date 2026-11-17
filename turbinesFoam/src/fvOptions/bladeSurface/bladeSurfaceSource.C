@@ -45,7 +45,8 @@ const Foam::label reasonNoNormalLoad = reasonNoTable + 1;
 const Foam::label reasonNormalSign = reasonNoTable + 2;
 const Foam::label reasonSingular = reasonNoTable + 3;
 const Foam::label reasonMixedTable = reasonNoTable + 4;
-const Foam::label nReasons = reasonNoTable + 5;
+const Foam::label reasonKappaRange = reasonNoTable + 5;
+const Foam::label nReasons = reasonNoTable + 6;
 
 
 // Minimal-norm force and moment correction of a patch (class description):
@@ -184,6 +185,11 @@ Foam::word Foam::fv::bladeSurfaceSource::reasonName(const label i)
         return "normalSign";
     }
 
+    if (i == reasonKappaRange)
+    {
+        return "kappaRange";
+    }
+
     return "singular";
 }
 
@@ -227,7 +233,8 @@ void Foam::fv::bladeSurfaceSource::createOutputFiles()
             // moment about it (N m, the constraint of the exported patch)
             // and the table-used flag with the fallback reason
             *stationFile_
-                << ",pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason";
+                << ",pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason"
+                << ",kappa,kappa_q";
         }
 
         *stationFile_ << endl;
@@ -321,7 +328,9 @@ void Foam::fv::bladeSurfaceSource::writeStationCsv()
                 << "," << P.x() << "," << P.y() << "," << P.z()
                 << "," << M.x() << "," << M.y() << "," << M.z()
                 << "," << elementShapeUsed_[e]
-                << "," << reasonName(elementReason_[e]);
+                << "," << reasonName(elementReason_[e])
+                << "," << elementKappa_[e]
+                << "," << elementKappaQ_[e];
         }
 
         *stationFile_ << endl;
@@ -396,6 +405,7 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
     cpAlphaMax_(VGREAT),
     cpMaxAlphaGap_(1.0),
     cpMinTotalCn_(0.1),
+    cpMaxKappaRatio_(4.0),
     nu_(1.0),
     patchFaces_(),
     exportedForces_(),
@@ -403,6 +413,8 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
     elementMoment_(),
     elementShapeUsed_(),
     elementReason_(),
+    elementKappa_(),
+    elementKappaQ_(),
     nFallback_(),
     nShape_(0)
 {
@@ -572,12 +584,21 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
         cpAlphaMax_ = fsiDict.getOrDefault<scalar>("alphaMax", VGREAT);
         cpMaxAlphaGap_ = fsiDict.getOrDefault<scalar>("maxAlphaGap", 1.0);
         cpMinTotalCn_ = fsiDict.getOrDefault<scalar>("minTotalCn", 0.1);
+        cpMaxKappaRatio_ = fsiDict.getOrDefault<scalar>("maxKappaRatio", 4.0);
 
         if (cpMaxAlphaGap_ <= 0.0 or cpMinTotalCn_ < 0.0)
         {
             FatalIOErrorInFunction(fsiDict)
                 << "forceDistribution pressure: maxAlphaGap must be positive "
                 << "and minTotalCn non-negative"
+                << exit(FatalIOError);
+        }
+
+        if (!(cpMaxKappaRatio_ >= 1.0))
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "forceDistribution pressure: maxKappaRatio must be >= 1 "
+                << "(kappa/q is accepted in [1/maxKappaRatio, maxKappaRatio])"
                 << exit(FatalIOError);
         }
 
@@ -612,6 +633,8 @@ Foam::fv::bladeSurfaceSource::bladeSurfaceSource
         elementMoment_.setSize(nElements_, vector::zero);
         elementShapeUsed_.setSize(nElements_, 0);
         elementReason_.setSize(nElements_, 0);
+        elementKappa_.setSize(nElements_, 0.0);
+        elementKappaQ_.setSize(nElements_, 0.0);
         nFallback_.setSize(nElements_);
         forAll(nFallback_, e)
         {
@@ -955,6 +978,7 @@ void Foam::fv::bladeSurfaceSource::pressureExport
         label reason = chordwisePressureTable::OK;
         List<vector> fp(faces.size(), vector::zero);
         scalar kappa = 0.0;
+        scalar kappaQ = 0.0;
 
         chordwisePressureTable::sideProfile profile;
 
@@ -1055,9 +1079,28 @@ void Foam::fv::bladeSurfaceSource::pressureExport
             {
                 kappa = normalE/sumNormal;
 
+                // kappa/q = element normal force over the normal force the
+                // table implies at unit dynamic pressure, ~ cn_polar/cn_table
+                const scalar q =
+                    0.5*rhoScale*magSqr(el.relativeVelocity());
+                kappaQ = (q > VSMALL) ? kappa/q : 0.0;
+
                 if (!(kappa > 0.0))
                 {
                     reason = reasonNormalSign;
+                }
+                else if
+                (
+                    q > VSMALL
+                 and (
+                        kappaQ > cpMaxKappaRatio_
+                     or kappaQ < 1.0/cpMaxKappaRatio_
+                    )
+                )
+                {
+                    // Pole of kappa = normalE/sumNormal: sumNormal crosses
+                    // zero, the table loads cancel in the normal direction
+                    reason = reasonKappaRange;
                 }
             }
         }
@@ -1123,6 +1166,8 @@ void Foam::fv::bladeSurfaceSource::pressureExport
         }
 
         elementReason_[e] = reason;
+        elementKappa_[e] = kappa;
+        elementKappaQ_[e] = kappaQ;
         elementShapeUsed_[e] = (reason == chordwisePressureTable::OK) ? 1 : 0;
 
         if (reason == chordwisePressureTable::OK)

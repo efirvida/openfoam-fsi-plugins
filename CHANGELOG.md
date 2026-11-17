@@ -4,6 +4,18 @@
 
 ### Features
 
+#### Pressure export: bounded kappa (T10)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_fsi_pressure_export.py`.
+
+**Problem:** the pressure-weighted export scales the table Cp by kappa = normalE/sumNormal, which has a pole where
+sumNormal crosses zero (IEA-15 elements 135-136 implied 7.4 q and 95 q).
+
+**Fix:** kappa/q (about cn_polar/cn_table) must lie in [1/maxKappaRatio, maxKappaRatio] (default 4, key must be >= 1);
+outside, the element falls back to the area split with the counted reason `kappaRange`. Station CSV gains `kappa`,
+`kappa_q`. In-range elements bitwise unchanged.
+
 #### Conservative cosine kernel for the blade-surface deposit (T17)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`, `turbinesFoam/README.md`,

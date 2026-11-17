@@ -79,7 +79,7 @@ def airfoil_stl(path, n=20):
     path.write_text("\n".join(lines) + "\n")
 
 
-def run_case(root, cm, fsi_lines=None, extra_files=None):
+def run_case(root, cm, fsi_lines=None, extra_files=None, cl=0.8):
     """Run the fixture; fsi_lines None -> no `fsi` block at all; extra_files {name: text} go to system/."""
     case = root / "case"
     shutil.copytree(CASE, case)
@@ -95,7 +95,7 @@ def run_case(root, cm, fsi_lines=None, extra_files=None):
     text = fv.read_text()
     text = text.replace('"geometry/plate.stl"', '"geometry/airfoil.stl"')
     text, n = re.subn(r"data \(\(-180 0 1\.1\)\(180 0 1\.1\)\);",
-                      "data ((-180 0.8 0.1 %.12g)(180 0.8 0.1 %.12g));" % (cm, cm), text)
+                      "data ((-180 %.12g 0.1 %.12g)(180 %.12g 0.1 %.12g));" % (cl, cm, cl, cm), text)
     assert n == 1
     block = ""
     if fsi_lines is not None:
@@ -207,6 +207,14 @@ def runs(tmp_path_factory):
         mk("fallback"), cm, "forceDistribution pressure; alphaMax 5; " + table)
     out["notable"] = run_case(mk("notable"), cm, "forceDistribution pressure;")
     out["bad"] = run_case(mk("bad"), cm, "forceDistribution wrong;")
+    # kappa pole (T10): a polar cl far above / below the table cn drives kappa = normalE/sumNormal
+    # (the implied dynamic pressure, q at cn_polar = cn_table) out of [1/4, 4] q
+    out["poleHigh"] = run_case(mk("poleHigh"), cm, "forceDistribution pressure; " + table, cl=8.0)
+    out["poleLow"] = run_case(mk("poleLow"), cm, "forceDistribution pressure; " + table, cl=0.1)
+    out["poleWide"] = run_case(
+        mk("poleWide"), cm, "forceDistribution pressure; maxKappaRatio 100; " + table, cl=8.0)
+    out["poleBad"] = run_case(
+        mk("poleBad"), cm, "forceDistribution pressure; maxKappaRatio 0.5; " + table)
     return out
 
 
@@ -317,3 +325,60 @@ def test_fallback_counted_by_reason(runs):
     st = station(runs["pressure"][0], TIMES[0])
     assert int(st["cp_used"]) == 1 and st["cp_reason"] == "ok"
     assert re.search(r"pressure export used 2 times, uniform fallback 0", runs["pressure"][2])
+
+
+def kappa_ratio(case, time):
+    """(kappa, kappa/q, q) with q = 0.5 rho |U_rel|^2 of the element CSV."""
+    st = station(case, time)
+    el = pd.read_csv(case / ELEMENT_CSV)
+    row = el[np.isclose(el["time"], time)].iloc[0]
+    return float(st["kappa"]), float(st["kappa_q"]), 0.5 * RHO * row["rel_vel_mag"] ** 2
+
+
+def test_kappa_in_station_csv(runs):
+    """kappa (and kappa/q) are columns of the pressure export CSV; in-range kappa is used."""
+    header = (runs["pressure"][0] / STATION_CSV).read_text().splitlines()[0]
+    assert header.endswith("cp_used,cp_reason,kappa,kappa_q")
+    for time in TIMES:
+        kappa, kq, q = kappa_ratio(runs["pressure"][0], time)
+        assert 0.25 < kq < 4.0
+        np.testing.assert_allclose(kappa, kq * q, rtol=1e-4)
+    assert not re.search(r"kappaRange", runs["pressure"][2])
+
+
+@pytest.mark.parametrize("key,high", [("poleHigh", True), ("poleLow", False)])
+def test_kappa_out_of_range_falls_back(runs, key, high):
+    case, code, log = runs[key]
+    assert code == 0, log[-2000:]
+    for time in TIMES:
+        st = station(case, time)
+        assert int(st["cp_used"]) == 0 and st["cp_reason"] == "kappaRange"
+        _, kq, _ = kappa_ratio(case, time)
+        assert (kq > 4.0) if high else (0 < kq < 0.25)
+    assert re.search(r"pressure export used 0 times, uniform fallback 2 \(kappaRange 2\)", log), log[-1500:]
+    assert "kappaRange" in log
+    # the fallback is the area split corrected to the element force and moment
+    for time in TIMES:
+        st = station(case, time)
+        pivot = st[["pivot_x", "pivot_y", "pivot_z"]].to_numpy(float)
+        fe = st[["force_x", "force_y", "force_z"]].to_numpy(float)
+        me = st[["mx", "my", "mz"]].to_numpy(float)
+        force, moment, scale = sums(vertex_block(case, time), pivot)
+        np.testing.assert_allclose(force, fe, rtol=1e-9, atol=1e-9 * np.linalg.norm(fe))
+        np.testing.assert_allclose(moment, me, rtol=0, atol=1e-8 * max(scale, np.linalg.norm(me)))
+
+
+def test_kappa_range_key_widens_the_range(runs):
+    """maxKappaRatio is the documented bound: the same pole is used when it is widened."""
+    case, code, log = runs["poleWide"]
+    assert code == 0, log[-2000:]
+    st = station(case, TIMES[0])
+    assert int(st["cp_used"]) == 1 and st["cp_reason"] == "ok"
+    assert kappa_ratio(case, TIMES[0])[1] > 4.0
+    assert "kappaRange" not in log
+
+
+def test_kappa_ratio_below_one_is_fatal(runs):
+    _, code, log = runs["poleBad"]
+    assert code != 0
+    assert "maxKappaRatio" in log
