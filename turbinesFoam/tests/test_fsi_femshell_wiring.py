@@ -732,3 +732,28 @@ def test_prepare_iea_kernel_is_femshell_only_and_validated(tmp_path):
     assert p.returncode == 2 and "KERNEL is a CONTRACT=femshell option" in p.stderr
     p, _ = prepare(tmp_path / "k", CONTRACT="femshell", ROOT_OFFSET="3.97", KERNEL="bogus") if (tmp_path / "k").mkdir() is None else (None, None)
     assert p.returncode == 2 and "unknown KERNEL 'bogus'" in p.stderr
+
+
+def test_prepare_iea_blade_entries_reach_blade1(tmp_path):
+    p, run = prepare(tmp_path, CONTRACT="femshell", ROOT_OFFSET="3.97",
+                     BLADE_ENTRIES="writeNodePerf true;")
+    assert p.returncode == 0, p.stderr
+    b1 = block((run / "system" / "fvOptions").read_text(), "blade1")
+    assert "writeNodePerf true;" in b1
+    assert b1.index("surfaceRootOffset") < b1.index("writeNodePerf")
+    p2, run2 = prepare(tmp_path / "plain", CONTRACT="femshell", ROOT_OFFSET="3.97")
+    assert p2.returncode == 0, p2.stderr
+    assert "writeNodePerf" not in (run2 / "system" / "fvOptions").read_text()
+
+
+def test_run_case_waits_for_the_complete_reference_cloud(tmp_path):
+    # the sampler's file shows up before it is complete; the solid must see all vertices
+    case, env = watchdog_setup(
+        tmp_path,
+        "printf '# FSI reference vertices (3)\n0 0 0\n' > coords-blade1.dat\n"
+        "sleep 3\nprintf '1 1 1\n2 2 2\n' >> coords-blade1.dat\nsleep 2\n",
+        "grep -vc '^#' coords-blade1.dat > seen.txt\n")
+    p = subprocess.run(["sh", str(RUN_CASE), str(case)], capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (case / "seen.txt").read_text().strip() == "3"

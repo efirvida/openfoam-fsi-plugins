@@ -88,6 +88,19 @@ if [ ! -f coords-blade1.dat ]; then
     exit 4
 fi
 
+# the file appears before it is complete (T7 rerun: the dummy read 223 of 2891
+# vertices): wait until the vertex count of its header is reached
+j=0
+while [ "$j" -lt 60 ]; do
+    want=$(sed -n '1s/^[^(]*(\([0-9][0-9]*\)).*/\1/p' coords-blade1.dat)
+    have=$(grep -vc '^#' coords-blade1.dat || true)
+    if [ -n "$want" ] && [ "$have" -ge "$want" ]; then break; fi
+    # no vertex count in the header (not a sampler file): do not wait for it
+    if [ -z "$want" ] && [ "$j" -ge 2 ]; then break; fi
+    sleep 1
+    j=$((j + 1))
+done
+
 # ---- Launch the solid -----------------------------------------------------
 echo "run_case.sh: starting the dummy solid"
 # shellcheck disable=SC2086  # DUMMY_ARGS is a word list on purpose

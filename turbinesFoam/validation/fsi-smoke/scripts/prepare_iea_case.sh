@@ -26,7 +26,8 @@
 # KERNEL=cosine|cosineConservative|gaussian [MESHFACTOR=x] (femshell only): the
 # blade surface kernel entries added to blade1, replacing the kernel line of the
 # template (default: none, the template's kernel, cosineConservative for the
-# generated IEA asm-mesh twins). The plain cosine kernel over-deposits 1.4-1.6x on
+# generated IEA asm-mesh twins). BLADE_ENTRIES="writeNodePerf true;" adds extra
+# blade-level entries (any mode). The plain cosine kernel over-deposits 1.4-1.6x on
 # the IEA mesh (T7 diagnosis, T16 measurement, see the odd task log).
 set -e -u
 TEMPLATE="${1:?usage: prepare_iea_case.sh <template-run> <run-dir> uniform|pressure [tables-dir]}"
@@ -117,6 +118,11 @@ if [ -n "$KERNEL" ] || [ -n "$MESHFACTOR" ]; then
     [ -n "$MESHFACTOR" ] && entries="$entries\n            meshFactor        $MESHFACTOR;"
     sed -i '/^ *kernel  */d' "$RUN/system/fvOptions"
     sed -i "/surfaceRootOffset/a\\$entries" "$RUN/system/fvOptions"
+fi
+if [ -n "${BLADE_ENTRIES:-}" ]; then
+    # extra blade-level entries (e.g. "writeNodePerf true;"), after surfaceRootOffset
+    # (inherited by blades 2/3); the line is written once per surfaceRootOffset match
+    sed -i "/surfaceRootOffset/a\\            ${BLADE_ENTRIES}" "$RUN/system/fvOptions"
 fi
 if [ "$COUPLING" = explicit ]; then
     sed -i -e 's/parallel-implicit/parallel-explicit/g' \
