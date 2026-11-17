@@ -7,7 +7,8 @@ the lower x/c < 0.06 bins carry suction instead of stagnation. For each element
 nearest the given r/R, at one exported time, prints the faces with x/c below
 --xc-max split by the normal class (n.nE > 0.1, < -0.1, |n.nE| <= 0.1) and by the
 centroid-fallback side, with their count, area and area-mean face Cp
-(-(F.n)/(A q)), using the same nE and q as compareChordwiseCp.py --export-run.
+(-(F.n)/(A q)), plus one `patch` line per element (x/c range
+and span, faces at x/c < 0 and their mean Cp), using the same nE and q as compareChordwiseCp.py --export-run.
 Pure reader.
 
 Usage:
@@ -67,6 +68,9 @@ def main(argv=None) -> int:
         q = 0.5 * args.rho * cc._rel_velocity(run, run.stations[(t, s)]["root_dist"], t) ** 2
         ns, side, cp, area, xc = classify(nodes, q, args.rho)
         near = xc < args.xc_max
+        print(f"{rr:5.2f} {'patch':>10} {'x/c':>8} {xc.size:5d} {area.sum():10.3e} {'':>8} "
+              f"{xc.min():6.3f} {xc.max():6.3f}  span {xc.max() - xc.min():.3f}, "
+              f"faces x/c<0: {int((xc < 0).sum())} (cp {cp[xc < 0].mean() if (xc < 0).any() else float('nan'):.3f})")
         classes = (("ns>+0.1", ns > cc.SIDE_NORMAL_MIN), ("ns<-0.1", ns < -cc.SIDE_NORMAL_MIN),
                    ("|ns|<=0.1", np.abs(ns) <= cc.SIDE_NORMAL_MIN))
         for name, mask in classes:
