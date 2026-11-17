@@ -48,8 +48,15 @@ def face_force(normal, cp, q):
 
 
 def write_export_run(run, mode, rho=1.0, cp_upper=CP_UPPER, cp_lower=CP_LOWER,
-                     moment_columns=True, force_scale=None):
-    """A run directory carrying the station CSV, node CSV and element CSVs."""
+                     moment_columns=True, force_scale=None, node_station=None):
+    """A run directory carrying the station CSV, node CSV and element CSVs.
+
+    Node `station` is the node's own span coordinate, as bladeSurfaceSampler writes
+    it (not the element centre): by default the element station plus a per-node
+    offset inside its Voronoi patch; NODE_STATION(element_station, node) overrides.
+    """
+    if node_station is None:
+        node_station = lambda s, k: s + (-0.3, 0.0, 0.45)[k % 3]  # noqa: E731
     run = Path(run)
     bdir = run / "postProcessing" / "bladeSurface"
     edir = run / "postProcessing" / "actuatorLineElements" / "0"
@@ -89,7 +96,7 @@ def write_export_run(run, mode, rho=1.0, cp_upper=CP_UPPER, cp_lower=CP_LOWER,
                     moment += np.cross(np.array(pos) - pivot, f)
                     kin = tuple(c / rho for c in f)  # per unit density (incompressible)
                     row = [t, node, *pos, *n, *(kin if not pressure else (0, 0, 0)),
-                           AREA, station, xc]
+                           AREA, node_station(station, node), xc]
                     if pressure:
                         row += list(f)
                     nwriter.writerow(row)
@@ -273,3 +280,28 @@ def test_cli_still_requires_alm_dir_or_export_run(tmp_path):
     with pytest.raises(SystemExit) as exc:
         cc.main(["--out", str(tmp_path / "o")])
     assert exc.value.code == 2
+
+
+def test_nodes_join_the_nearest_station_row_ties_to_the_lower(tmp_path):
+    # real output: node station is the node span coordinate (job 11745118), the
+    # solver patch is the nearest element station, first minimum on a tie
+    run = tmp_path / "run"
+    write_export_run(run, "pressure", node_station=lambda s, k: s + 0.5 if k % 2 else s - 0.49)
+    data = cc.read_export_run(run)
+    rows = sorted({s for (t, s) in data.stations if t == TIMES[0]})
+    counts = {s: len(data.nodes[TIMES[0]][s]["fx"]) for s in data.nodes[TIMES[0]]}
+    n_faces = len(faces(1.0))
+    # element e keeps its own -0.49 nodes and receives the +0.5 tie nodes of e (lower wins)
+    assert set(counts) <= set(rows)
+    assert sum(counts.values()) == n_faces * len(rows)
+    assert counts[rows[0]] == n_faces
+
+
+def test_node_beyond_every_station_row_at_a_time_without_rows_exits_2(tmp_path):
+    run = tmp_path / "run"
+    write_export_run(run, "pressure")
+    sc = run / "postProcessing" / "bladeSurface" / "turbine.blade1.surface.csv"
+    lines = sc.read_text().splitlines()
+    sc.write_text("\n".join([lines[0]] + [l for l in lines[1:] if not l.startswith(str(TIMES[0]) + ",")]) + "\n")
+    with pytest.raises(cc.BadInput, match="no station row"):
+        cc.read_export_run(run)

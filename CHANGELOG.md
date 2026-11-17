@@ -21,6 +21,9 @@ restart the H7 asm-mesh state with either export (no preCICE). Default behaviour
 (`--alm-dir` stays required unless `--export-run` is given). The restart rewrites relative `#include` paths of
 `system/` as absolute paths against the source case (job 11745000 failed on the copied polar include); a missing
 include target exits 2 before anything is written.
+Export nodes join the station row with the nearest element station (first minimum on a tie, as
+`bladeSurfaceSampler::buildPartition`): the node `station` column is the node's own span coordinate, so the exact
+match the synthetic fixture allowed failed on the real H7 export.
 
 #### Blade node CSV written whenever writeNodePerf is on; live deformation-copy check (T18)
 

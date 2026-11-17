@@ -485,22 +485,33 @@ def read_export_run(run_dir, blade: str = "blade1") -> ExportRun:
         raise BadInput(f"{node_csv}: no data rows")
     columns = list(node_rows[0])
     has_export = "exp_fx" in columns
+    stations = {}
+    row_stations: dict = {}  # {time: [station, ...]} in CSV (element index) order
+    for row in _read_csv(station_csv):
+        t, s = _key(row["time"]), _key(row["station"])
+        stations[(t, s)] = {k: (float(v) if k != "cp_reason" else v) for k, v in row.items()}
+        row_stations.setdefault(t, []).append(s)
+    if not stations:
+        raise BadInput(f"{station_csv}: no data rows")
+
+    # A node's `station` is its own span coordinate; the solver patch it belongs to is
+    # the element with the nearest station, first minimum on a tie
+    # (bladeSurfaceSampler::buildPartition), so nodes join that station row.
     grouped: dict = {}
     for row in node_rows:
-        grouped.setdefault(_key(row["time"]), {}).setdefault(_key(row["station"]), []).append(row)
+        t = _key(row["time"])
+        if t not in row_stations:
+            raise BadInput(f"{run_dir}: node station {float(row['station']):g} at t={t:g} "
+                           "has no station row")
+        candidates = row_stations[t]
+        s = candidates[int(np.argmin(np.abs(np.asarray(candidates) - float(row["station"]))))]
+        grouped.setdefault(t, {}).setdefault(s, []).append(row)
     numeric = [c for c in columns if c != "node"]
     nodes = {
         t: {s: {c: np.array([float(r[c]) for r in rows]) for c in numeric}
             for s, rows in per.items()}
         for t, per in grouped.items()
     }
-
-    stations = {}
-    for row in _read_csv(station_csv):
-        stations[(_key(row["time"]), _key(row["station"]))] = {
-            k: (float(v) if k != "cp_reason" else v) for k, v in row.items()}
-    if not stations:
-        raise BadInput(f"{station_csv}: no data rows")
 
     elements = []
     files = sorted(run_dir.glob(f"postProcessing/actuatorLineElements/*/turbine.{blade}.element*.csv"))
