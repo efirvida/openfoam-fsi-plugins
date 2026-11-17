@@ -14,7 +14,8 @@
 # STL (default runs/t7-femshell/stl/blade.stl, the fem-shell CLI STL; it is the
 # template's own STL), KEEP_STATE (1 keeps processor*/ with the last two
 # per-revolution writes so the run can be extended; default 0 removes them).
-# Submit from turbinesFoam/validation/iea15mw. 6 rev: STEPS=2566 (~4 h on 2
+# Submit from turbinesFoam/validation/iea15mw. 20 rev (the ALM validation
+# horizon): STEPS=8536 --time=24:00:00 (~13 h on 2
 # whole bigmem nodes; asm-mesh must not be scattered, L33).
 #SBATCH --ntasks=96
 #SBATCH --time=10:00:00
