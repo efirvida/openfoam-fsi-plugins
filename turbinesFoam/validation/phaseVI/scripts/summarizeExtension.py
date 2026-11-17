@@ -34,6 +34,7 @@ from pathlib import Path
 
 NEARTIP = "-var-tip-pitch-dag-sorensen-total-neartip"  # S10 is a G6 directory carrying the arm name
 CASE_RE = re.compile(r"^(?:phasevi|pitch)-([SHIJTU])(\d+)(r20)?(?:" + re.escape(NEARTIP) + ")?$")
+MODELS = ("alm", "asm", "asm-mesh")  # comparePhaseVI model labels
 MAX_SPEED = 10  # S 13-25 m/s are stall limitations (summarizeVariants), not validation
 SEQ_ORDER = {"S": 0, "H": 1, "I": 2, "T": 3, "U": 4, "J": 5}
 PITCH = {"S": "-", "H": "-", "I": "0", "T": "2", "U": "4", "J": "6"}
@@ -67,20 +68,20 @@ def discover(root: Path) -> list[tuple[str, int, bool, Path]]:
     return found
 
 
-def turbine_row(directory: Path, root: Path, seq: str, speed: int, r20: bool) -> dict:
+def turbine_row(directory: Path, root: Path, seq: str, speed: int, r20: bool, model: str = "alm") -> dict:
     row = {"label": case_label(seq, speed, r20), "pitch": PITCH[seq], "seq": seq, "speed": speed, "r20": r20}
     for r in read_csv(directory / "turbine_comparison.csv"):
-        if r["model"] != "alm":
+        if r["model"] != model:
             continue
         row[r["quantity"]] = (100.0 * float(r["delta_frac"]), r["within_band"] == "yes")
-    span = [r for r in read_csv(directory / "spanwise_comparison.csv") if r["model"] == "alm"]
+    span = [r for r in read_csv(directory / "spanwise_comparison.csv") if r["model"] == model]
     row["cn_ok"] = sum(1 for r in span if r["within_band"] == "yes")
     row["cn_n"] = len(span)
     row["cn"] = [100.0 * float(r["dcn_frac"]) for r in span]
     metrics = directory / "metrics.json"
     row["drift"] = False
     if metrics.is_file():
-        drift = json.loads(metrics.read_text()).get("models", {}).get("alm", {}).get("drift", {})
+        drift = json.loads(metrics.read_text()).get("models", {}).get(model, {}).get("drift", {})
         row["drift"] = bool(drift.get("flag"))
     prefix = "root-" + case_label(seq, speed, r20)
     for r in read_csv(root / prefix / "root_moment_comparison.csv"):
@@ -94,7 +95,7 @@ def mark_primary(rows: list[dict]) -> None:
     labels = {r["label"] for r in rows}
     for r in rows:
         if r["r20"]:
-            r["primary"] = case_label(r["seq"], r["speed"], False) in labels
+            r["primary"] = True  # carries the cell with or without a 4..12 base run
         else:
             r["primary"] = case_label(r["seq"], r["speed"], True) not in labels
             r["superseded"] = not r["primary"]
@@ -112,8 +113,8 @@ def cell(pair) -> str:
     return f"{pair[0]:+.1f}{'' if pair[1] else '*'}"
 
 
-def turbine_table(rows: list[dict]) -> list[str]:
-    out = ["## Turbine level, spanwise bands, root flap (v1.4 ALM; * = outside the r3 +-10 % band)", "",
+def turbine_table(rows: list[dict], model: str = "alm") -> list[str]:
+    out = [f"## Turbine level, spanwise bands, root flap (v1.4 {model.upper()}; * = outside the r3 +-10 % band)", "",
            "| case | pitch | P % | Q % | T % | cn in band | root flap % | drift |", "|---|---|---|---|---|---|---|---|"]
     for r in rows:
         label = f"{r['label']} (superseded by {r['label']}r20)" if r.get("superseded") else r["label"]
@@ -263,15 +264,17 @@ def probe_table(root: Path) -> list[str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("analysis_dir", nargs="?", default="runs/analysis-extension", type=Path)
+    parser.add_argument("--model", choices=MODELS, default="alm",
+                        help="model rows to read from each comparePhaseVI output (default alm)")
     parser.add_argument("--grid", action="store_true", help="also print the compact sequence x speed matrix")
     args = parser.parse_args(argv)
     root = args.analysis_dir
     if not root.is_dir():
         print(f"{root}: analysis directory not found", file=sys.stderr)
         return 2
-    rows = [turbine_row(path, root, seq, speed, r20) for seq, speed, r20, path in discover(root)]
+    rows = [turbine_row(path, root, seq, speed, r20, args.model) for seq, speed, r20, path in discover(root)]
     mark_primary(rows)
-    lines = (grid_table(rows) + [""] if args.grid else []) + turbine_table(rows) + [""] + chordwise_table(root) + [""] + probe_table(root)
+    lines = (grid_table(rows) + [""] if args.grid else []) + turbine_table(rows, args.model) + [""] + chordwise_table(root) + [""] + probe_table(root)
     print("\n".join(lines))
     return 0
 

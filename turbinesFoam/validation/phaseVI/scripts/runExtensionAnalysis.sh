@@ -5,8 +5,17 @@
 #
 # Usage (from turbinesFoam/validation/phaseVI):
 #     sh scripts/runExtensionAnalysis.sh [OUT]   # default runs/analysis-extension
+#     MODEL=asm sh scripts/runExtensionAnalysis.sh  # ASM matrix (asm-validation-matrix.md, M4)
+# MODEL (alm, asm, asm-mesh; default alm) selects the run directories
+# runs/<MODEL>-U... and the comparePhaseVI model flag; a non-ALM OUT defaults to
+# runs/analysis-extension-<MODEL>. Summarize with summarizeExtension.py --model <MODEL>.
 cd "${0%/*}/.." || exit
-OUT=${1:-runs/analysis-extension}
+MODEL=${MODEL:-alm}
+case $MODEL in
+    alm) OUT=${1:-runs/analysis-extension} ;;
+    asm|asm-mesh) OUT=${1:-runs/analysis-extension-$MODEL} ;;
+    *) echo "ERROR: unsupported MODEL: $MODEL (alm, asm, asm-mesh)" >&2; exit 2 ;;
+esac
 E=data/experiment/uae6-archive
 NT=var-tip-pitch-dag-sorensen-total-neartip
 mkdir -p "$OUT"
@@ -22,8 +31,8 @@ run() {  # run <log-name> <command...>
 # G0: Sequence S attached-flow record runs (v1.4) at 5-9 m/s, for the spanwise matrix
 # (S10 is in G6 below).
 for u in 5 6 7 8 9; do
-    d=runs/alm-U$u-coarse-seqS-$NT
-    run "g0-phasevi-S$u" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence S --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-S$u"
+    d=runs/$MODEL-U$u-coarse-seqS-$NT
+    run "g0-phasevi-S$u" python3 scripts/comparePhaseVI.py --"$MODEL"-dir "$d" --experiment "$E" --speed "$u" --sequence S --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-S$u"
 done
 
 # G1: pitch sequences I (0 deg), T (2 deg), U (4 deg), J (6 deg) at 5-10 m/s. The pitch
@@ -33,7 +42,7 @@ for pair in I:0 T:2 U:4 J:6; do
     seq=${pair%:*}
     pitch=${pair#*:}
     for u in 5 6 7 8 9 10; do
-        d=runs/alm-U$u-coarse-seq$seq-$NT
+        d=runs/$MODEL-U$u-coarse-seq$seq-$NT
         test -d "$d" || continue
         run "g1-yawpitch-$seq$u" python3 scripts/compareYawPitch.py --pitch "$pitch" --sequence "$seq" --config-sequence S --speed "$u" --run-dir "$d" --out "$OUT/pitch-$seq$u"
         run "g1-rootmoment-$seq$u" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence "$seq" --config-sequence S --pitch "$pitch" --out "$OUT/root-$seq$u"
@@ -42,9 +51,9 @@ done
 
 # G2: sequence H at 5-10 m/s (7 m/s is the existing H7 record run).
 for u in 5 6 7 8 9 10; do
-    d=runs/alm-U$u-coarse-$NT
+    d=runs/$MODEL-U$u-coarse-$NT
     test -d "$d" || continue
-    run "g2-phasevi-H$u" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-H$u"
+    run "g2-phasevi-H$u" python3 scripts/comparePhaseVI.py --"$MODEL"-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-H$u"
     # H5/H6 carry a drift flag (cp 2.1 %/1.4 % per-revolution spread > 1 %):
     # the probe table is diagnostic, so it is produced and the flag reported.
     run "g2-probe-H$u" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions 4 12 --allow-drift --report "$OUT/probe-H$u.md"
@@ -60,9 +69,9 @@ done
 R20_START=12
 R20_END=20
 for u in 5 6; do
-    d=runs/alm-U$u-coarse-$NT-r20
+    d=runs/$MODEL-U$u-coarse-$NT-r20
     test -d "$d" || continue
-    run "g2b-phasevi-H${u}r20" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions $R20_START $R20_END --criteria r3 --out "$OUT/phasevi-H${u}r20"
+    run "g2b-phasevi-H${u}r20" python3 scripts/comparePhaseVI.py --"$MODEL"-dir "$d" --experiment "$E" --speed "$u" --sequence H --revolutions $R20_START $R20_END --criteria r3 --out "$OUT/phasevi-H${u}r20"
     run "g2b-probe-H${u}r20" python3 scripts/compareProbeInflow.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --revolutions $R20_START $R20_END --allow-drift --report "$OUT/probe-H${u}r20.md"
     run "g2b-rootmoment-H${u}r20" python3 scripts/compareRootMoment.py --run-dir "$d" --speed "$u" --sequence H --revolutions $R20_START $R20_END --out "$OUT/root-H${u}r20"
 done
@@ -72,10 +81,10 @@ done
 g6dirs=
 for u in 10 13 15 20 25; do
     for arm in "$NT" var-v1.3; do
-        d=runs/alm-U$u-coarse-seqS-$arm
+        d=runs/$MODEL-U$u-coarse-seqS-$arm
         test -d "$d" || continue
         o="$OUT/phasevi-S$u-$arm"
-        run "g6-phasevi-S$u-$arm" python3 scripts/comparePhaseVI.py --alm-dir "$d" --experiment "$E" --speed "$u" --sequence S --revolutions 4 12 --criteria r3 --out "$o"
+        run "g6-phasevi-S$u-$arm" python3 scripts/comparePhaseVI.py --"$MODEL"-dir "$d" --experiment "$E" --speed "$u" --sequence S --revolutions 4 12 --criteria r3 --out "$o"
         test -f "$o/metrics.json" && g6dirs="$g6dirs $o"
     done
 done
@@ -101,9 +110,9 @@ for spec in S5 S6 S7 S8 S9 S10 H5 H6 H7 H8 H9 H10 T5 T6 T7 T8 T9 T10 U5 U6 U7 U8
     seq=${spec%%[0-9]*}
     u=${spec#"$seq"}
     case $seq in
-        S) d=runs/alm-U$u-coarse-seqS-$NT ;;
-        H) d=runs/alm-U$u-coarse-$NT ;;
-        *) d=runs/alm-U$u-coarse-seq$seq-$NT ;;
+        S) d=runs/$MODEL-U$u-coarse-seqS-$NT ;;
+        H) d=runs/$MODEL-U$u-coarse-$NT ;;
+        *) d=runs/$MODEL-U$u-coarse-seq$seq-$NT ;;
     esac
     test -d "$d" || continue
     run "chordwise-$seq$u" python3 scripts/compareChordwiseCp.py --alm-dir "$d" --experiment-dir "$E" --speed "$u" --sequence "$seq" --revolutions 4 12 --allow-drift --out "$OUT/chordwise-$seq$u"
@@ -112,7 +121,7 @@ done
 # ASM v1.4 (odd/tasks/asm-chordwise-pressure.md, T1): H7 (S7 timed out at 0.213 s
 # on a degraded node, 11734434: no usable window). ASM vs ALM vs experiment.
 ASM=runs/asm-U7-coarse-$NT
-if test -d "$ASM"; then
+if [ "$MODEL" = alm ] && test -d "$ASM"; then
     run asm-phasevi-H7 python3 scripts/comparePhaseVI.py --alm-dir "runs/alm-U7-coarse-$NT" --asm-dir "$ASM" --experiment "$E" --speed 7 --sequence H --revolutions 4 12 --criteria r3 --out "$OUT/phasevi-H7-asm"
     run asm-chordwise-H7 python3 scripts/compareChordwiseCp.py --alm-dir "$ASM" --experiment-dir "$E" --speed 7 --sequence H --revolutions 4 12 --allow-drift --out "$OUT/chordwise-H7-asm"
     test -f "$OUT/phasevi-H7-asm/spanwise_comparison.csv" && run asm-spanwise-H7 python3 scripts/summarizeSpanwise.py "$OUT/phasevi-H7-asm"
