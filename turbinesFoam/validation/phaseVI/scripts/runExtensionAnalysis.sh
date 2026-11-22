@@ -108,8 +108,12 @@ for u in 10 13 15 20 25; do
         test -f "$o/metrics.json" && g6dirs="$g6dirs $o"
     done
 done
-# shellcheck disable=SC2086
-run g6-summarize python3 scripts/summarizeVariants.py --baseline v1.3 $g6dirs
+# The v1.4-vs-v1.3 summary needs the registered 12-revolution labels and the
+# v1.3 arm, neither of which exists with RUN_SUFFIX.
+if [ -z "$RUN_SUFFIX" ]; then
+    # shellcheck disable=SC2086
+    run g6-summarize python3 scripts/summarizeVariants.py --baseline v1.3 $g6dirs
+fi
 
 # Spanwise load distribution (the FSI-relevant view), attached flow <= 10 m/s, v1.4.
 attached=
