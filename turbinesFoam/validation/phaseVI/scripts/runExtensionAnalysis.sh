@@ -16,10 +16,14 @@
 # so summarizeExtension.py reads the same layout); WINDOW is the averaging
 # window in revolutions (default "4 12") for every comparison. With a suffix the
 # default OUT gains it, the v1.3 G6 arm and the -r20 G2b reruns are skipped
-# (they belong to the 12-revolution matrix) and root moments use WINDOW.
+# (they belong to the 12-revolution matrix). Root moments use WINDOW whenever
+# WINDOW or RUN_SUFFIX is set.
 cd "${0%/*}/.." || exit
 MODEL=${MODEL:-alm}
 RUN_SUFFIX=${RUN_SUFFIX:-}
+# Root moments get WINDOW only when the caller sets it (or a suffix); the
+# 12-revolution matrix keeps the compareRootMoment.py default window.
+if [ -n "${WINDOW:-}" ] || [ -n "$RUN_SUFFIX" ]; then ROOTWIN_ON=1; else ROOTWIN_ON=; fi
 WINDOW=${WINDOW:-4 12}
 WSTART=${WINDOW% *}
 WEND=${WINDOW#* }
@@ -31,8 +35,7 @@ esac
 E=data/experiment/uae6-archive
 NT=var-tip-pitch-dag-sorensen-total-neartip
 RUN=$NT$RUN_SUFFIX
-# Root moments: the 12-revolution matrix keeps the script default window.
-if [ -n "$RUN_SUFFIX" ]; then ROOTWIN="--revolutions $WSTART $WEND"; else ROOTWIN=; fi
+if [ -n "$ROOTWIN_ON" ]; then ROOTWIN="--revolutions $WSTART $WEND"; else ROOTWIN=; fi
 mkdir -p "$OUT"
 
 run() {  # run <log-name> <command...>
