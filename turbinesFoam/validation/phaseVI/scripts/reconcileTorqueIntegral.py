@@ -94,6 +94,9 @@ def main(argv=None):
     ap.add_argument("--allow-drift", action="store_true", help="warn and continue on cp/cd drift")
     ap.add_argument("--origin", nargs=3, type=float, help="rotor origin [m]; default: rendered fvOptions")
     ap.add_argument("--axis", nargs=3, type=float, help="positive torque axis; default: rendered fvOptions")
+    ap.add_argument("--allow-surface-elements", action="store_true",
+                    help="accept actuatorSurfaceElement blades (ASM / ASM+mesh): integrate the written element "
+                         "forces; with surfaceGeometry the rotor torque is the surface-node moment instead")
     a = ap.parse_args(argv)
     if a.revolutions is not None and (a.discard_revs is not None or a.end_revs is not None):
         ap.error("use --revolutions or --discard-revs/--end-revs, not both")
@@ -122,7 +125,8 @@ def main(argv=None):
             raise ValueError("rendered blade count differs from configured rotor")
         expected = {}
         for name, blade in rendered_blades.items():
-            if blade.get("elementType") != "actuatorLineElement":
+            surface = blade.get("elementType") == "actuatorSurfaceElement"
+            if blade.get("elementType") != "actuatorLineElement" and not (surface and a.allow_surface_elements):
                 raise ValueError("force-moment reconciliation requires ALM, not surface elements")
             expected[int(name.removeprefix("blade"))] = int(blade["nElements"])
         origin = a.origin or [float(v) for v in coeffs["origin"][1:-1]]
@@ -152,6 +156,9 @@ def main(argv=None):
     print("kinematic forces: N/rho; torque: N.m/rho; no density multiplier or dr")
     print("Missing blades: axisymmetric mean assumption, not measured rotor closure.")
     print("Straight radial ALM only: shaft pitching-moment projection is zero; rotor may include hub moments.")
+    if a.allow_surface_elements:
+        print("Surface elements: element force moments, not the surface-node torque "
+              "the rotor reports when surfaceGeometry is set.")
     print(f"cp (mean): {stats['cp']:.6f}; ct (mean): {stats['ct']:.9f}; TSR: {stats['tsr']:.6f}")
     print(f"Q rotor / rho: {declared:.6f}")
     print(f"Q elements / rho: {total:.6f}")
