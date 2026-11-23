@@ -16,6 +16,10 @@ feature document needs (odd/tasks/phasevi-validation-extension.md, T8):
   the attached-flow validity (no ``beyond-attached:alpha*`` flag);
 * probe flow angle (``probe-H<U>[r20].md``): mean exp - ALM and ALM - exp delta.
 
+Stall cases above MAX_SPEED (the G6 ``phasevi-S13..25<arm>`` directories) are
+printed in their own ``Stall limitations`` table (P/Q/T error and drift) and
+never enter the validation totals; the table is omitted when there are none.
+
 A ``-r20`` rerun (window start moved by 8 revolutions, T12) supersedes its 4..12
 base case when both exist: it is the matrix cell and the one the totals count;
 the base stays listed as ``<case> (superseded by <case>r20)``.
@@ -47,9 +51,10 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(handle))
 
 
-def case_key(name: str):
+def case_key(name: str, stall: bool = False):
+    """Validation case key; with ``stall`` only the cases above MAX_SPEED."""
     m = CASE_RE.match(name)
-    if not m or int(m.group(2)) > MAX_SPEED:
+    if not m or (int(m.group(2)) > MAX_SPEED) != stall:
         return None
     return m.group(1), int(m.group(2)), bool(m.group(3))
 
@@ -58,10 +63,10 @@ def case_label(seq: str, speed: int, r20: bool) -> str:
     return f"{seq}{speed}{'r20' if r20 else ''}"
 
 
-def discover(root: Path) -> list[tuple[str, int, bool, Path]]:
+def discover(root: Path, stall: bool = False) -> list[tuple[str, int, bool, Path]]:
     found = []
     for path in sorted(root.iterdir()):
-        key = case_key(path.name)
+        key = case_key(path.name, stall)
         if key and path.is_dir():
             found.append((*key, path))
     found.sort(key=lambda c: (SEQ_ORDER[c[0]], c[1], c[2]))
@@ -135,6 +140,18 @@ def turbine_table(rows: list[dict], model: str = "alm") -> list[str]:
     if roots:
         out.append(f"root flap vs EAERORFB: {len(roots)} runs, mean |delta| {sum(roots) / len(roots):.1f} %, "
                    f"{sum(1 for x in roots if x <= 10.0)}/{len(roots)} within 10 % (informational)")
+    return out
+
+
+def stall_table(rows: list[dict], model: str = "alm") -> list[str]:
+    """Stall cases (above MAX_SPEED): listed for the record, never in the validation totals."""
+    if not rows:
+        return []
+    out = [f"## Stall limitations ({model.upper()}, above {MAX_SPEED} m/s; listed, not counted in the totals above)", "",
+           "| case | P % | Q % | T % | drift |", "|---|---|---|---|---|"]
+    for r in rows:
+        out.append(f"| {r['label']} | {cell(r.get('power'))} | {cell(r.get('torque'))} | "
+                   f"{cell(r.get('thrust'))} | {'yes' if r['drift'] else 'no'} |")
     return out
 
 
@@ -274,7 +291,10 @@ def main(argv=None) -> int:
         return 2
     rows = [turbine_row(path, root, seq, speed, r20, args.model) for seq, speed, r20, path in discover(root)]
     mark_primary(rows)
-    lines = (grid_table(rows) + [""] if args.grid else []) + turbine_table(rows, args.model) + [""] + chordwise_table(root) + [""] + probe_table(root)
+    stall = stall_table([turbine_row(path, root, seq, speed, r20, args.model)
+                         for seq, speed, r20, path in discover(root, stall=True)], args.model)
+    lines = ((grid_table(rows) + [""] if args.grid else []) + turbine_table(rows, args.model) + [""]
+             + (stall + [""] if stall else []) + chordwise_table(root) + [""] + probe_table(root))
     print("\n".join(lines))
     return 0
 

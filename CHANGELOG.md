@@ -4,6 +4,19 @@
 
 ### Features
 
+#### Phase VI extension summary lists the stall cases apart
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/summarizeExtension.py`,
+`turbinesFoam/tests/test_summarize_extension.py`, `turbinesFoam/validation/tools/README.md`.
+
+**Problem:** `summarizeExtension.py` dropped every case above 10 m/s, so in the 20-revolution matrix
+(`RUN_SUFFIX` mode, where `runExtensionAnalysis.sh` skips the v1.3 `summarizeVariants.py` step) the G6 stall
+cells S13/S15/S20/S25 appeared in no summary.
+
+**Fix:** a separate `Stall limitations` table prints their P/Q/T error and drift flag; it never enters the
+validation totals and is omitted when no stall directory exists. Existing tables and totals are unchanged
+(differential check against the previous script on the 12- and 20-revolution analysis directories).
+
 #### Exported nodal forces vs Phase VI taps and conservation residuals (T5)
 
 **Files:** `turbinesFoam/validation/phaseVI/scripts/compareChordwiseCp.py`,

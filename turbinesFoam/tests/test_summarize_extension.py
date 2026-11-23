@@ -75,3 +75,27 @@ def test_r20_with_base_supersedes_base(tmp_path, capsys):
     assert code == 0
     assert "| H5 (superseded by H5r20) |" in out.out
     assert "power: 1/1 cases" in out.out
+
+
+STALL = "phasevi-S20-var-tip-pitch-dag-sorensen-total-neartip"
+
+
+def test_stall_case_listed_apart_and_not_counted(tmp_path, capsys):
+    write_case(tmp_path, "phasevi-S7", "alm", -0.0161)
+    write_case(tmp_path, STALL, "alm", -0.8583)
+    code, out = run(capsys, [str(tmp_path)])
+    assert code == 0
+    assert out.err == ""
+    stall = out.out.split("## Stall limitations")[1].split("\n## ")[0]
+    assert "| S20 | -85.8 | -85.8 | +1.0 | no |" in stall
+    assert "power: 1/1 cases within +-10 %" in out.out
+    validation = out.out.split("## Stall limitations")[0]
+    assert "| S20 |" not in validation
+
+
+def test_no_stall_section_without_stall_cases(tmp_path, capsys):
+    write_case(tmp_path, "phasevi-S7", "alm", -0.0161)
+    code, out = run(capsys, [str(tmp_path)])
+    assert code == 0
+    assert "Stall limitations" not in out.out
+    assert "power: 1/1 cases within +-10 %" in out.out
