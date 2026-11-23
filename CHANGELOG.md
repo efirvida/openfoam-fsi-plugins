@@ -4,6 +4,14 @@
 
 ### Features
 
+#### Stale ASM-mesh frame note removed from the alm/asm Phase VI report
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/comparePhaseVI.py`, `turbinesFoam/tests/test_phasevi_compare.py`.
+
+**Problem:** the base limitations still said the mesh-backed ASM-mesh path reports plane-referenced columns, so its spanwise rows are "NOT on the experiment's frame". That has been false since the chord pair is rebuilt from the element CSVs (`spanwise_frame: chord`); the sentence only reached alm/asm reports.
+
+**Fix:** the sentence now points to `spanwise_frame` in `metrics.json`. No numbers change (asm and asm-mesh S7 outputs are byte-identical apart from this text).
+
 #### Phase VI extension summary lists the stall cases apart
 
 **Files:** `turbinesFoam/validation/phaseVI/scripts/summarizeExtension.py`,
