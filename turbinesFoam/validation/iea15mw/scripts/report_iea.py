@@ -4,7 +4,8 @@
 
 Builds, from retained run outputs and committed reference stores, every figure
 (PNG) and table (Markdown + CSV) quoted in
-``docs/validation-report/03-iea-numerical.md``.  It computes nothing the repository
+``docs/validation-report/03-iea-numerical.md`` (Section 3 of the report) and in
+``docs/validation-report/appendix-c-iea.md`` (App. C).  It computes nothing the repository
 does not already own: the spanwise reader, the rotor integration, the reference
 store and the frame rotation are those of ``compare_spanwise.py``; the revolution
 reader (resumed runs split their history) is ``validation/tools/rev_history.py``.
@@ -36,17 +37,22 @@ Output: ``<out>/*.png``, ``<out>/*.md``, ``<out>/*.csv`` and ``<out>/summary.jso
 (every scalar quoted by the report).  The asm-mesh arm is out of scope and is
 neither read nor plotted.
 
-``--update-section FILE`` refreshes, in place, the blocks of a Markdown section that the generator
-owns, so the text of the report never holds a hand-copied number:
+``--update-section FILE`` (repeatable: the section and its appendix) refreshes, in place, the blocks
+of a Markdown file that the generator owns, so the text of the report never holds a hand-copied number:
 
     <!-- BEGIN table:NAME -->  ...  <!-- END table:NAME -->       the generated table NAME.md (caption,
-                                                                  table, source line)
+                                                                  table, closing line)
+    <!-- BEGIN table:NAME|Table 3.4 --> ... <!-- END table:NAME|Table 3.4 -->
+                                                                  the same, with the author's number
+                                                                  leading the caption ("Table 3.4. ...")
     <!-- BEGIN value:PATH|FMT -->x<!-- END value:PATH|FMT -->    one scalar of summary.json, PATH given
                                                                   with "/" separators (list indexes are
                                                                   integers), FMT a Python format spec
 
+The closing line of a table block is ``Source: figures/iea/NAME.csv`` in a file whose name starts with
+``appendix`` and ``Provenance: App. C.1`` in any other file (the body points to the appendix).
 Everything outside the markers is left byte-identical.  An unknown table or value, an unbalanced,
-nested or mismatched marker, or a missing file is an error (exit 2) and the file is not written.
+nested or mismatched marker, or a missing file is an error (exit 2) and NO file is written.
 Running it twice gives the same bytes.
 
 Exit codes: 0 done (possibly with datasets reported missing), 2 unusable input or section error.
@@ -87,6 +93,23 @@ AREA = math.pi * ROTOR_RADIUS**2
 Q_DYN = 0.5 * RHO * AREA * V_RATED**2          # thrust normaliser [N]
 P_DYN = Q_DYN * V_RATED                        # power normaliser [W]
 
+#: Provisional acceptance band of the rated C_P set in the Model Definition before the IEA runs.
+PROVISIONAL_BAND = (0.476, 0.546)
+
+#: The production definition of the report, quoted from §1.2 (Table 1.2) and §2.3 of the report (the Phase VI
+#: column of the configuration table); these are not read from any run and are updated with those sections.
+PHASE_VI_DEFINITION = {
+    "velocity sampling": "point at the element",
+    "tip and root treatment": "Dag-Sorensen tip correction on, Glauert tip factor off; Glauert root (hub-loss) factor on",
+    "near-tip correction F_Cl": "Trigaux virtual camber, 3-D kernel, sigma = c/4, on",
+    "projection width": "epsilon = 2 m_f h with m_f = 1 (ALM: not below c/4), epsilon/c of order 1 or more along the blade",
+    "time step": "fixed dt = 1 ms, 835 steps per revolution; the tip moves 0.0378 m per step against h = 0.3143 m",
+    "mesh": "one mesh (D/32, h = 0.3143 m), 6.67 M cells",
+    "solver and inflow": "URANS, kOmegaSST; uniform inflow; rotor only (no tower, no nacelle)",
+    "averaging": "revolutions 12-20",
+    "switched off": "dynamic stall, rotational augmentation, added mass",
+}
+
 #: Platform rule of ``generate_case.delta_t()``: dt = 0.95 * finest cell / tip speed.
 DT_RULE = 0.95
 
@@ -109,31 +132,46 @@ class Run:
     span_time: str = "0"  # timeName folder holding the element CSVs of the plateau
     max_rev: int | None = None
     note: str = ""
+    library: str = "current"  # library the run was made with (provenance, App. C.1)
 
 
+EARLIER = "earlier (before the 2026-10-09 hub-loss change)"
+
+#: Descriptive labels are the only run names of the report body; the map to the run
+#: directories is the ``label_map`` table (App. C.1).  No label names a directory,
+#: a mesh level (L2) or a campaign tag.
 CATALOGUE = (
-    Run("m0", "M0 coarse D/32", "runs", "iea15mw-screen-m0-coarse", "ALM"),
-    Run("m1", "M1 medium D/48", "runs", "iea15mw-screen-m1-medium", "ALM"),
-    Run("m2", "M2 fine D/64", "runs", "iea15mw-screen-m2-fine", "ALM"),
-    Run("m3", "M3 snappy L2 (dt arm)", "runs", "iea15mw-screen-m3-l2", "ALM",
-        span_time="31.9209", max_rev=20,
-        note="revs 1-20 at dt; revs 21-25 are the dt/2 continuation"),
-    Run("ctrl", "L2 Glauert, current library", "runs", "iea15mw-l2-ctrl", "ALM",
-        note="continuation of M3 from rev 20; only revs 21-23 retained"),
-    Run("ds_cont", "L2 D&S continuation", "runs", "iea15mw-l2-ds", "ALM",
-        note="continuation of M3 from rev 20; only revs 21-23 retained"),
-    Run("ra", "L2 Glauert + Du-Selig RA", "runs", "iea15mw-l2-ra", "ALM"),
-    Run("asm_g", "L2 ASM, Glauert", "runs", "iea15mw-asm-l2", "ASM"),
-    Run("asm_ds_pre", "L2 ASM, D&S (pre-fix library)", "runs", "iea15mw-asm-l2-ds",
-        "ASM", note="superseded: D&S inert on surface elements before the fix"),
-    Run("t19_alm", "ALM, D&S + Glauert root (20 rev)", "t19", "20rev-alm", "ALM"),
-    Run("t19_asm", "ASM, D&S + Glauert root (20 rev)", "t19", "20rev-asm", "ASM"),
-    Run("nac_off", "L2 D&S nacelle off", "runs", "iea15mw-l2-ds-nac-off", "ALM",
+    Run("m0", "mesh M0 (uniform D/32)", "runs", "iea15mw-screen-m0-coarse", "ALM", library=EARLIER),
+    Run("m1", "mesh M1 (uniform D/48)", "runs", "iea15mw-screen-m1-medium", "ALM", library=EARLIER),
+    Run("m2", "mesh M2 (uniform D/64)", "runs", "iea15mw-screen-m2-fine", "ALM", library=EARLIER),
+    Run("m3", "ALM, Glauert tip, 20 rev", "runs", "iea15mw-screen-m3-l2", "ALM",
+        span_time="31.9209", max_rev=20, library=EARLIER,
+        note="revs 1-20 at dt; revs 21-25 are the dt/2 continuation; revs 1-4 are also mesh M3 of the screening"),
+    Run("ctrl", "ALM, Glauert tip, continuation (revs 21-23)", "runs", "iea15mw-l2-ctrl", "ALM",
+        note="continuation of the Glauert-tip run from rev 20 with the current library; only revs 21-23 retained"),
+    Run("ds_cont", "ALM, D&S tip, continuation (revs 21-23)", "runs", "iea15mw-l2-ds", "ALM",
+        note="continuation of the Glauert-tip run from rev 20; only revs 21-23 retained"),
+    Run("ra", "ALM, Glauert tip + rotational augmentation, 20 rev", "runs", "iea15mw-l2-ra", "ALM",
+        library=EARLIER),
+    Run("asm_g", "ASM, Glauert tip, 20 rev", "runs", "iea15mw-asm-l2", "ASM", library=EARLIER,
+        note="library inferred: its inboard band ratios equal those of the earlier-library Glauert-tip ALM"),
+    Run("asm_ds_pre", "ASM, D&S tip, superseded library", "runs", "iea15mw-asm-l2-ds",
+        "ASM", library="earlier (before the surface-element tip fix)",
+        note="superseded: D&S inert on surface elements before the fix"),
+    Run("t19_alm", "ALM, D&S tip, 20 rev", "t19", "20rev-alm", "ALM"),
+    Run("t19_asm", "ASM, D&S tip, 20 rev", "t19", "20rev-asm", "ASM"),
+    Run("nac_off", "ALM, D&S tip, nacelle off (revs 24-26)", "runs", "iea15mw-l2-ds-nac-off", "ALM",
         note="revs 24-26 of the continuation chain"),
-    Run("nac_on", "L2 D&S nacelle on", "runs", "iea15mw-l2-ds-nac-on", "ALM",
+    Run("nac_on", "ALM, D&S tip, nacelle on (revs 24-26)", "runs", "iea15mw-l2-ds-nac-on", "ALM",
         note="revs 24-26 of the continuation chain"),
 )
 RUNS = {run.key: run for run in CATALOGUE}
+#: Mesh levels of the screening; M3 is the snappy refinement whose history is also the Glauert-tip run.
+MESH_LABELS = {"m0": "mesh M0 (uniform D/32)", "m1": "mesh M1 (uniform D/48)",
+               "m2": "mesh M2 (uniform D/64)", "m3": "mesh M3 (snappy refinement)"}
+#: The four configurations of the report body, in table order.
+MAIN_KEYS = ("t19_alm", "t19_asm", "m3", "asm_g")
+MAIN_TAGS = {"t19_alm": "ALM D&S", "t19_asm": "ASM D&S", "m3": "ALM Glauert", "asm_g": "ASM Glauert"}
 
 #: Spanwise comparison arms (key, colour); every other run is rotor-level only.
 SPANWISE = (("t19_alm", PALETTE["alm"]), ("t19_asm", PALETTE["asm"]),
@@ -235,6 +273,8 @@ def parse_config(run_dir: Path) -> dict:
         "nElements": keyword(text, "nElements"),
         "nChordwise": keyword(text, "nChordwise"),
         "velocitySampleRadius": keyword(text, "velocitySampleRadius"),
+        "nVelocitySamples": keyword(text, "nVelocitySamples"),
+        "meshFactor": keyword(text, "meshFactor"),
         "endEffects": keyword(end, "active") == "on",
         "glauertTip": keyword(end, "tipEffects"),
         "glauertRoot": keyword(end, "rootEffects"),
@@ -296,31 +336,41 @@ def rev_table(run_dir: Path, max_rev: int | None = None):
 
 
 def plateau(series, window):
-    """Mean of the last ``window`` complete revolutions (cp, C_Q, C_T) and drift."""
+    """Mean of the last ``window`` complete revolutions (cp, C_Q, C_T) and the drift.
+
+    The drift is the one definition of the report: delta_n = (cp_n - cp_(n-1)) / cp_(n-1)
+    in %/rev at the last complete revolution n (``drift_rev``), as ``rev_history`` gives it.
+    """
     complete = [e for e in series if not e["partial"]]
     tail = complete[-window:]
     if not tail:
         return None
-    drift = [e["drift_cp_pct"] for e in complete[-4:] if e["drift_cp_pct"] is not None]
-    return {
+    out = {
         "revs": (tail[0]["rev"], tail[-1]["rev"]),
         "cp": statistics.fmean(e["cp"] for e in tail),
         "cq": statistics.fmean(e["ct"] for e in tail),
         "ct": statistics.fmean(e["cd"] for e in tail),
-        "drift_pct_per_rev": statistics.fmean(drift) if drift else None,
+        "drift_pct_per_rev": complete[-1]["drift_cp_pct"],
+        "drift_rev": complete[-1]["rev"],
         "asymptote": aitken([e["cp"] for e in complete[-3:]]),
     }
+    out["asymptote_gap_pct"] = pct(out["asymptote"], out["cp"]) if out["asymptote"] else None
+    return out
 
 
 def aitken(values):
-    """Geometric-decay asymptote of the last three values (None unless monotone)."""
+    """Geometric-decay asymptote of the last three values (None unless monotone and decaying).
+
+    A ratio within 1e-6 of 1 is a linear trend, not a geometric decay: the limit would be
+    numerical noise divided by zero, so it is refused.
+    """
     if len(values) < 3:
         return None
     a, b, c = values[-3:]
     if (b - a) == 0 or (c - b) == 0:
         return None
     ratio = (c - b) / (b - a)
-    if not 0.0 < ratio < 1.0:
+    if not 0.0 < ratio < 1.0 - 1e-6:
         return None
     return c + (c - b) * ratio / (1.0 - ratio)
 
@@ -525,16 +575,83 @@ def step_references(ctx: Context):
         if derived_cp is not None:
             ref["cp_from_torque"], ref["ct_from_thrust"] = derived_cp, derived_ct
             ref["cp_derived_pct"], ref["ct_derived_pct"] = pct(derived_cp, ref["cp"]), pct(derived_ct, ref["ct"])
+        ref["same_operating_point"] = same_operating_point(ref)
+        point = ("same as CFD" if ref["same_operating_point"]
+                 else f"different ({ref['v']:g} m/s, {ref['rpm']:g} rpm)")
         rows.append((ref["label"], fmt(ref["v"], 3), fmt(ref["rpm"], 3), fmt(ref["cp"], 4),
-                     fmt(ref["ct"], 4), fmt(derived_cp, 4), fmt(derived_ct, 4)))
+                     fmt(ref["ct"], 4), fmt(derived_cp, 4), fmt(derived_ct, 4), point))
     ctx.table("rotor_references", "Rotor-level numerical references (coefficients as "
               "reported; 'from shaft loads' = ElastoDyn RotTorq/RotThrust over 0.5 rho A V^n, "
-              "R = 120.67532 m)",
-              ("reference", "V [m/s]", "rpm", "Cp", "C_T", "Cp from shaft torque",
-               "C_T from shaft thrust"), rows)
+              "R = 120.67532 m; the CFD operating point is 10.659 m/s, 7.518 rpm)",
+              ("reference", "V [m/s]", "rpm", "C_P", "C_T", "C_P from shaft torque",
+               "C_T from shaft thrust", "operating point"), rows)
     ctx.summary["references"] = {k: {kk: vv for kk, vv in v.items()
                                      if isinstance(vv, (int, float, str))}
                                  for k, v in refs.items()}
+    reference_interval(ctx, refs)
+
+
+def same_operating_point(ref) -> bool:
+    """True when the reference is at the CFD rated point (10.659 m/s, 7.518 rpm)."""
+    return abs(ref["v"] - V_RATED) < 1e-3 and abs(ref["rpm"] - RPM_RATED) < 1e-3
+
+
+#: Order of the references in the interval table.
+INTERVAL_ORDER = ("wisdem", "ccblade", "bem", "olaf_int", "olaf")
+
+
+def reference_interval(ctx: Context, refs):
+    """Every reference value with its provenance, and the intervals they span.
+
+    The reference of the OLAF case does not close (reported coefficients, shaft loads
+    and the blade-force integral differ), so a reference is an interval, not a point.
+    Two intervals are formed over the values at the CFD operating point: the OLAF one
+    (its reported, shaft-load and force-integrated values) and the spread of all codes.
+    The OpenFAST BEM row is at another operating point and is listed, not used.
+    """
+    entries = []        # (quantity, key, label, provenance, value, used)
+    for quantity, rep, derived in (("C_P", "cp", "cp_from_torque"), ("C_T", "ct", "ct_from_thrust")):
+        for key in INTERVAL_ORDER:
+            ref = refs.get(key)
+            if not ref:
+                continue
+            used = "yes" if ref["same_operating_point"] else "no"
+            provenance = "force-integrated" if key == "olaf_int" else "reported"
+            entries.append((quantity, key, ref["label"], provenance, ref[rep], used))
+            if ref.get(derived) is not None:
+                entries.append((quantity, key, ref["label"], "from shaft loads", ref[derived], used))
+    if not entries:
+        return
+    rows, summary = [], {}
+    point = lambda key, ref: ("same as CFD" if ref["same_operating_point"]  # noqa: E731
+                              else f"{ref['v']:g} m/s / {ref['rpm']:g} rpm (not the CFD point)")
+    for quantity, name in (("C_P", "cp"), ("C_T", "ct")):
+        group = [e for e in entries if e[0] == quantity]
+        rows += [(q, label, prov, fmt(value, 4), point(key, refs[key]), used)
+                 for q, key, label, prov, value, used in group]
+        summary[name] = {}
+        for tag, title, keys in (("olaf", "interval: OLAF", ("olaf", "olaf_int")),
+                                 ("spread", "interval: all codes at the CFD point", None)):
+            used = [e for e in group if e[5] == "yes" and (keys is None or e[1] in keys)]
+            if not used:
+                continue
+            lo, hi = min(used, key=lambda e: e[4]), max(used, key=lambda e: e[4])
+            summary[name][tag] = {"lo": lo[4], "hi": hi[4], "lo_source": lo[3], "hi_source": hi[3],
+                                  "lo_reference": lo[2], "hi_reference": hi[2]}
+            rows.append((quantity, title, f"min: {lo[2]}, {lo[3]}; max: {hi[2]}, {hi[3]}",
+                         f"{fmt(lo[4], 4)} to {fmt(hi[4], 4)}",
+                         "same as CFD", ""))
+    ctx.table("reference_interval", "Reference values with their provenance and the intervals they span "
+              "(coefficients as reported by the code, re-derived from the OpenFAST shaft torque and thrust, "
+              "or integrated from the OLAF blade forces); the OpenFAST BEM run is at another operating "
+              "point and is not used in an interval",
+              ("quantity", "reference", "provenance", "value", "operating point", "used in interval"), rows)
+    ctx.summary["reference_interval"] = summary
+
+
+def interval_text(value, lo, hi) -> str:
+    """Percent difference of ``value`` over the top and over the bottom of [lo, hi], with its position."""
+    return f"{pct(value, hi):+.1f} to {pct(value, lo):+.1f} ({interval_position(value, lo, hi)})"
 
 
 def input_value(path: Path, name: str):
@@ -572,12 +689,13 @@ def step_setup(ctx: Context):
         return
     ctx.note("OpenFAST reference input files", base, "found")
     ctx.table("reference_setup", "Setup of the OpenFAST references, read from their input files "
-              "(AeroDyn15 / ElastoDyn / InflowFile of reference/bem-15rev and reference/olaf-15rev)",
+              "(AeroDyn, ElastoDyn and inflow input files of the BEM and OLAF runs)",
               ("input", "OpenFAST BEM", "OLAF"), rows)
     tilt = found.get("ShftTilt", [None, None])[1]
     summary = {"inputs": found}
     if tilt is not None:
         summary["tilt_deg"] = float(tilt)
+        summary["tilt_abs_deg"] = abs(float(tilt))
         summary["cos3_tilt"] = math.cos(math.radians(abs(float(tilt)))) ** 3
         summary["cos2_tilt"] = math.cos(math.radians(abs(float(tilt)))) ** 2
     ctx.summary["reference_setup"] = summary
@@ -603,11 +721,12 @@ def step_mesh(ctx: Context):
         run = RUNS[key]
         path = ctx.run_dir(run)
         if path is None:
-            ctx.note(run.label, ctx.data_root / "runs" / run.subdir, "missing")
+            ctx.note(MESH_LABELS[key], ctx.data_root / "runs" / run.subdir, "missing")
             continue
         table, rows = rev_table(path, max_rev=4)
         dt = step_dt(rows)
-        ctx.note(f"{run.label} [mesh screening]", path, "found", f"{len(table)} revs read (screen horizon 4)")
+        ctx.note(f"{MESH_LABELS[key]} [mesh screening]", path, "found",
+                 f"{len(table)} revs read (screen horizon 4)")
         if len(table) < 4 or dt is None:
             continue
         h = dt * OMEGA * ROTOR_RADIUS / DT_RULE
@@ -616,49 +735,61 @@ def step_mesh(ctx: Context):
         cps.append(table[3]["cp"])
         cells = cell_count(path)
         cell_counts[key] = cells
-        rows_out.append((run.label, f"{cells:,}" if cells else "n/a", fmt(h, 3), fmt(dt, 5), round(60.0 / RPM_RATED / dt),
+        rows_out.append((MESH_LABELS[key], f"{cells:,}" if cells else "n/a", fmt(h, 3), fmt(dt, 5),
+                         round(60.0 / RPM_RATED / dt),
                          fmt(table[0]["cp"]), fmt(table[1]["cp"]), fmt(table[2]["cp"]),
                          fmt(table[3]["cp"]), fmt(table[3]["cq"], 5), fmt(table[3]["cd"]),
                          fmt(table[3]["drift_cp_pct"], 2, True)))
     if not rows_out:
         return
-    ctx.table("mesh_series", "Mesh screening at a common 4-revolution horizon "
-              "(h = dt Omega R / 0.95; dt = median step of the run)",
-              ("mesh", "cells", "h [m]", "dt [s]", "steps/rev", "cp rev1", "cp rev2", "cp rev3",
-               "cp rev4", "C_Q rev4", "C_T rev4", "drift rev4 [%/rev]"), rows_out)
+    ctx.table("mesh_series", "Mesh screening at a common 4-revolution horizon (screening, not a convergence "
+              "study: transient revolutions, mixed mesh topology, an earlier library; h = dt Omega R / 0.95, "
+              "dt = median step of the run)",
+              ("mesh", "cells", "h [m]", "dt [s]", "steps/rev", "C_P rev 1", "C_P rev 2", "C_P rev 3",
+               "C_P rev 4", "C_Q rev 4", "C_T rev 4", "drift δ_4 [%/rev]"), rows_out)
+    ctx.table("mesh_screening", "Mesh screening at revolution 4 (screening, not a convergence study: the "
+              "run is still relaxing, the meshes are not one family, dt follows h)",
+              ("mesh", "cells", "h [m]", "dt [s]", "steps/rev", "C_P rev 4", "drift δ_4 [%/rev]"),
+              [(r[0], r[1], r[2], r[3], r[4], r[8], r[11]) for r in rows_out])
     summary = {"h_m": hs, "cp_rev4": cps, "cells": cell_counts}
     steps = [pct(b, a) for a, b in zip(cps, cps[1:])]
     summary["step_pct"] = steps
     if len(cps) >= 4:
         fit = fit_power_law(hs, cps)
         fit["remainder_pct"] = pct(cps[-1], fit["cp_inf"])
+        fit["dof"] = len(cps) - 3
         summary["fit"] = fit
-        ctx.table("mesh_fit", "Fit cp(h) = cp_inf + C h^p to the rev-4 values (coupled "
-                  "space-time refinement: dt follows h)",
+        ctx.table("mesh_fit", "Three-parameter fit C_P(h) = C_P,inf + C h^p to the four rev-4 values "
+                  "(1 degree of freedom; screening, not a convergence study; dt follows h, so p is the "
+                  "exponent of the coupled space-time refinement and C_P,inf a fit asymptote of the "
+                  "transient rev-4 level)",
                   ("quantity", "value"),
-                  [("p", fmt(fit["p"], 3)), ("cp_inf", fmt(fit["cp_inf"], 4)),
-                   ("C", f"{fit['C']:.3e}"), ("rms [cp]", f"{fit['rms']:.2e}"),
-                   ("remainder of the finest mesh over cp_inf [%]", fmt(fit["remainder_pct"], 2, True)),
+                  [("p (coupled space-time)", fmt(fit["p"], 3)),
+                   ("C_P fit asymptote (rev 4)", fmt(fit["cp_inf"], 4)),
+                   ("C", f"{fit['C']:.3e}"), ("rms [C_P]", f"{fit['rms']:.2e}"),
+                   ("degrees of freedom", str(fit["dof"])),
+                   ("remainder of the finest mesh over the fit asymptote [%]", fmt(fit["remainder_pct"], 2, True)),
                    ("successive steps [%]", " / ".join(fmt(s, 2, True) for s in steps))])
     ctx.summary["mesh"] = summary
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8))
     for key, table in series.items():
         axes[0].plot([e["rev"] for e in table], [e["cp"] for e in table], "o-",
-                     label=RUNS[key].label)
-    axes[0].set(xlabel="revolution", ylabel="cp", title="Screening, 4 revolutions")
+                     label=MESH_LABELS[key])
+    axes[0].set(xlabel="revolution", ylabel="C_P", title="Mesh screening, 4 revolutions (transient)")
     axes[0].legend(fontsize=7)
     if "fit" in summary:
         f = summary["fit"]
         excess = np.array(cps) - f["cp_inf"]
         keep = excess > 0
-        axes[1].loglog(np.array(hs)[keep], excess[keep], "o", color="k", label="rev-4 cp - cp_inf")
+        axes[1].loglog(np.array(hs)[keep], excess[keep], "o", color="k", label="rev-4 C_P - fit asymptote")
         hh = np.geomspace(min(hs) * 0.8, max(hs) * 1.2, 50)
         axes[1].loglog(hh, f["C"] * hh ** f["p"], "--",
-                       label=f"fit p={f['p']:.2f}, cp_inf={f['cp_inf']:.4f}")
-        axes[1].set(xlabel="finest cell h [m]", ylabel="cp - cp_inf", title="Coupled h, dt refinement")
+                       label=f"fit p={f['p']:.2f} (1 dof)")
+        axes[1].set(xlabel="finest cell h [m]", ylabel="C_P - fit asymptote",
+                    title="Coupled h, dt refinement (fit to rev 4)")
     else:
-        axes[1].plot(hs, cps, "o", color="k", label="rev-4 cp")
-        axes[1].set(xlabel="finest cell h [m]", ylabel="cp", title="Coupled h, dt refinement")
+        axes[1].plot(hs, cps, "o", color="k", label="rev-4 C_P")
+        axes[1].set(xlabel="finest cell h [m]", ylabel="C_P", title="Coupled h, dt refinement")
     axes[1].legend(fontsize=7)
     for ax in axes:
         ax.grid(alpha=0.3, which="both")
@@ -686,15 +817,17 @@ def step_timestep(ctx: Context):
     direct = pct(b["cp"], a["cp"])
     asym = pct(b["asymptote"], a["asymptote"]) if a["asymptote"] and b["asymptote"] else None
     rows.append(("difference dt/2 over dt [%]", "", fmt(direct, 2, True), "", fmt(asym, 2, True)))
-    ctx.table("timestep_check", "Time-step check on the L2 mesh (M3): dt arm vs dt/2 continuation",
-              ("arm", "revolutions", "cp plateau", "drift [%/rev]", "cp asymptote (Aitken)"), rows)
+    ctx.table("timestep_check", "Time-step check on mesh M3 (ALM, Glauert tip; screening: one mesh, one pair "
+              "of time steps, the dt arm is the mean of its revolution 20 alone while the dt/2 arm is the "
+              "mean of revolutions 24-25)",
+              ("arm", "revolutions", "C_P, mean of revs", "drift δ_n [%/rev]", "C_P asymptote (Aitken)"), rows)
     ctx.summary["timestep"] = {"cp_dt": a["cp"], "cp_half": b["cp"], "direct_pct": direct,
                                "asymptote_dt": a["asymptote"], "asymptote_half": b["asymptote"],
                                "asymptote_pct": asym}
     fig, ax = plt.subplots(figsize=(6.5, 3.8))
     ax.plot([e["rev"] for e in arm_dt], [e["cp"] for e in arm_dt], "o-", label="dt")
     ax.plot([e["rev"] for e in arm_half], [e["cp"] for e in arm_half], "s-", label="dt/2")
-    ax.set(xlabel="revolution", ylabel="cp", title="L2 mesh: time-step arms")
+    ax.set(xlabel="revolution", ylabel="C_P", title="Mesh M3: time-step arms")
     ax.grid(alpha=0.3)
     ax.legend()
     ctx.figure(fig, "fig04_timestep.png")
@@ -704,6 +837,7 @@ def step_timestep(ctx: Context):
 def step_long(ctx: Context):
     refs = ctx.cache["refs"]
     rows, ratios, store = [], [], {}
+    ctx.summary["model_definition_band"] = {"lo": PROVISIONAL_BAND[0], "hi": PROVISIONAL_BAND[1]}
     fig, ax = plt.subplots(figsize=(9, 4.6))
     colours = {"t19_alm": PALETTE["alm"], "t19_asm": PALETTE["asm"], "m3": PALETTE["glauert"],
                "asm_g": PALETTE["ra"], "ra": "#bcbd22", "ctrl": "#17becf",
@@ -717,7 +851,7 @@ def step_long(ctx: Context):
             ctx.note(run.label, base / run.subdir, "missing",
                      "directory or postProcessing/turbines not on disk")
             continue
-        table, _ = rev_table(path, max_rev=run.max_rev)
+        table, run_rows = rev_table(path, max_rev=run.max_rev)
         plat = plateau(table, ctx.revs)
         if plat is None:
             ctx.note(run.label, path, "missing", "no complete revolution")
@@ -727,8 +861,11 @@ def step_long(ctx: Context):
         ctx.note(run.label, path, "found",
                  f"revs {done[0]}-{done[-1]} complete" + (f"; {run.note}" if run.note else ""))
         pw, th, tq = rotor_dimensional(plat["cp"], plat["cq"], plat["ct"])
+        dt = step_dt(run_rows)
         store[run.key] = plat | {"P_MW": pw, "T_MN": th, "Q_MNm": tq, "config": cfg,
-                                 "label": run.label, "model": run.model}
+                                 "label": run.label, "model": run.model, "dt_s": dt,
+                                 "steps_per_rev": round(60.0 / RPM_RATED / dt) if dt else None,
+                                 "revs_complete": f"{done[0]}-{done[-1]}"}
         rows.append((run.label, run.model, tip_label(cfg),
                      f"{done[0]}-{done[-1]}", f"{plat['revs'][0]}-{plat['revs'][1]}",
                      fmt(plat["cp"]), fmt(plat["ct"]), fmt(plat["cq"], 5), fmt(pw, 2), fmt(th, 3),
@@ -752,22 +889,30 @@ def step_long(ctx: Context):
                                   fmt(e["drift_cp_pct"], 3, True)))
     if hist_rows:
         ctx.table("rev_history_selected", "Per-revolution rotor coefficients at selected revolutions "
-                  "(drift = change of the revolution-mean cp from the previous revolution)",
-                  ("run", "rev", "cp", "C_T", "C_Q", "cp drift [%]"), hist_rows)
-    ctx.table("long_runs", f"Rotor-level results of the retained L2 runs (plateau = last "
-              f"{ctx.revs:g} complete revolutions; C_Q from the module 'ct' column, C_T from "
-              f"'cd'; P, T, Q from the coefficients with rho = {RHO}, V = {V_RATED})",
-              ("run", "model", "tip/root treatment", "revs retained", "plateau revs", "cp",
-               "C_T", "C_Q", "P [MW]", "T [MN]", "Q [MN m]", "drift [%/rev]",
-               "cp asymptote (Aitken)"), rows)
-    for key, label, colour in (("olaf", "OLAF", PALETTE["olaf"]), ("ccblade", "CCBlade", PALETTE["ccblade"]),
-                               ("bem", "OpenFAST BEM", PALETTE["bem"]), ("wisdem", "WISDEM", PALETTE["wisdem"])):
+                  "(drift = change of the revolution-mean C_P from the previous revolution, "
+                  "delta_n = (C_P,n - C_P,n-1)/C_P,n-1)",
+                  ("run", "rev", "C_P", "C_T", "C_Q", "C_P drift [%]"), hist_rows)
+    ctx.table("long_runs", f"Rotor-level results of the retained runs (mean of revolutions = mean of the "
+              f"last {ctx.revs:g} complete revolutions; delta_n = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the "
+              f"last simulated revolution n; asymptote (Aitken) = geometric extrapolation of the last three "
+              f"revolution means; C_Q from the module 'ct' column, C_T from 'cd'; P, T, Q from the "
+              f"coefficients with rho = {RHO}, V = {V_RATED})",
+              ("run", "model", "tip/root treatment", "revs retained", "mean of revs", "C_P",
+               "C_T", "C_Q", "P [MW]", "T [MN]", "Q [MN m]", "drift δ_n [%/rev]",
+               "C_P asymptote (Aitken)"), rows)
+    interval = ctx.summary.get("reference_interval", {}).get("cp", {})
+    if "olaf" in interval:
+        ax.axhspan(interval["olaf"]["lo"], interval["olaf"]["hi"], color=PALETTE["olaf"], alpha=0.12,
+                   label="OLAF interval (force-integrated / shaft / reported)")
+    for key, label, colour in (("olaf", "OLAF reported", PALETTE["olaf"]), ("ccblade", "CCBlade", PALETTE["ccblade"]),
+                               ("bem", "OpenFAST BEM (10.59 m/s, 7.56 rpm)", PALETTE["bem"]),
+                               ("wisdem", "WISDEM", PALETTE["wisdem"])):
         if key in refs:
             ax.axhline(refs[key]["cp"], ls="--", lw=0.9, color=colour, label=f"{label} {refs[key]['cp']:.4f}")
-    ax.set(xlabel="revolution", ylabel="cp", title="IEA 15 MW rated point: cp history of the L2 runs",
-           ylim=(0.45, 0.70))
+    ax.set(xlabel="revolution", ylabel="C_P (y-axis truncated)",
+           title="IEA 15 MW rated point: C_P history of the runs", ylim=(0.45, 0.70))
     ax.grid(alpha=0.3)
-    ax.legend(fontsize=6.5, ncol=2)
+    ax.legend(fontsize=6.5, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.16))   # below the axes: keeps the bands visible
     ctx.figure(fig, "fig05_rev_history.png")
     ctx.summary["long_runs"] = {k: {kk: vv for kk, vv in v.items() if kk != "config"}
                                 for k, v in store.items()}
@@ -777,7 +922,7 @@ def step_long(ctx: Context):
     hdr = ["run"]
     for key in ("olaf", "olaf_int", "ccblade", "bem", "wisdem"):
         if key in refs:
-            hdr += [f"cp vs {refs[key]['label']} [%]", f"C_T vs {refs[key]['label']} [%]"]
+            hdr += [f"C_P vs {refs[key]['label']} [%]", f"C_T vs {refs[key]['label']} [%]"]
     for key, res in store.items():
         row = [res["label"]]
         for rk in ("olaf", "olaf_int", "ccblade", "bem", "wisdem"):
@@ -786,10 +931,11 @@ def step_long(ctx: Context):
                         fmt(pct(res["ct"], refs[rk]["ct"]), 1, True)]
         ratios.append(row)
     ctx.table("rotor_agreement", "Rotor-level difference of each run over each reference "
-              "(100 (run - ref)/ref)", hdr, ratios)
+              "(100 (run - ref)/ref; the OpenFAST BEM reference is at 10.59 m/s / 7.56 rpm, not the CFD "
+              "operating point)", hdr, ratios)
     brief = ["run"]
-    for rk, quantities in (("olaf", ("cp", "C_T")), ("olaf_int", ("cp",)), ("ccblade", ("cp", "C_T")),
-                           ("bem", ("cp",)), ("wisdem", ("cp", "C_T"))):
+    for rk, quantities in (("olaf", ("C_P", "C_T")), ("olaf_int", ("C_P",)), ("ccblade", ("C_P", "C_T")),
+                           ("bem", ("C_P",)), ("wisdem", ("C_P", "C_T"))):
         if rk in refs:
             brief += [f"{q} vs {refs[rk]['label']} [%]" for q in quantities]
     index = {name: i for i, name in enumerate(hdr)}
@@ -810,31 +956,252 @@ def step_long(ctx: Context):
                            fmt(adj[key]["vs_olaf_int_pct"], 1, True)))
         ctx.table("tilt_adjusted", f"First-order shaft-tilt allowance: the references carry a "
                   f"{abs(ctx.summary['reference_setup'].get('tilt_deg', 0)):g} deg shaft tilt, the CFD cases none; "
-                  "cp x cos^3(tilt) is the untilted-rotor estimate of the tilted-rotor cp (not simulated)",
-                  ("run", "cp", "cp x cos^3(tilt)", "vs OLAF [%]", "vs OLAF force-integrated [%]"), rows_t)
+                  "C_P x cos^3(tilt) is the untilted-rotor estimate of the tilted-rotor C_P (not simulated; "
+                  "first order, and the allowance also applies to C_T, alpha and the spanwise loads)",
+                  ("run", "C_P", "C_P x cos^3(tilt)", "vs OLAF [%]", "vs OLAF force-integrated [%]"), rows_t)
         ctx.summary["tilt_adjusted"] = adj
+    rotor_main(ctx, store, refs)
 
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
-    labels, cpv, ctv, cols = [], [], [], []
-    for key in ("t19_alm", "t19_asm", "m3", "asm_g"):
-        if key in store:
-            labels.append(RUNS[key].label.replace(", ", ",\n"))
-            cpv.append(store[key]["cp"])
-            ctv.append(store[key]["ct"])
-            cols.append(dict(SPANWISE).get(key))
-    for key in ("olaf", "olaf_int", "ccblade", "bem", "wisdem"):
-        if key in refs:
-            labels.append(refs[key]["label"].replace(" (", "\n("))
-            cpv.append(refs[key]["cp"])
-            ctv.append(refs[key]["ct"])
-            cols.append("#bbbbbb")
-    x = np.arange(len(labels))
-    for ax, vals, name in ((axes[0], cpv, "cp"), (axes[1], ctv, "C_T")):
-        ax.bar(x, vals, color=cols)
-        ax.set_xticks(x, labels, rotation=60, ha="right", fontsize=6.5)
-        ax.set(ylabel=name, ylim=(min(vals) * 0.85, max(vals) * 1.05))
+
+def interval_position(value, lo, hi) -> str:
+    return "above" if value > hi else "below" if value < lo else "inside"
+
+
+def rotor_main(ctx: Context, store, refs):
+    """The four configurations of the report body against the reference intervals (and Fig. 3.1).
+
+    The OLAF reference does not close (reported coefficients, shaft loads and the blade-force
+    integral differ): the headline difference is given against the interval those values span,
+    from the percentage over its top to the percentage over its bottom, never against one point.
+    """
+    keys = [k for k in MAIN_KEYS if k in store]
+    if not keys:
+        return
+    interval = ctx.summary.get("reference_interval", {})
+    cp_olaf = interval.get("cp", {}).get("olaf")
+    ct_olaf = interval.get("ct", {}).get("olaf")
+    cp_all = interval.get("cp", {}).get("spread")
+    tilt = ctx.summary.get("tilt_adjusted", {})
+    rows, summary = [], {}
+    for key in keys:
+        res, entry = store[key], {}
+        cp_text = ct_text = tilt_text = "n/a"
+        if cp_olaf:
+            cp_text = interval_text(res["cp"], cp_olaf["lo"], cp_olaf["hi"])
+            entry.update(cp_vs_olaf_top_pct=pct(res["cp"], cp_olaf["hi"]),
+                         cp_vs_olaf_bottom_pct=pct(res["cp"], cp_olaf["lo"]),
+                         cp_position=interval_position(res["cp"], cp_olaf["lo"], cp_olaf["hi"]))
+        if cp_all:
+            entry["cp_vs_spread_top_pct"] = pct(res["cp"], cp_all["hi"])
+            entry["cp_vs_spread_bottom_pct"] = pct(res["cp"], cp_all["lo"])
+        if ct_olaf:
+            ct_text = interval_text(res["ct"], ct_olaf["lo"], ct_olaf["hi"])
+            entry.update(ct_vs_olaf_top_pct=pct(res["ct"], ct_olaf["hi"]),
+                         ct_vs_olaf_bottom_pct=pct(res["ct"], ct_olaf["lo"]),
+                         ct_position=interval_position(res["ct"], ct_olaf["lo"], ct_olaf["hi"]))
+        if key in tilt:
+            tilt_text = fmt(tilt[key]["vs_olaf_pct"], 1, True)
+        summary[key] = entry
+        rows.append((res["label"], fmt(res["cp"]), fmt(res["ct"]), fmt(res["P_MW"], 2), fmt(res["T_MN"], 3),
+                     fmt(res["drift_pct_per_rev"], 3, True), cp_text, tilt_text, ct_text))
+    span = ""
+    if cp_olaf and ct_olaf:
+        span = (f" (C_P {fmt(cp_olaf['lo'], 4)} to {fmt(cp_olaf['hi'], 4)}, "
+                f"C_T {fmt(ct_olaf['lo'], 4)} to {fmt(ct_olaf['hi'], 4)})")
+    ctx.table("rotor_main", f"Rotor-level results of the four configurations: mean of the last {ctx.revs:g} "
+              "complete revolutions; delta_n = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last simulated "
+              "revolution n; 'over OLAF interval' = percent over the top and over the bottom of the interval "
+              "spanned by the reported, shaft-derived and force-integrated OLAF values" + span +
+              ", with the position of the run against it; the tilt column is the first-order allowance "
+              "C_P x cos^3(tilt) over the reported OLAF C_P",
+              ("configuration", "C_P", "C_T", "P [MW]", "T [MN]", "drift \u03b4_n [%/rev]",
+               "C_P over OLAF interval [%]", "C_P x cos^3(tilt) over OLAF reported [%]",
+               "C_T over OLAF interval [%]"), rows)
+    ctx.summary["rotor_interval"] = summary
+    rotor_figure(ctx, store, refs, keys, interval)
+
+
+def rotor_figure(ctx: Context, store, refs, keys, interval):
+    """Fig. 3.1: C_P and C_T of the four configurations on a zero-based axis, the references as bands."""
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6))
+    labels = [store[k]["label"].replace(", ", ",\n") for k in keys]
+    colours = [dict(SPANWISE).get(k) for k in keys]
+    x = np.arange(len(keys))
+    for ax, name, qty in ((axes[0], "C_P", "cp"), (axes[1], "C_T", "ct")):
+        values = [store[k][qty] for k in keys]
+        top = max(values)
+        spread, olaf = interval.get(qty, {}).get("spread"), interval.get(qty, {}).get("olaf")
+        if spread:
+            ax.axhspan(spread["lo"], spread["hi"], color="#d9d9d9", alpha=0.7, zorder=1,
+                       label="range of the reference codes (all values)")
+            top = max(top, spread["hi"])
+        if olaf:
+            ax.axhspan(olaf["lo"], olaf["hi"], color="#7f7f7f", alpha=0.45, zorder=2,
+                       label="OLAF interval (force-integrated / shaft / reported)")
+            top = max(top, olaf["hi"])
+        ax.bar(x, values, color=colours, width=0.5, zorder=3)
+        for xi, value in zip(x, values):
+            ax.text(xi, value, f"{value:.3f}", ha="center", va="bottom", fontsize=7, zorder=4)
+        for rk, rlabel, style in (("wisdem", "WISDEM (published)", "-"), ("ccblade", "CCBlade BEM", "-"),
+                                  ("bem", "OpenFAST BEM (10.59 m/s, 7.56 rpm: different operating point)", "--")):
+            if rk in refs:
+                ax.axhline(refs[rk][qty], color=PALETTE[rk], ls=style, lw=1.2, zorder=2,
+                           label=f"{rlabel} {refs[rk][qty]:.3f}")
+        ax.set_xticks(x, labels, fontsize=7)
+        ax.set(ylabel=name, ylim=(0, 1.12 * top), title=f"{name}, mean of the last {ctx.revs:g} revolutions")
         ax.grid(alpha=0.3, axis="y")
+        ax.legend(fontsize=6, loc="upper center", bbox_to_anchor=(0.5, -0.22))
     ctx.figure(fig, "fig06_rotor_coefficients.png")
+
+
+# ----------------------------------------------------------------- step: configuration
+def as_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def step_configuration(ctx: Context):
+    """What the IEA runs were rendered with, and the projection width against the chord.
+
+    Read from the rendered ``fvOptions`` of the headline ALM run (the D&S 20-revolution run;
+    the Glauert-tip run when that one is absent) and from its time step.  The velocity-sampling
+    ring radius of the case is ``velocitySampleRadius`` times the projection width epsilon (the
+    solver scales it by ``calcProjectionEpsilon()``), not a length in metres.  The projection
+    width is ``epsilon = 2 m_f h`` (m_f = ``meshFactor``, h = cube root of the cell volume, the
+    finest cell of the rotor region): the mesh branch of the element, which is binding wherever
+    the chord branch c/4 is smaller.
+    """
+    store = ctx.cache.get("long", {})
+    key = next((k for k in ("t19_alm", "m3") if k in store), None)
+    if key is None:
+        return
+    res = store[key]
+    cfg, dt = res["config"], res.get("dt_s")
+    factor = as_float(cfg.get("meshFactor"))
+    ratio = as_float(cfg.get("velocitySampleRadius"))
+    samples = as_float(cfg.get("nVelocitySamples"))
+    summary = {"run": key, "steps_per_rev": res.get("steps_per_rev"), "dt_s": dt, "dt_rule": DT_RULE,
+               "tip_correction": cfg.get("tipCorrection"), "glauert_tip": cfg.get("glauertTip"),
+               "glauert_root": cfg.get("glauertRoot"), "near_tip": bool(cfg.get("nearTip")),
+               "rotational_augmentation": cfg.get("rotationalAugmentation"),
+               "dynamic_stall": cfg.get("dynamicStall")}
+    if ratio is not None:
+        summary["sampling_radius_over_epsilon"] = ratio
+    if samples is not None:
+        summary["sampling_points"] = int(samples)
+    if factor is not None:
+        summary["mesh_factor"] = factor
+    h = dt * OMEGA * ROTOR_RADIUS / DT_RULE if dt else None
+    if h is not None:
+        summary["h_m"] = h
+    blade = ctx.data_root / "data" / "iea15mw_blade.csv"
+    if h is not None and factor is not None and blade.is_file():
+        epsilon = 2.0 * factor * h
+        summary["epsilon_m"] = epsilon
+        if ratio is not None:
+            summary["sampling_radius_m"] = ratio * epsilon
+        rows = read_csv(blade)
+        chord = [float(r["chord_m"]) for r in rows]
+        keep = sorted({0, len(rows) // 8, len(rows) // 4, len(rows) // 2, 3 * len(rows) // 4,
+                       7 * len(rows) // 8, len(rows) - 1})
+        summary["quarter_chord_max_m"] = max(chord) / 4.0
+        summary["epsilon_over_chord"] = {str(i): epsilon / chord[i] for i in keep}
+        summary["chord_over_h"] = {str(i): chord[i] / h for i in keep}
+        summary["chord_over_h_max"] = max(chord) / h
+        ctx.table("epsilon_ratio", "Projection width of the IEA runs against the local chord: epsilon = 2 m_f h "
+                  "(m_f = meshFactor as rendered, h = finest cell = dt Omega R / 0.95, assuming every element "
+                  "lies in the finest refinement region); the ALM velocity-sampling "
+                  "ring is concentric with the element and has the radius velocitySampleRadius x epsilon",
+                  ("station", "r/R", "chord [m]", "epsilon [m]", "epsilon/c", "chord/h"),
+                  [(i, fmt(float(rows[i]["r_over_R"]), 3), fmt(chord[i], 3), fmt(epsilon, 2),
+                    fmt(epsilon / chord[i], 2), fmt(chord[i] / h, 2)) for i in keep])
+    ctx.summary["configuration"] = {"iea": summary}
+    configuration_table(ctx, store, summary)
+
+
+def configuration_table(ctx: Context, store, summary):
+    """The IEA configuration against the production definition (read from the rendered cases)."""
+    cells = ctx.summary.get("mesh", {}).get("cells", {}).get("m3")
+    sampling = "n/a"
+    if "sampling_points" in summary and "sampling_radius_over_epsilon" in summary:
+        sampling = (f"ALM: ring: {summary['sampling_points']} points on a circle of radius "
+                    f"{summary['sampling_radius_over_epsilon']:.1f} epsilon around the element")
+        if "sampling_radius_m" in summary:
+            sampling += f" ({summary['sampling_radius_m']:.1f} m with epsilon = {summary['epsilon_m']:.2f} m)"
+        sampling += "; ASM: chord strips (the ring is not used)"
+    arms = [f"{name}: {tip_label(store[key]['config'])}" for name, key in
+            (("D&S arms", "t19_alm"), ("Glauert arms", "m3")) if key in store]
+    near = "F_Cl on" if summary["near_tip"] else "none (runs with it pending)"
+    width = "n/a"
+    if "epsilon_m" in summary:
+        width = (f"epsilon = 2 m_f h with m_f = {summary['mesh_factor']:g} and h = {summary['h_m']:.2f} m the finest "
+                 f"cell: {summary['epsilon_m']:.2f} m for ALM and ASM; the chord branch c/4 (at most "
+                 f"{summary['quarter_chord_max_m']:.2f} m) is smaller everywhere")
+        ratios = summary.get("epsilon_over_chord", {})
+        if {"12", "25", "43", "49"} <= set(ratios):
+            width += (f"; epsilon/c = {ratios['12']:.2f} at the maximum chord, {ratios['25']:.2f} at mid-span, "
+                      f"{ratios['43']:.2f} at r/R 0.88, {ratios['49']:.1f} at the tip chord")
+    step = "n/a"
+    if summary.get("dt_s"):
+        step = (f"fixed dt = {summary['dt_s']:.4f} s from the platform rule dt = {summary['dt_rule']:.2f} x finest "
+                f"cell / tip speed: {summary['steps_per_rev']} steps per revolution, the tip moves "
+                f"{summary['dt_rule']:.2f} of a cell per step")
+    mesh = (f"blockMesh background with snappyHexMesh refinement around the rotor; finest cell "
+            f"{summary['h_m']:.2f} m, {cells:,} cells; domain 3 D upstream, 7 D downstream, +-3 D lateral "
+            "(D = 2R)") if cells and "h_m" in summary else "n/a"
+    averaging = "mean of the last complete revolutions"
+    if "t19_alm" in store:
+        first, final = store["t19_alm"]["revs"]
+        total = store["t19_alm"]["revs_complete"].split("-")[1]
+        averaging = f"mean of the last {final - first + 1} revolutions (revs {first}-{final} of {total})"
+    ref = PHASE_VI_DEFINITION
+    rows = [("velocity sampling", sampling, ref["velocity sampling"]),
+            ("tip and root treatment", "; ".join(arms) or "n/a", ref["tip and root treatment"]),
+            ("near-tip correction F_Cl", near, ref["near-tip correction F_Cl"]),
+            ("projection width", width, ref["projection width"]),
+            ("time step", step, ref["time step"]),
+            ("mesh", mesh, ref["mesh"]),
+            ("solver and inflow", "pimpleFoam, URANS, kOmegaSST; uniform steady inflow, no shear, no tilt, no yaw; "
+             "tower as an actuator line (excluded from the rotor thrust), no nacelle in the headline runs",
+             ref["solver and inflow"]),
+            ("averaging", averaging, ref["averaging"]),
+            ("switched off", "dynamic stall; rotational augmentation (on only in one sensitivity run)",
+             ref["switched off"])]
+    ctx.table("iea_configuration", "The IEA configuration against the production definition. IEA column: read "
+              "from the rendered case dictionaries and the time step of the runs; Phase VI column: quoted from "
+              "§1.2 and §2.3 of the report",
+              ("item", "IEA configuration (this section)", "production definition (Phase VI)"), rows)
+
+
+def step_label_map(ctx: Context):
+    """Label to run-directory map of every run that is on disk (App. C.1)."""
+    store = ctx.cache.get("long", {})
+    rows = []
+    for key in MESH_KEYS:
+        run = RUNS[key]
+        path = ctx.run_dir(run)
+        if path is None:
+            continue
+        cfg = parse_config(path)
+        rows.append((MESH_LABELS[key], run.model, run.subdir, "<data-root>/runs", tip_label(cfg), run.library,
+                     "1-4 (screening horizon)",
+                     "mesh of the screening" + ("; same directory as the run 'ALM, Glauert tip, 20 rev'"
+                                                if key == "m3" else "")))
+    for run in CATALOGUE:
+        if run.key in MESH_KEYS and run.key != "m3":
+            continue
+        if run.key not in store:
+            continue
+        res = store[run.key]
+        rows.append((run.label, run.model, run.subdir, "<t19-root>" if run.root == "t19" else "<data-root>/runs",
+                     tip_label(res["config"]), run.library, res["revs_complete"], run.note))
+    if rows:
+        ctx.table("label_map", "Run labels of the report and the run directories they stand for (only runs "
+                  "found on disk); library = version of the turbinesFoam library the run was made with",
+                  ("label", "model", "run directory", "data root", "tip/root as rendered", "library",
+                   "revs complete", "note"), rows)
 
 
 #: Controlled pairs: (label, run B, run A); the table reports B over A.
@@ -862,8 +1229,8 @@ def step_pairs(ctx: Context):
                      fmt(sb["cp"], 4), fmt(sa["cp"], 4), fmt(entry["cp_pct"], 2, True),
                      fmt(entry["ct_pct"], 2, True), fmt(entry["cq_pct"], 2, True)))
     if rows:
-        ctx.table("model_pairs", "Controlled pairs at the rotor level (B over A; plateau revolutions of B / A)",
-                  ("pair", "plateau revs B / A", "cp B", "cp A", "cp [%]", "C_T [%]", "C_Q [%]"), rows)
+        ctx.table("model_pairs", "Controlled pairs at the rotor level (B over A; mean of the revolutions of B / A)",
+                  ("pair", "mean of revs B / A", "C_P B", "C_P A", "C_P [%]", "C_T [%]", "C_Q [%]"), rows)
     ctx.summary["pairs"] = summary
 
 
@@ -1039,13 +1406,25 @@ def step_spanwise(ctx: Context):
                         fmt(entry["ct"] / r_t, 3)]
             band_rows.append(row)
             summary.setdefault(key, {})[f"{lo:g}-{hi:g}"] = entry
-    ctx.table("spanwise_bands", "Spanwise band means of blade 1 over the plateau window; ratios are "
-              "run / reference (run c_n, c_t = rotor-plane pair; CCBlade = plane pair; OLAF 15-rev rotated "
-              "from the chord frame by compare_spanwise.plane_components)",
+    ctx.table("spanwise_bands", "Spanwise band means of blade 1 over the averaging window (mean of the "
+              "last revolutions); ratios are run / reference (run c_n, c_t = rotor-plane pair; CCBlade = plane "
+              "pair; OLAF 15-rev rotated from the chord frame by compare_spanwise.plane_components)",
               ("run", "band r/R", "stations", "alpha [deg]", "c_n", "c_t",
                "d alpha vs CCBlade [deg]", "c_n / CCBlade", "c_t / CCBlade",
                "d alpha vs OLAF [deg]", "c_n / OLAF", "c_t / OLAF"), band_rows)
     ctx.summary["spanwise_bands"] = summary
+    main_rows = []
+    for band in BANDS + (POOLED,):
+        name = f"{band[0]:g}-{band[1]:g}"
+        row = [name]
+        for key in ("t19_alm", "t19_asm", "m3"):
+            ratios = summary.get(key, {}).get(name, {}).get("olaf", {})
+            row += [fmt(ratios.get("cn_ratio"), 3), fmt(ratios.get("ct_ratio"), 3)]
+        main_rows.append(row)
+    ctx.table("spanwise_main", "Rotor-plane c_n and c_t of blade 1 over the 15-revolution OLAF profile by "
+              "r/R band (ratio run / OLAF; D&S = Dag-Sorensen tip correction; mean of the last revolutions)",
+              ("band r/R",) + tuple(f"{MAIN_TAGS[k]} {q}/OLAF" for k in ("t19_alm", "t19_asm", "m3")
+                                    for q in ("c_n", "c_t")), main_rows)
 
     # station-wise agreement statistics on 0.3 <= r/R <= 0.9
     stat_rows, stats = [], {}
@@ -1184,7 +1563,7 @@ def step_torque(ctx: Context):
     ctx.table("torque_distribution", "Power coefficient contribution per r/R band "
               "(integral of 3 Ft r dr x Omega / (0.5 rho A V^3)); OLAF uses its AeroDyn node forces "
               "rotated into the rotor plane, trapezoid rule",
-              ["run", "integrated cp"] + [f"band {n}" for n in names], rows)
+              ["run", "integrated C_P"] + [f"band {n}" for n in names], rows)
     ctx.summary["torque_distribution"] = summary
     excess_rows, excess = [], {}
     for key, entry in summary.items():
@@ -1198,13 +1577,13 @@ def step_torque(ctx: Context):
         excess_rows.append([RUNS[key].label, fmt(total, 4, True)] + [fmt(diff[n], 4, True) for n in names]
                            + [fmt(share, 0)])
     if excess_rows:
-        ctx.table("torque_excess", "Power-coefficient excess over the force-integrated OLAF profile by band "
+        ctx.table("torque_excess", "Power-coefficient (C_P) excess over the force-integrated OLAF profile by band "
                   "(run minus OLAF); last column = share of the total excess lying at r/R >= 0.7",
                   ["run", "total excess"] + [f"band {n}" for n in names] + ["share at r/R >= 0.7 [%]"],
                   excess_rows)
         ctx.summary["torque_excess"] = excess
     axes[0].set(xlabel="r/R", ylabel="dQ/dr, 3 blades [kN m / m]", title="Torque per unit span")
-    axes[1].set(xlabel="r/R", ylabel="cumulative cp", title="Cumulative power coefficient")
+    axes[1].set(xlabel="r/R", ylabel="cumulative C_P", title="Cumulative power coefficient")
     for ax in axes:
         ax.grid(alpha=0.3)
         ax.legend(fontsize=6.5)
@@ -1244,12 +1623,13 @@ def step_iea22(ctx: Context):
                          fmt(m.get("cp_ad"), 4), fmt(m.get("ct_ad"), 4)))
     if "alm" in out:
         a = out["alm"]
-        rows.append(("turbinesFoam ALM, D&S, L2", fmt(a["cp"]), fmt(a["ct"]), fmt(a["cq"], 5), "", ""))
+        rows.append(("ALM, D&S tip", fmt(a["cp"]), fmt(a["ct"]), fmt(a["cq"], 5), "", ""))
     if rows:
         ctx.table("iea22_rotor", "IEA-22-280-RWT rated point (11.134927 m/s, 6.853997 rpm, pitch "
-                  "4.127462 deg, tilt off): ALM against the OpenFAST references (C_T and C_Q of the ALM "
-                  "are the module 'cd' and 'ct' columns; cp_ad / ct_ad are the OpenFAST AeroDyn "
-                  "normalisation)", ("case", "cp", "C_T", "C_Q", "cp_ad", "C_T_ad"), rows)
+                  "4.127462 deg, tilt off), illustrative only (one mesh, one run, no time-step study): ALM against "
+                  "the OpenFAST references (C_T and C_Q of the ALM "
+                  "are the module outputs; the AeroDyn columns are the OpenFAST AeroDyn "
+                  "normalisation)", ("case", "C_P", "C_T", "C_Q", "C_P (AeroDyn norm.)", "C_T (AeroDyn norm.)"), rows)
     summary = {"alm": {k: v for k, v in out.get("alm", {}).items() if isinstance(v, (int, float, tuple))},
                "metrics": {k: {kk: vv for kk, vv in v.items() if isinstance(vv, (int, float))}
                            for k, v in metrics.items()}}
@@ -1285,14 +1665,14 @@ def step_iea22(ctx: Context):
     if have:
         axes[0].axhline(1.0, color="k", lw=0.6)
         axes[0].set(xlabel="r/R", ylabel="c_n ratio (ALM plane-normal / AeroDyn chord-normal)",
-                    ylim=(0.5, 1.5), title="IEA-22 ALM vs OpenFAST")
+                    ylim=(0.5, 1.5), title="IEA-22 ALM vs OpenFAST (illustrative only)")
         axes[1].axhline(0.0, color="k", lw=0.6)
         axes[1].set(xlabel="r/R", ylabel="alpha difference [deg]", ylim=(-8, 4))
         for ax in axes:
             ax.grid(alpha=0.3)
             ax.legend(fontsize=7)
         ctx.figure(fig, "fig12_iea22_spanwise.png")
-        ctx.table("iea22_bands", "IEA-22 ALM against OpenFAST by r/R band (plateau revs 22-23; "
+        ctx.table("iea22_bands", "IEA-22 ALM against OpenFAST by r/R band (mean of revs 22-23; "
                   "c_n ratio keeps the historical chord-frame definition of the committed CSV)",
                   ("reference", "band r/R", "stations", "d alpha [deg]", "c_n ratio"), band_rows)
     else:
@@ -1304,7 +1684,7 @@ def step_iea22(ctx: Context):
 #: Run directories the repository notes record as deleted by a disk cleanup; the
 #: generator checks they are really absent and lists them as lost (never as data).
 KNOWN_LOST = (
-    ("iea15mw-alm-20rev", "coarse D/32 20-revolution ALM (origin of the quoted cp 0.5591 and of the "
+    ("iea15mw-alm-20rev", "coarse D/32 20-revolution ALM (origin of the quoted C_P 0.5591 and of the "
      "castellated 0.5366); deleted by the 2026-10-09 cleanup (odd/tasks/iea15mw-alm-convergence-series.md)"),
     ("iea15mw-mconv-*", "M1-M3 20-revolution convergence attempts, superseded by the 4-rev screening; deleted "
      "2026-10-09 (same note)"),
@@ -1340,7 +1720,7 @@ def step_literature(ctx: Context):
         summary[key] = entry
     ctx.table("literature_context", "Independent literature values on the same rotor (different wind speed, "
               "tower and floating platform; the ALM of this section is at 10.659 m/s, TSR 8.913)",
-              ("source", "V [m/s]", "TSR", "cp", "C_T", "thrust [MN]", "ALM D&S 20-rev cp over it [%]",
+              ("source", "V [m/s]", "TSR", "C_P", "C_T", "thrust [MN]", "ALM, D&S tip: C_P over it [%]",
                "C_T over it [%]", "where"), rows)
     ctx.summary["literature"] = summary
 
@@ -1363,7 +1743,7 @@ def step_availability(ctx: Context):
 
 
 class SectionError(Exception):
-    """A problem with the section file or one of its markers (reported, nothing written)."""
+    """A problem with a section file or one of its markers (reported, nothing written)."""
 
 
 MARKER = re.compile(r"<!-- (BEGIN|END) (table|value):(.+?) -->")
@@ -1386,18 +1766,29 @@ def resolve_value(summary, spec: str) -> str:
         raise SectionError(f"value {path!r} cannot be formatted with {spec_fmt!r}: {error}") from None
 
 
-def table_block(out: Path, name: str) -> str:
+def table_block(out: Path, name: str, label: str = "", appendix: bool = False) -> str:
+    """The generated table ``name`` as a marker block body.
+
+    ``label`` ("Table 3.4") is the author's number and leads the caption; the closing line is the
+    CSV source in an appendix file and the pointer to App. C.1 in the body.
+    """
     if not re.fullmatch(r"\w+", name) or not (out / f"{name}.md").is_file():
         known = sorted(p.stem for p in out.glob("*.md"))
         raise SectionError(f"unknown table {name!r}; generated tables: {', '.join(known)}")
     body = (out / f"{name}.md").read_text(encoding="utf-8")
-    return f"{body}\n*Source: `figures/iea/{name}.csv`.*\n"
+    if label:
+        if not body.startswith("**"):
+            raise SectionError(f"table {name!r} has no caption to number")
+        body = f"**{label}. {body[2:]}"
+    closing = f"*Source: `figures/iea/{name}.csv`.*" if appendix else "*Provenance: App. C.1.*"
+    return f"{body}\n{closing}\n"
 
 
-def update_section(path: Path, out: Path, summary: dict) -> int:
-    """Refresh the table/value blocks of ``path`` in place; returns the blocks replaced."""
+def render_section(path: Path, out: Path, summary: dict):
+    """The refreshed text of ``path`` and the number of blocks replaced (nothing is written)."""
     if not path.is_file():
         raise SectionError(f"section file {path} does not exist")
+    appendix = path.name.startswith("appendix")
     text = path.read_bytes().decode("utf-8")
     pieces, cursor, count = [], 0, 0
     markers = list(MARKER.finditer(text))
@@ -1412,14 +1803,27 @@ def update_section(path: Path, out: Path, summary: dict) -> int:
                                "closed by its own END marker (nesting is not allowed)")
         kind, name = begin.group(2), begin.group(3)
         if kind == "table":
-            replacement = f"{begin.group(0)}\n{table_block(out, name)}{end.group(0)}"
+            table_name, _, label = name.partition("|")
+            replacement = f"{begin.group(0)}\n{table_block(out, table_name, label.strip(), appendix)}{end.group(0)}"
         else:
             replacement = f"{begin.group(0)}{resolve_value(summary, name)}{end.group(0)}"
         pieces += [text[cursor:begin.start()], replacement]
         cursor, count, index = end.end(), count + 1, index + 2
     pieces.append(text[cursor:])
-    path.write_bytes("".join(pieces).encode("utf-8"))
-    return count
+    return "".join(pieces), count
+
+
+def update_sections(paths, out: Path, summary: dict):
+    """Refresh every file or none: all are rendered first, then all are written."""
+    rendered = []
+    for path in paths:
+        try:
+            rendered.append((path, *render_section(path, out, summary)))
+        except SectionError as error:
+            raise SectionError(f"{path}: {error}") from None
+    for path, text, _ in rendered:
+        path.write_bytes(text.encode("utf-8"))
+    return [(path, count) for path, _, count in rendered]
 
 
 def build_parser():
@@ -1435,8 +1839,9 @@ def build_parser():
                         help="IEA-22 runs directory (default <iea22-root>/runs)")
     parser.add_argument("--store", type=Path, default=None,
                         help="reference store CSV (default <data-root>/analysis/spanwise-references.csv)")
-    parser.add_argument("--update-section", type=Path, default=None,
-                        help="Markdown file whose table:NAME / value:PATH|FMT blocks are refreshed in place")
+    parser.add_argument("--update-section", type=Path, action="append", default=None,
+                        help="Markdown file whose table:NAME / value:PATH|FMT blocks are refreshed in place; "
+                             "repeat for the section and its appendix (all or none are written)")
     parser.add_argument("--revs", type=int, default=2, help="plateau / spanwise window in revolutions")
     return parser
 
@@ -1460,12 +1865,14 @@ def main(argv=None) -> int:
     if args.store is not None and not args.store.is_file():
         print(f"error: --store {args.store} is not a file", file=sys.stderr)
         return 2
-    if args.update_section is not None and not args.update_section.is_file():
-        print(f"error: --update-section: section file {args.update_section} does not exist", file=sys.stderr)
-        return 2
+    for section in args.update_section or ():
+        if not section.is_file():
+            print(f"error: --update-section: section file {section} does not exist", file=sys.stderr)
+            return 2
     ctx = Context(args)
     ctx.cache["refs"] = load_references(ctx)
-    for step in (step_static, step_references, step_setup, step_mesh, step_timestep, step_long, step_pairs,
+    for step in (step_static, step_references, step_setup, step_mesh, step_timestep, step_long,
+                 step_configuration, step_label_map, step_pairs,
                  step_spanwise, step_torque, step_iea22, step_literature, step_lost, step_availability):
         step(ctx)
     ctx.out.mkdir(parents=True, exist_ok=True)
@@ -1473,13 +1880,14 @@ def main(argv=None) -> int:
     (ctx.out / "summary.json").write_text(json.dumps(plain(ctx.summary), indent=2, sort_keys=True),
                                          encoding="utf-8")
     print(f"wrote {len(ctx.written) + 1} files to {ctx.out}")
-    if args.update_section is not None:
+    if args.update_section:
         try:
-            count = update_section(args.update_section, ctx.out, plain(ctx.summary))
+            done = update_sections(args.update_section, ctx.out, plain(ctx.summary))
         except SectionError as error:
-            print(f"error: --update-section {args.update_section}: {error}", file=sys.stderr)
+            print(f"error: --update-section {error}", file=sys.stderr)
             return 2
-        print(f"updated {count} block(s) in {args.update_section}")
+        for path, count in done:
+            print(f"updated {count} block(s) in {path}")
     missing = [d for d in ctx.availability if d["status"] == "missing"]
     for item in missing:
         print(f"missing: {item['dataset']} ({item['path']})")
