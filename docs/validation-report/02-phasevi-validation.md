@@ -639,7 +639,7 @@ reads higher), sequence H. Provenance: App. B.1.*
 The ALM element angle is 1.4–8.9° below the probe angle, with a mean difference that grows from 2.4° at 5 m/s to 5.9° at 10 m/s, and
 the station r/R 0.51 reads anomalously high in the measurement at every speed. The probes sit ahead of the leading edge and read
 the upwash of the blade, and the repository holds no upwash correction, so the probe angle is a diagnostic and **not a validation
-metric**; the difference is stated as a caveat of §2.6 and of the abstract-level claims. The blade-1 root flap moment (App. B.6) is
+metric**; the difference is stated as a caveat of §2.6 and of the claims in the README abstract. The blade-1 root flap moment (App. B.6) is
 always under-predicted (−4.9 to −13.1 %, 3 of 6 cases within the criterion) and is informational: the gauge radius is assumed and the
 simulated moment contains aerodynamic loads only.
 

@@ -70,7 +70,7 @@ library with the Glauert tip factor on.
 | velocity sampling | point at the element | **ring sampling**: radius $3.3\,\epsilon$, 16 points, ALM only (the ASM always uses chord strips) | point | §1.4.2; [Zormpa2024] |
 | ALM width | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | same formula, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
 | ASM width / strips | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | same, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
-| $\epsilon/c$ | 0.9 inboard to 1.65 at the tip (§1.4.6) | $\epsilon\approx2\,h$ of the order of 2–4 m against a tip chord of 0.5 m: $\epsilon/c\gtrsim4$ at the tip | — | §1.4.6 |
+| $\epsilon/c$ | 0.9 inboard to 1.65 at the tip (§1.4.6) | $\epsilon\approx2\,h\approx3.7$ m against a tip chord of 0.5 m: $\epsilon/c\approx7.5$ at the tip chord (0.66 at the maximum chord, 1.57 at $r/R=0.88$; Table 3.2) | — | §1.4.6 |
 | Glauert tip factor | off | off in the D&S arm; **on** in the mesh-screening runs | on | §1.5.4 |
 | root (hub) loss | on, `hubRadius 0.5083` | on, `hubRadius 3.97` | off | §1.5.5 |
 | Dag–Sørensen tip correction | on: 2 turns, 2$^\circ$ steps, $\epsilon=0$ (element's own) | on in the D&S arm (neutral baseline: off) | off | [DagSorensen2020] |

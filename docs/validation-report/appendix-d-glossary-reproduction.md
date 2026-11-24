@@ -1,0 +1,158 @@
+# Appendix D. Glossary, run labels, generator commands and data roots
+
+Appendix common to the whole report. It collects what a reader needs to decode the text (symbols D.1, acronyms D.2, run labels D.3) and what is needed to regenerate the tables and figures (generator commands D.4, data roots D.5). Provenance of individual tables and figures is in App. B.1 (Section 2) and App. C.1 (Section 3); the history of the model definitions is in App. A.2.
+
+## D.1 Symbols
+
+| symbol | meaning | where defined |
+| --- | --- | --- |
+| $C_P$, $C_T$, $C_Q$ | rotor power, thrust and torque coefficients, normalised with $A=\pi R^2$ and the dynamic pressure of the free stream; in prose always $C_P$, $C_T$, $C_Q$ (the code columns `cp`, `ct`, `cq` appear only inside appendix tables) | §1.3.4 |
+| $c_n$, $c_t$ | sectional force coefficients, made dimensionless with the local dynamic pressure. **Frame:** normal and tangential to the **chord line** in §1 and §2; normal and tangential to the **rotor plane** in §3.5 (the pair CCBlade provides; OLAF values are rotated into it) | §2.1, §3.5 |
+| $c_m$ | sectional pitching-moment coefficient (measured, not compared) | Table 2.2 |
+| $C_p$ (chordwise) | surface pressure coefficient at a tap or in the reconstruction (not the rotor power coefficient) | §2.6 |
+| $C_l$, $C_d$ | lift and drag coefficients of the two-dimensional polar | §1.4.5 |
+| $\alpha$, $\phi$ | angle of attack; inflow angle to the rotor plane | §1.4.3 |
+| $\mathbf{U}$, $\mathbf{U}_{rel}$ | resolved CFD velocity; velocity relative to the element | §1.4.3 |
+| $Re$ | chord Reynolds number; $Re_{ref}$ the declared reference of the polar | §1.4.4 |
+| $\epsilon$ ($=\varepsilon$) | Gaussian projection width, $\eta_\epsilon\propto\exp[-(d/\epsilon)^2]$; §1 writes $\epsilon$, §2 and §3 write $\varepsilon$ | §1.4.6 |
+| $\epsilon/c$ | projection width in chords; production values 0.9 (inboard) to 1.65 (tip) on the Phase VI mesh | §1.4.6, Table 2.5 |
+| $h$, $V$ | local cell size and cell volume, $h\simeq\sqrt[3]{V}$ | §1.4.6 |
+| $m_f$ | mesh factor multiplying the mesh term of $\epsilon$ (`meshFactor`); 1 in the production definition | Table 1.2 |
+| $\sigma$ | Gaussian width of the Trigaux near-tip table; $\sigma=c/4$ in the table used | §1.5.3 |
+| $N$ | number of chordwise strips of the ASM ($N=5$) | §1.6.2 |
+| $F_{Cl}$ | near-tip lift factor (Trigaux), acting on $C_l$ only | §1.5.3 |
+| $f_e$ | end-effect factor (Glauert or Shen tip factor, hub loss), acting on $C_l$ only | §1.5 |
+| $r$, $R$, $r_{hub}$, $D$ | local radius, rotor radius, hub-surface radius, rotor diameter ($D=2R$) | §1.3.4 |
+| $\Omega$, $\lambda$ | rotor angular velocity; tip-speed ratio $\Omega R/U_\infty$ (TSR) | §1.3.4, §2.2.4 |
+| $U$, $U_\infty$ | wind speed (free stream) | §2.2.2 |
+| $P$, $Q$, $T$ | shaft power, shaft torque, thrust; $Q=P/\Omega$ so power and torque carry the same relative error | §2.1 |
+| error, $dP$, $dT$ | $(\text{simulation}-\text{experiment})/\text{experiment}$ in %; the code column prefixes `d` (e.g. `dP`) appear in generated tables | §2.1 |
+| pp | percentage points (difference of two errors in %) | §2.4.3 |
+| $\delta_n$ | per-revolution drift $(C_{P,n}-C_{P,n-1})/C_{P,n-1}$ in %/rev at the last simulated revolution $n$ | §3.3.3 |
+| mean of revolutions $a$–$b$ | the level used for a result; never called a plateau. "Asymptote (Aitken)" is a geometric extrapolation of the last three revolution means | §3.3.3 |
+
+## D.2 Acronyms and abbreviations
+
+| term | meaning |
+| --- | --- |
+| ABL | atmospheric boundary layer |
+| ALM | actuator line model: one Gaussian-smeared body force per blade element |
+| ASM | actuator surface model: the element force spread over $N=5$ chordwise strips with chord-averaged sampling. "ASM-mesh" (a force deposited on blade-surface nodes) was discarded and is not part of the report |
+| BEM | blade-element momentum theory (annulus momentum balance); in Section 3 OpenFAST/AeroDyn run as steady BEM and CCBlade |
+| CCBlade | BEM code of [Ning2014], used as a numerical reference on the IEA 15 MW rotor |
+| CFD | computational fluid dynamics |
+| D&S | Dag–Sørensen induced-velocity tip correction [DagSorensen2020] |
+| DBEMT | dynamic BEM theory (AeroDyn's time-lag model of the induction) |
+| FSI | fluid–structure interaction |
+| FVW | free vortex wake |
+| IEA 15 MW, IEA 22 MW | IEA Wind 15-240-RWT [Gaertner2020] and 22-280-RWT [Zahle2024] reference rotors; RWT = reference wind turbine |
+| LES | large-eddy simulation |
+| LSSTQCOR, ROTPOW, EAEROTH, EAERORFB | UAE channel names: corrected low-speed-shaft torque, rotor power, aerodynamic thrust, blade-1 aerodynamic root flap moment (Table 2.2) |
+| OLAF | the OpenFAST free-vortex-wake module [OpenFAST-OLAF]; "reported", "shaft-derived" and "force-integrated" are the three OLAF $C_P$/$C_T$ values of Table 3.4 (`RtFldCp`/`RtFldCt` are the OpenFAST rotor-field output channels) |
+| OpenFAST, AeroDyn | NREL aero-servo-elastic code and its blade-element aerodynamics module [OpenFAST-AD]; `UA_Mod` selects the unsteady-airfoil model, `Wake_Mod` the wake model |
+| OSU | Oregon State University, source of the S809 polar measured at $Re=10^6$ |
+| RA | rotational augmentation (3-D stall-delay models: Du–Selig [DuSelig1998], Chaviaropoulos–Hansen [ChaviaropoulosHansen2000]) |
+| RANS, URANS | (unsteady) Reynolds-averaged Navier–Stokes; the solver of Sections 2 and 3 is URANS with $k$–$\omega$ SST |
+| rev | rotor revolution; "20 rev" a run of 20 revolutions |
+| S809 | NREL airfoil of the Phase VI blade |
+| SOWFA | NREL Simulator fOr Wind Farm Applications, an OpenFOAM actuator line code (Churchfield et al.) |
+| S, H (sequences) | Phase VI sequence S (five-hole probes removed, holes plugged) and H (probes in place); case names such as S7 mean "sequence S at 7 m/s"; I, T, U, J are the pitch sequences (not used here) |
+| TSR | tip-speed ratio $\lambda=\Omega R/U_\infty$ |
+| UAE | NREL Unsteady Aerodynamics Experiment; "Phase VI" its two-bladed-rotor campaign in the NASA Ames test section [Hand2001] |
+| WISDEM | NREL systems-engineering tool; its published performance table is one numerical reference of Section 3 |
+| XFOIL | viscous–inviscid panel code that generated the S809 pressure table of §2.6 |
+
+## D.3 Run labels
+
+The body names runs by descriptive labels. This table maps each label to the name in the data and in earlier campaign notes. Model-definition labels are explained in Table 1.3 and App. A.2.
+
+**Phase VI** (labels follow App. B.2, Table B.3):
+
+| label in the body | name in the data |
+| --- | --- |
+| production matrix, ALM | `analysis-extension-m20-r20`; run directories `alm-U<speed>-coarse-seq<S\|H>-var-tip-pitch-dag-sorensen-total-neartip-m20-r20` |
+| production matrix, ASM | `analysis-extension-m20-r20-asm` (directories `asm-…`) |
+| averaging window revolutions 4–12 | `analysis-extension` |
+| the retained earlier definitions (Table 2.18) | `ab-results-20261022` (v1.2); `t16t17-20261111` and `v13-matrix-compare` (v1.3 and v1.4 at revolutions 4–12) |
+| projection-width study (Table 2.17) | `analysis/p14` (`alm-hubfix`, `asm-mf0p5`, `asm-mf1`, `asm-mf2`, `asm-mf4`) |
+| ASM chordwise deposition runs | `analysis/asm-v14-cpshape` (`H7-uniform`, `H7-cpshape`, `H7-cpshape-nc10`) |
+
+**IEA 15 MW and 22 MW** (full table with directories and libraries: App. C.1, Table C.1):
+
+| label in the body | short run name (keys of `summary.json`, campaign notes) |
+| --- | --- |
+| mesh M0 (uniform D/32), M1 (D/48), M2 (D/64) | `m0`, `m1`, `m2` |
+| mesh M3 (snappy refinement, 3.45 M cells); the "L2" mesh of earlier notes | `m3` |
+| ALM, Glauert tip, 20 rev | `m3` (same directory as mesh M3, revolutions 1–20) |
+| ALM, Glauert tip, continuation (revs 21–23) | `ctrl` |
+| ALM, D&S tip, continuation (revs 21–23) | `ds_cont` |
+| ALM, Glauert tip + rotational augmentation, 20 rev | `ra` |
+| ASM, Glauert tip, 20 rev | `asm_g` |
+| ASM, D&S tip, superseded library | `asm_ds_pre` |
+| ALM, D&S tip, 20 rev | `t19_alm` |
+| ASM, D&S tip, 20 rev | `t19_asm` |
+| ALM, D&S tip, nacelle on / off (revs 24–26) | `nac_on`, `nac_off` |
+| finest mesh (snappy, 0.94 m) and its half-time-step check | "L3" / "M4" and "M5" in earlier notes; defined, never launched |
+| IEA-22 ALM, D&S tip | `iea22mw-l2-ds` |
+| **IEA configuration + near-tip correction**, ALM and ASM, 20 rev (pending) | `runs-v14/20rev-alm-v14`, `runs-v14/20rev-asm-v14` in the report worktree; Slurm jobs 11758817 (ALM, `sequana_cpu_bigmem`) and 11758818 (ASM, `sequana_cpu_bigmem_long`), about 12 h each. **Pending: no result exists in this draft** (§4.4) |
+
+## D.4 Generator commands
+
+All tables, figures and inline generated values of Sections 2 and 3 and of Appendices B and C are written by two generators that read run outputs and reference data **untracked and outside the repository checkout** (D.5). Both are read-only on the data roots, write only under `--out`, report a dataset that is not on disk instead of substituting a number, and refresh the marker blocks (`<!-- BEGIN table:NAME -->`, `<!-- BEGIN value:PATH|FMT -->`) of the Markdown files named by `--update-section`. A second run gives the same bytes. Run every command from the repository root of the report worktree; replace `<main checkout>` and `<tip-pitch worktree>` by the roots of D.5.
+
+Tests (synthetic fixtures, no run data):
+
+```sh
+python3 -m pytest turbinesFoam/tests/reportPhaseVI turbinesFoam/tests/reportIEA -q
+```
+
+Phase VI (Section 2 and App. B). `--update-section` is given once per file; `--strict` exits 1 when a dataset is missing; `--chordwise-cases` defaults to `S5,S7,S9,S10,H7`; `--tables-only` skips the figures; `--analysis-root` and `--experiment-root` default to the tracked analysis directory and the experiment archive of the worktree that holds the script:
+
+```sh
+python3 turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py \
+    --data-root <main checkout>/turbinesFoam/validation/phaseVI/runs \
+    --out docs/validation-report/figures/phasevi \
+    --update-section docs/validation-report/02-phasevi-validation.md \
+    --update-section docs/validation-report/appendix-b-phasevi.md \
+    --strict
+```
+
+`figures/phasevi/manifest.md` lists every dataset read, any missing dataset and the figure titles.
+
+IEA (Section 3 and App. C). `--update-section` is repeatable and writes every file or none. **The IEA generator takes two `--update-section` files, Section 3 and Appendix C.** `--store` is the tracked, corrected reference store of the report worktree (its `olaf-fvw` block is the 15-revolution OLAF run, App. C.7); without it the store is read from `<data-root>/analysis/spanwise-references.csv`. `--iea22-root` is the tracked `turbinesFoam/validation/iea22mw` of the report worktree:
+
+```sh
+python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
+    --data-root <main checkout>/turbinesFoam/validation/iea15mw \
+    --out docs/validation-report/figures/iea/ \
+    --t19-root <tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19 \
+    --iea22-root turbinesFoam/validation/iea22mw \
+    --iea22-runs <tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs \
+    --store turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv \
+    --update-section docs/validation-report/03-iea-numerical.md \
+    --update-section docs/validation-report/appendix-c-iea.md
+```
+
+`figures/iea/summary.json` holds every scalar quoted in Section 3; `figures/iea/data_availability.csv` lists the datasets found and those documented as lost. When the pending near-tip-correction runs finish (D.3), their results are added to Section 3 with this generator. The tools are registered in `turbinesFoam/validation/tools/README.md`.
+
+Never edit inside a marker block by hand; change the generator and regenerate. Figures are changed in the generator, never as image edits.
+
+## D.5 Data roots
+
+Run outputs are untracked and live outside the report worktree. `<main checkout>` is `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins`; `<tip-pitch worktree>` is `<main checkout>/.worktrees/tip-pitch`.
+
+| data | location |
+| --- | --- |
+| Phase VI production matrix and analysis outputs | `<main checkout>/turbinesFoam/validation/phaseVI/runs/` (`analysis-extension-m20-r20`, `analysis-extension-m20-r20-asm`, `analysis-extension`, `ab-results-20261022`, `t16t17-20261111`, `v13-matrix-compare`) |
+| Phase VI tracked analysis (BEM S curve, projection-width study, ASM deposition) | `turbinesFoam/validation/phaseVI/analysis/` of the report worktree |
+| Phase VI experiment tables | `turbinesFoam/validation/phaseVI/data/experiment/uae6-archive/` of the report worktree (extraction documented in its `PROVENANCE.md`; dataset [UAE6data]) |
+| Phase VI runs outside the main checkout (retained earlier definitions) | `<tip-pitch worktree>/turbinesFoam/validation/phaseVI/{runs-t5,runs-t5-fix,runs-t20,analysis/*}` and the run worktrees `.worktrees/{g1,g2,g3,v13,v14,v14b,v15,v15b}-runs` |
+| IEA-15 mesh series and Glauert-tip runs | `<main checkout>/turbinesFoam/validation/iea15mw/runs/` |
+| IEA-15 D&S 20-revolution runs | `<tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19/` |
+| IEA-15 OpenFAST/OLAF/BEM references | `<main checkout>/turbinesFoam/validation/iea15mw/reference/` (`olaf-15rev`, `bem-15rev`) |
+| IEA-15 reference store, blade table, polars | `turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv`, `data/iea15mw_blade.csv`, `data/polars/` (tracked) |
+| IEA-22 runs and references | `<tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs/`; tracked `turbinesFoam/validation/iea22mw/analysis/` |
+| pending near-tip-correction runs | `turbinesFoam/validation/iea15mw/runs-v14/` of the report worktree |
+| paper library, reference registry, OpenFAST checkout | `<main checkout>/turbinesFoam/articles/`, `REFERENCES.md`, `refs/openfast/` (untracked; OpenFAST v5.0.0) |
+
+Datasets not on disk are listed by the generators (`figures/phasevi/manifest.md`, `figures/iea/data_availability.csv`) and are never substituted; App. B.2 and C.2 state which were lost.

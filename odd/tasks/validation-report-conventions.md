@@ -40,7 +40,7 @@ App. B.1" (one short mark). Source-file paths of generated tables move to the ap
   **stalled** ≥ 13 m/s. Agreement words: "within criterion", "partly within criterion", "outside criterion".
 - Model definition: **production definition** (v1.4: point sampling, Dag–Sørensen tip correction, near-tip F_Cl correction,
   Glauert root, …) — version labels v1.0–v1.4 only in Appendix A and in one short summary table in §1.
-- IEA runs: **IEA configuration** = ring sampling (radius 3.3 m, 16 points), Dag–Sørensen tip, no F_Cl, older library for the
+- IEA runs: **IEA configuration** = ring sampling (radius 3.3 ε ≈ 12.3 m, 16 points), Dag–Sørensen tip, no F_Cl, older library for the
   mesh series. Never "v1.3-class" and never "v1.4" for them (M9). The F_Cl IEA runs (T9, Slurm 11758817/11758818) are
   "IEA configuration + near-tip correction"; their results arrive later.
 - Run names (`t19_alm`, `m3`, `asm_g`, `ra`, `asm_ds_pre`, `ctrl`, `ds_cont`, `M0..M3`, `L2`, `T19`) become descriptive labels
