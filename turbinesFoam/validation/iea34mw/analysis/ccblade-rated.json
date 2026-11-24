@@ -1,0 +1,29 @@
+{
+  "source": "performance_ccblade.dat (IEA-3.4-130-RWT repository, WISDEM/CCBlade)",
+  "wind_speed_ms": 9.812675420388173,
+  "rotor_speed_rpm": 11.558109469927391,
+  "pitch_deg": 0.0,
+  "tip_speed_ratio": 8.006260230549051,
+  "electrical_power_w": 3370000.0,
+  "aero_power_w": 3597850.1871018177,
+  "thrust_n": 627277.8066005413,
+  "aero_torque_nm": 2972539.6351603447,
+  "root_flap_moment_nm": 9029115.77053707,
+  "published": {
+    "cp": 0.4715653113013421,
+    "ct": 0.8067632947740724,
+    "cq": 0.05901635511018629,
+    "cp_electrical": 0.44169825074476027
+  },
+  "published_area_m2": 13183.56397306002,
+  "published_effective_radius_m": 64.78007986843994,
+  "published_area_from_thrust_m2": 13183.563973060018,
+  "package_radius_m": 64.90852112228899,
+  "package_area_m2": 13235.894633351105,
+  "air_density": 1.225,
+  "on_package_area": {
+    "cp": 0.4697008869617444,
+    "ct": 0.803573600606535,
+    "cq": 0.0586667024848296
+  }
+}
