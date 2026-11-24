@@ -58,6 +58,7 @@ Usage:
                      [--snappy-tower-z-max Z] [--snappy-tower-lateral-factor F]
                      [--snappy-wake-level-offset N]
                      [--start-from startTime|latestTime]
+                     [--near-tip-correction on|off]
                      [--flow-axis x|y] [--case-dir DIR] [--check]
 
 Force-kernel width: the rendered ``GaussianCoeffs/meshFactor`` (default 1.0)
@@ -81,6 +82,14 @@ test.
 Tip-loss models: ``endEffects`` (Glauert) and ``tipCorrection`` (Dag &
 Sorensen) are ALTERNATIVES modelling the same physics, run separately by the
 campaign. Both default to off, so no existing case changes.
+
+Near-tip correction (Model Definition v1.4): ``--near-tip-correction on`` (or
+``TURBINE_NEAR_TIP_CORRECTION=on``) renders the ``nearTipCorrection`` block
+(Trigaux et al. 2024, F_Cl only, Table C.3 3D, sigma = c/4) and copies the CSV
+to ``system/``. It composes with either tip-loss model and defaults to off. The
+function is derived for a steady rectangular NACA 0015 wing and read from the
+undeformed blade geometry once at start-up; see the iea15mw README for the
+caveats on this rotor.
 """
 
 from __future__ import annotations
@@ -252,6 +261,20 @@ TIP_CORRECTION_ENV = "TURBINE_TIP_CORRECTION"
 WAKE_TURNS_ENV = "TURBINE_WAKE_TURNS"
 WAKE_AZIMUTHAL_STEP_ENV = "TURBINE_WAKE_AZIMUTHAL_STEP"
 TIP_CORRECTION_EPSILON_ENV = "TURBINE_TIP_CORRECTION_EPSILON"
+
+#: Near-tip virtual-camber correction (Trigaux et al. 2024, JFM 989 A1; thesis
+#: App. C Table C.3, F_Cl only), Model Definition v1.4. ``off`` (the default)
+#: renders no block and no table, so every earlier render is byte-identical.
+#: ``on`` renders the ``nearTipCorrection`` block of ``axialFlowTurbineALSourceCoeffs``
+#: (read by ``actuatorLineSource.C``) and copies the committed table into the
+#: case (single source of truth: the Phase VI data directory).
+DEFAULT_NEAR_TIP_CORRECTION = "off"
+NEAR_TIP_CORRECTION_ENV = "TURBINE_NEAR_TIP_CORRECTION"
+NEAR_TIP_TABLE_SOURCE = (
+    PACKAGE.parent / "phaseVI" / "data" / "near-tip-functions" / "trigaux2024_tableC.csv"
+)
+#: Case-relative path (the solver resolves it against the case directory).
+NEAR_TIP_TABLE_CASE_PATH = "system/trigaux2024_tableC.csv"
 
 # --- Domain and mesh (ground-anchored, parametric) ---------------------------
 #: Horizontal mesh resolutions: cells across the rotor diameter.
@@ -1268,6 +1291,26 @@ def _tip_correction_block(
     )
 
 
+def _near_tip_block() -> str:
+    """Render the Trigaux near-tip ``nearTipCorrection`` block (F_Cl only).
+
+    Keys are the ones ``actuatorLineSource.C`` reads: ``active``, ``model``
+    (only ``TrigauxVirtualCamber`` is registered), ``table`` (a Trigaux CSV or a
+    two-column ``d/c, F_Cl`` file), ``kernel`` and ``sigmaOverC`` (the CSV block
+    selected; Model Definition v1.4 uses 3D, c/4).
+    """
+    return (
+        "        nearTipCorrection\n"
+        "        {\n"
+        "            active on;\n"
+        "            model TrigauxVirtualCamber;\n"
+        f'            table "{NEAR_TIP_TABLE_CASE_PATH}";\n'
+        '            kernel "3D";\n'
+        "            sigmaOverC 0.25;\n"
+        "        }\n"
+    )
+
+
 #: Nacelle STL written next to the blade STL when ``--nacelle on``.
 NACELLE_STL = "constant/triSurface/iea15mw_nacelle.stl"
 #: Air density [kg/m^3] for the nacelle source's SI contract (ISA sea level; the
@@ -1405,6 +1448,7 @@ def render_fv_options(
     tip_correction_epsilon: float = DEFAULT_TIP_CORRECTION_EPSILON,
     nacelle: bool = False,
     nacelle_tilt_deg: float | str | None = None,
+    near_tip_correction: str = DEFAULT_NEAR_TIP_CORRECTION,
 ) -> str:
     """The neutral-baseline ``axialFlowTurbineALSource``.
 
@@ -1447,6 +1491,11 @@ def render_fv_options(
             wake_azimuthal_step,
             tip_correction_epsilon,
         )
+    if near_tip_correction not in ("on", "off"):
+        raise ValueError(
+            f"near_tip_correction={near_tip_correction!r} must be 'on' or 'off'"
+        )
+    near_tip = "\n" + _near_tip_block() if near_tip_correction == "on" else ""
     surface_keys = ""
     if element_type == ASM_ELEMENT:
         strips = DEFAULT_N_CHORDWISE if n_chordwise is None else int(n_chordwise)
@@ -1564,7 +1613,7 @@ def render_fv_options(
         }}
 
 {rotational_augmentation_block}
-{end_effects}{tip_correction}
+{end_effects}{tip_correction}{near_tip}
         blades
         {{
             blade1
@@ -1951,6 +2000,7 @@ def outputs(
     decomp_n: str | None = None,
     nacelle: bool = False,
     nacelle_tilt_deg: float | str | None = None,
+    near_tip_correction: str = DEFAULT_NEAR_TIP_CORRECTION,
 ) -> dict[Path, str]:
     domain = _as_domain(domain)
     case_dir = Path(case_dir)
@@ -1993,6 +2043,7 @@ def outputs(
             tip_correction_epsilon=tip_correction_epsilon,
             nacelle=nacelle,
             nacelle_tilt_deg=nacelle_tilt_deg,
+            near_tip_correction=near_tip_correction,
         ),
         system / "fvOptions.ASM": render_fv_options(
             speed, rpm, pitch_deg, case_dir, n_elements, cone_angle,
@@ -2011,6 +2062,7 @@ def outputs(
             tip_correction_epsilon=tip_correction_epsilon,
             nacelle=nacelle,
             nacelle_tilt_deg=nacelle_tilt_deg,
+            near_tip_correction=near_tip_correction,
         ),
         system / "fvOptions.ASM-MESH": render_fv_options(
             speed, rpm, pitch_deg, case_dir, n_elements, cone_angle,
@@ -2030,6 +2082,7 @@ def outputs(
             tip_correction_epsilon=tip_correction_epsilon,
             nacelle=nacelle,
             nacelle_tilt_deg=nacelle_tilt_deg,
+            near_tip_correction=near_tip_correction,
         ),
         system / "fvOptions": render_fv_options(
             speed, rpm, pitch_deg, case_dir, n_elements, cone_angle,
@@ -2051,6 +2104,7 @@ def outputs(
             tip_correction_epsilon=tip_correction_epsilon,
             nacelle=nacelle,
             nacelle_tilt_deg=nacelle_tilt_deg,
+            near_tip_correction=near_tip_correction,
         ),
         system / "snappyHexMeshDict": render_snappy_dict(
             flow_axis,
@@ -2072,6 +2126,10 @@ def outputs(
     }
     for field in ("U", "p", "k", "omega", "nut"):
         rendered[zero / field] = render_field_uniform(speed, field, flow_axis)
+    if near_tip_correction == "on":
+        rendered[case_dir / NEAR_TIP_TABLE_CASE_PATH] = (
+            NEAR_TIP_TABLE_SOURCE.read_text(encoding="utf-8")
+        )
     return rendered
 
 
@@ -2357,6 +2415,13 @@ def resolve_tip_correction_active(cli_value: str | None = None) -> str:
     """Resolve ``tipCorrection.active`` (off omits the whole block)."""
     return _resolve_on_off(
         cli_value, TIP_CORRECTION_ENV, DEFAULT_TIP_CORRECTION_ACTIVE
+    )
+
+
+def resolve_near_tip_correction(cli_value: str | None = None) -> str:
+    """Resolve the near-tip F_Cl switch (off omits the block and the table)."""
+    return _resolve_on_off(
+        cli_value, NEAR_TIP_CORRECTION_ENV, DEFAULT_NEAR_TIP_CORRECTION
     )
 
 
@@ -2790,6 +2855,18 @@ def main(argv: list[str] | None = None) -> int:
             f"epsilon); explicit flag beats {TIP_CORRECTION_EPSILON_ENV}"
         ),
     )
+    parser.add_argument(
+        "--near-tip-correction",
+        choices=("on", "off"),
+        default=None,
+        help=(
+            "near-tip virtual-camber correction (Trigaux et al. 2024, F_Cl only: "
+            "cl x (1 - F_Cl) from the effective tip distance; Model Definition "
+            f"v1.4); effective default {DEFAULT_NEAR_TIP_CORRECTION}. `on` renders the "
+            "nearTipCorrection block and copies the Table C.3 CSV into "
+            f"{NEAR_TIP_TABLE_CASE_PATH}. Explicit flag beats {NEAR_TIP_CORRECTION_ENV}"
+        ),
+    )
     parser.add_argument("--case-dir", type=Path, default=DEFAULT_CASE_DIR)
     parser.add_argument(
         "--check",
@@ -2815,6 +2892,7 @@ def main(argv: list[str] | None = None) -> int:
         tip_effects = resolve_tip_effects(args.tip_effects)
         root_effects = resolve_root_effects(args.root_effects)
         tip_correction_active = resolve_tip_correction_active(args.tip_correction)
+        near_tip_correction = resolve_near_tip_correction(args.near_tip_correction)
         wake_turns = resolve_wake_turns(args.wake_turns)
         wake_azimuthal_step = resolve_wake_azimuthal_step(args.wake_azimuthal_step)
         tip_correction_epsilon = resolve_tip_correction_epsilon(
@@ -2900,6 +2978,7 @@ def main(argv: list[str] | None = None) -> int:
             decomp_n=decomp_n,
             nacelle=args.nacelle == "on",
             nacelle_tilt_deg=nacelle_tilt_deg_for(args.shaft_tilt),
+            near_tip_correction=near_tip_correction,
         )
     except (KeyError, ValueError) as exc:
         print(f"case generation error: {exc}", file=sys.stderr)
