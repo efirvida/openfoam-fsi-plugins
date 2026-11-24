@@ -141,9 +141,9 @@ Run configuration as parsed from each run's `fvOptions` is in the `tip/root trea
 
 ### 3.3.5 The reference models
 
-- **OpenFAST AeroDyn BEM** (`Wake_Mod 1`): blade-element momentum with Prandtl tip and hub loss, tangential induction, dynamic BEMT [OpenFAST-AeroDyn-docs].
-- **OpenFAST AeroDyn with OLAF** (`Wake_Mod 3`): the free-vortex wake of OLAF; the blade is a lifting line coupled to vortex lattice and wake panels, so no tip-loss factor is applied to the loads [Shaler2020; OpenFAST-OLAF-docs]. 15 revolutions at dt = 0.005 s (`TMax` 120 s), `nNWPanel 524`, 131 free near-wake panels, wake propagation step `DTfvw` 0.27 s, age-based wake regularisation.
-- **CCBlade**: the BEM code used for the committed spanwise BEM block (rated point, shear 0, precone 4 deg, self-check cp 0.49098 / C_T 0.79341 stored in `analysis/spanwise-references.csv`); the BEM solution method is that of [Ning2013].
+- **OpenFAST AeroDyn BEM** (`Wake_Mod 1`): blade-element momentum with Prandtl tip and hub loss, tangential induction, dynamic BEMT [OpenFAST-AD].
+- **OpenFAST AeroDyn with OLAF** (`Wake_Mod 3`): the free-vortex wake of OLAF; the blade is a lifting line coupled to vortex lattice and wake panels, so no tip-loss factor is applied to the loads [Shaler2020; OpenFAST-OLAF]. 15 revolutions at dt = 0.005 s (`TMax` 120 s), `nNWPanel 524`, 131 free near-wake panels, wake propagation step `DTfvw` 0.27 s, age-based wake regularisation.
+- **CCBlade**: the BEM code used for the committed spanwise BEM block (rated point, shear 0, precone 4 deg, self-check cp 0.49098 / C_T 0.79341 stored in `analysis/spanwise-references.csv`); the BEM solution method is that of [Ning2014].
 - **WISDEM**: the published rotor-performance table of [Gaertner2020].
 
 The OpenFAST references are **not identical** to the CFD cases. They carry a 6 deg shaft tilt, a potential-flow tower influence and tower shadow, and the Beddoes-Leishman unsteady-aerodynamics model `UA_Mod 3`; the CFD cases have no tilt and quasi-steady polars (and an actuator-line tower). Reading from the input files of `reference/bem-15rev` and `reference/olaf-15rev` (the BEM rotor row below comes from an earlier BEM run at 10.59 m/s and 7.56 rpm selected by `make_olaf_reference.py`; its own input files were not checked here):
@@ -634,18 +634,4 @@ Reading: turbinesFoam ALM is a valid *thrust and normal-load* solver for an IEA-
 
 ### References used
 
-- **[Gaertner2020]** E. Gaertner et al., "Definition of the IEA 15-Megawatt Offshore Reference Wind Turbine", NREL/TP-5000-75698 (2020). DOI 10.2172/1603478. (`REFERENCES.md`)
-- **[Zahle2024]** F. Zahle, A. Barlas, K. Lonbaek, P. Bortolotti, D. Zalkind, L. Wang, C. Labuschagne, L. Sethuraman, G. Barter, "Definition of the IEA Wind 22-Megawatt Offshore Reference Wind Turbine", DTU Wind Energy Report (2024). DOI 10.11581/dtu.00000317. (`REFERENCES.md`)
-- **[Shaler2020]** K. Shaler, E. Branlard, A. Platt, "OLAF User's Guide and Theory Manual", NREL/TP-5000-75959 (2020). (`REFERENCES.md`)
-- **[OpenFAST-AeroDyn-docs]** OpenFAST documentation, AeroDyn user guide (`refs/openfast/docs/source/user/aerodyn/{input,introduction,modeling}.rst`: Prandtl tip and hub loss switches, BEM options).
-- **[OpenFAST-OLAF-docs]** OpenFAST documentation, OLAF theory (`refs/openfast/docs/source/user/aerodyn-olaf/OLAFTheory.rst`: lifting-line blade, vortex lattice and wake panels, regularisation).
-- **[Ning2013]** S. A. Ning, "A simple solution method for the blade element momentum equations with guaranteed convergence", *Wind Energy* (2013), DOI 10.1002/we.1636 (`turbinesFoam/articles/ning2013.pdf`; that CCBlade implements this method is the author's description in the repository recipe, not checked in the paper text).
-- **[DagSorensen2020]** K. O. Dag, J. N. Sorensen, "A new tip correction for actuator line computations", *Wind Energy* 23(2):148-160 (2020). DOI 10.1002/we.2419. (`REFERENCES.md`)
-- **[GlauertPrandtl]** Prandtl-type tip and hub loss factor used as `endEffectsModel Glauert`; primary source not identified (`REFERENCES.md`).
-- **[DuSelig1998]** Z. Du, M. S. Selig, "A 3-D stall-delay model for horizontal axis wind turbine performance prediction", AIAA-98-0021 (1998). DOI 10.2514/6.1998-21. (`REFERENCES.md`)
-- **[Trigaux2024]** F. Trigaux, T. Villeneuve, G. Dumas, G. Winckelmans, "Near-tip correction functions for the actuator line method to improve the predicted lift and drag distributions", *J. Fluid Mech.* 989, A1 (2024). DOI 10.1017/jfm.2024.461. (`REFERENCES.md`)
-- **[YangSotiropoulos2018]** X. Yang, F. Sotiropoulos, "A new class of actuator surface models for wind turbines", *Wind Energy* (2018). DOI 10.1002/we.2162. (`REFERENCES.md`)
-- **[Massie2019]** L. Massie, P. Ouro, T. Stoesser, Q. Luo, "An Actuator Surface Model to Simulate Vertical Axis Turbines", *Energies* 12(24):4741 (2019). DOI 10.3390/en12244741. (`REFERENCES.md`)
-- **[Miroux2024]** M. Miroux, "CFD Simulation of a Large Floating Offshore Wind Turbine (FOWT): Hydrodynamic and Aerodynamic Analysis of the IEA 15MW Wind Turbine Mounted on the VolturnUS-S Floating Platform using OpenFOAM", MSc thesis, Delft University of Technology, 2024; Table 4.5 (`turbinesFoam/articles/Msc_thesis_Mathis_Miroux_final_draft.pdf`; aerodynamics with the turbinesFoam package, p. 4).
-- **[Yi2026]** C. Yi, S. Fu, S. Jia, S. Yan, H. Yang, H. Zhu, "Aerodynamic modeling and wake characterization of a 15-MW offshore wind turbine: Insights from blade-resolved URANS simulations", *Applied Ocean Research* 167 (2026) 104935. DOI 10.1016/j.apor.2026.104935.
-- **[deOliveira2023]** M. de Oliveira, L. S. P. da Silva, R. Puraca, B. Carmo, "CFD investigation of the IEA offshore 15 MW reference wind turbine performance in full scale: a temporal discretization analysis", OMAE2023-105084, ASME 2023 International Conference on Ocean, Offshore and Arctic Engineering, Melbourne, 11-16 June 2023 (draft version, `turbinesFoam/articles/OMAE2023_105084_*.pdf`; §4.1).
+Every bracketed key in this section is defined in [references.md](references.md), the consolidated bibliography of the report (full citation, DOI, library file and what was checked for each work). Works the text relies on but whose PDF is not in the paper library are listed there under *Missing from library*.

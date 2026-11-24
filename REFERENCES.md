@@ -152,6 +152,11 @@ on the Robustness of the Actuator Line Method", *Wind Energy* (online 2024-12-12
 "Unsteady Aerodynamics Experiment Phase VI: Wind Tunnel Test Configurations and Available Data Campaigns",
 NREL/TP-500-29955 (2001). DOI 10.2172/15000240.
 
+**[UAE6data]** National Wind Technology Center, "NWTC Unsteady Aerodynamics Experiment Phase VI wind-tunnel test
+statistics" (sheet `ldsmean` of `wt_loads_statistics.xls`), A2E Wind Data Hub. DOI 10.21947/WDH-DAP/1910052.
+A dataset, not a paper; the extraction is documented in `turbinesFoam/validation/phaseVI/data/experiment/PROVENANCE.md`.
+- Used in: `docs/validation-report/02-phasevi-validation.md` (measured loads of sequences S and H).
+
 **[Gaertner2020]** E. Gaertner et al., "Definition of the IEA 15-Megawatt Offshore Reference Wind Turbine",
 NREL/TP-5000-75698 (2020). DOI 10.2172/1603478.
 
@@ -165,6 +170,16 @@ Somers1997 (NREL/SR-440-6918), Ramsay1995 (NREL/TP-442-7817) and Simms2001: not 
 
 **[Shaler2020]** K. Shaler, E. Branlard, A. Platt, "OLAF User's Guide and Theory Manual", NREL/TP-5000-75959
 (2020). No DOI.
+
+**[OpenFAST-AD]** OpenFAST documentation, AeroDyn (steady BEM after Ning (2014), DOI 10.1002/we.1636, `Wake_Mod`, `TipLoss`/`HubLoss`, `UA_Mod`):
+`docs/source/user/aerodyn/{theory,input,theory_ua,introduction,modeling}.rst` of the OpenFAST reference checkout
+(v5.0.0, commit 2895884; `refs/openfast/`, untracked). No DOI.
+- Used in: `docs/validation-report/` sections 01-03 (BEM reference formulation and OpenFAST reference runs).
+
+**[OpenFAST-OLAF]** OpenFAST documentation, OLAF (lifting-line circulation, vortex lattice and wake panels, regularisation):
+`docs/source/user/aerodyn-olaf/{OLAFTheory,Introduction}.rst` of the same checkout; the user's guide and theory manual is
+[Shaler2020]. No DOI.
+- Used in: `docs/validation-report/` sections 01 and 03.
 
 **[Bachant2016]** P. Bachant, A. Goude, M. Wosnik, "Actuator line modeling of vertical-axis turbines",
 arXiv:1605.01449 (2016). turbinesFoam Zenodo DOI not retrieved (not verified).

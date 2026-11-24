@@ -4,6 +4,31 @@
 
 ### Features
 
+#### Validation report of the ALM and ASM (v1.4) with two reproducible figure/table generators
+
+**Files:** `docs/validation-report/{README,references,01-models,02-phasevi-validation,03-iea-numerical}.md`,
+`docs/validation-report/figures/{phasevi,iea}/`, `turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py`,
+`turbinesFoam/validation/iea15mw/scripts/report_iea.py`, `turbinesFoam/tests/reportPhaseVI/`, `turbinesFoam/tests/reportIEA/`,
+`turbinesFoam/validation/tools/README.md`, `REFERENCES.md`.
+
+**Problem:** the evidence that the ALM and the no-mesh ASM are a valid HAWT flow solver, and where they stop being one, was
+spread over `odd/tasks/` notes and run directories, several of them since deleted (cleanups of 2026-10-09 and 2026-11-17), and
+not referenced to the literature; there was no single document, and no tool that regenerated its numbers, for the thesis
+advisor or for a publication-gap analysis.
+
+**Fix:** `docs/validation-report/` holds the report: `01-models.md` (formulation, tip/root treatment, version history,
+comparison with AeroDyn BEM, OLAF and SOWFA), `02-phasevi-validation.md` (NREL Phase VI sequences S and H) and
+`03-iea-numerical.md` (IEA 15 MW and 22 MW against OpenFAST BEM/OLAF and CCBlade), a `README.md` with abstract, validity range,
+limitations and conclusions, and `references.md` (one canonical key per work, *Missing from library*). `reportPhaseVI.py` and
+`report_iea.py` write the figures (`figures/*/*.png`), tables (`*.md`, `*.csv`) and, for IEA, `summary.json`, and refresh in place
+the `<!-- BEGIN table:NAME -->` / `value:PATH|FMT` marker blocks of sections 02 and 03, so no number of those sections is typed
+by hand; both are read-only on the untracked data roots, list datasets that are missing instead of substituting numbers, and are
+tested on synthetic fixtures. The report states the negative findings: Phase VI stall (power -30.6 to -85.8 % above 10 m/s),
+IEA-15 ALM cp above the OLAF/BEM reference range (+6.1 % over the reported OLAF value), the ASM-over-ALM offset on IEA-15 (+7 %),
+the committed `olaf-fvw` reference block imported from a 4-revolution run, and the datasets lost in the cleanups. The asm-mesh
+variant is out of scope (discarded 2026-11-24). `REFERENCES.md` gains `[UAE6data]`, `[OpenFAST-AD]` and `[OpenFAST-OLAF]`; the
+two generators are registered in `turbinesFoam/validation/tools/README.md`. No solver, library or case-generator code changes.
+
 #### Stale ASM-mesh frame note removed from the alm/asm Phase VI report
 
 **Files:** `turbinesFoam/validation/phaseVI/scripts/comparePhaseVI.py`, `turbinesFoam/tests/test_phasevi_compare.py`.

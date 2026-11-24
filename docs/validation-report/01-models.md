@@ -26,7 +26,7 @@ decision on 2026-11-24** (`odd/tasks/validation-report.md` L1, S6; `odd/tasks/as
 nor evaluated in this report.
 
 **Evidence convention.** `code:` pointers are `file:line` in this worktree; `evidence:` pointers are `odd/tasks/*.md` log entries
-(`L<n>`) or `CHANGELOG.md` sections. References are bracketed keys, defined in "References used" at the end.
+(`L<n>`) or `CHANGELOG.md` sections. References are bracketed keys, defined in [references.md](references.md).
 
 **Notation.**
 
@@ -62,7 +62,7 @@ The sign follows the code comment "forceField is opposite forceVector" (`code: a
 reaction of the blade force on the fluid, and the source enters the equation as `eqn += forceField_`
 (`code: actuatorLineSource.C:1108`). This is the actuator line concept of Sørensen and Shen, used here through its
 description in [Jha2014] (Sec. 2.1, Eqs. 2-3) and [Churchfield2017]; the original paper is not in the library
-(see "Missing from library"). The implementation lineage of the library functions (interpolation, Gaussian projection, vector
+(see "Missing from library" in references.md). The implementation lineage of the library functions (interpolation, Gaussian projection, vector
 rotation) is NREL's SOWFA, as stated by [Liu2022] and [Yu2018]; the code base started as turbinesFoam [Bachant2016].
 
 ### 1.2 The Gaussian projection kernel
@@ -167,7 +167,7 @@ $C_l(\alpha)$, $C_d(\alpha)$ are read from the tabulated polar by linear interpo
 `code: profileData.C:630-650`). The Phase VI polar is the OSU S809 table at $Re=10^{6}$ with **total** drag
 (`data/polars/S809_OSU_Re1M_total.dat`); the cylinder placeholder `((-180 0 1.1 0) (180 0 1.1 0))` is used at the root and for the hub
 (`turbinesFoam/validation/phaseVI/tools/generate_case.py:926-933`). The polar originates from the S809 wind-tunnel database named in [Hand2001]
-(the primary polar report, Ramsay et al. 1995, is not in the library; see "Missing from library").
+(the primary polar report, Ramsay et al. 1995, is not in the library; see "Missing from library" in references.md).
 
 A single-Re table with a declared reference $Re$ is rescaled by `profileData::updateRe` (`code: profileData.C:690-745`):
 
@@ -528,7 +528,7 @@ in both it is the origin of the tip error that has to be corrected or tolerated.
 
 ## 7. Limits of the formulation as implemented
 
-1. **Attached flow only.** The production definition is validated for attached flow (Phase VI up to about 8 m/s; 9-10 m/s depends on the inboard stall). Above that the polar is the leading limit; $F_{Cl}$ is a fixed factor of $C_l$ derived for $\alpha=3$-$7^\circ$ and is an extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off side by side
+1. **Attached flow only.** The production definition is validated for attached flow (Phase VI 5-7 m/s, power, torque and thrust within 10 % for S and H; 8-10 m/s only partially, as the inboard stall develops; see Table 2.24 in [02-phasevi-validation.md](02-phasevi-validation.md)). Above that the polar is the leading limit; $F_{Cl}$ is a fixed factor of $C_l$ derived for $\alpha=3$-$7^\circ$ and is an extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off side by side
    (`odd/tasks/validation-model-definition-v1-4-record.md`; numbers in section 02).
 2. **Root.** No 3-D rotational (stall-delay) model is active, so the inboard station is over-predicted in attached flow and under-predicted once the root stalls; it is documented, not tuned, and out of scope for FSI loads (`odd/tasks/tip-model-analysis.md` S4).
 3. **Tip.** The Dag–Sørensen correction assumes a prescribed, axisymmetric helical wake and disables itself in yawed or tilted flow (`axialFlowTurbineALSource.C:918-925`); $F_{Cl}$ was derived on a steady translating wing with a 2-D or 3-D mollification of $\sigma=c/4$ and is evaluated once from the undeformed
@@ -562,53 +562,4 @@ it differs in the tip model (induction restoration and a near-tip lift factor in
 
 ### References used
 
-Keys follow the paper library `turbinesFoam/articles/` (file in parentheses), the registry `REFERENCES.md` (marked *registry*), or the OpenFAST documentation under `refs/openfast/docs/`. Details were checked against the library text where noted.
-
-- **[Troldborg2008]** N. Troldborg, *Actuator Line Modeling of Wind Turbine Wakes*, PhD thesis, Technical University of Denmark, June 2008 (`niels_troldborg.pdf`, `Thesis.pdf`). Checked: $\epsilon=2\Delta r$ choice, Sec. 3.2.
-- **[Jha2014]** P. K. Jha, M. J. Churchfield, P. J. Moriarty, S. Schmitz, "Guidelines for Volume Force Distributions Within Actuator Line Modeling of Wind Turbines on Large-Eddy Simulation-Type Grids", *J. Sol. Energy Eng.* 136(3):031003 (2014), DOI 10.1115/1.4026252 (`sol_136_03_031003.pdf`). Checked: Sec. 2.1 (Eqs. 2-3, point sampling at the element centre), Sec. 3.3 ($\epsilon/c=0.25$, $\epsilon/\Delta_{grid}\gtrsim4$), Eq. 9.
-- **[Churchfield2017]** M. Churchfield, S. Schreck, L. A. Martínez-Tossas, C. Meneveau, P. R. Spalart, "An Advanced Actuator Line Method for Wind Energy Applications and Beyond", NREL preprint, AIAA SciTech 2017 (`67611.pdf`). Checked: point sampling as the common practice, isotropic Gaussian of fixed width, Phase VI application.
-- **[Mohammadi2024]** M. M. Mohammadi, H. Olivares-Espinosa, G. P. Navarro Diaz, S. Ivanell, "An actuator sector model for wind power applications: a parametric study", *Wind Energy Sci.* 9:1305-1321 (2024), DOI 10.5194/wes-9-1305-2024 (`Mohammadi2024_actuator-sector-model-parametric.pdf`). Checked: Shen/Glauert corrections applied to lift and drag coefficients; SOWFA root loss; Eqs. 7-9.
-- **[Shen2005]** W. Z. Shen, R. Mikkelsen, J. N. Sørensen, C. Bak, "Tip loss corrections for wind turbine computations", *Wind Energy* 8(4):457-475 (2005), DOI 10.1002/we.153 (`Wind Energy - 2005 - Shen - Tip loss corrections ….pdf`). Checked: $c_1\approx0.125$, $c_2=21$, shift 0.1 (Eq. 26).
-- **[DagSorensen2020]** K. O. Dağ, J. N. Sørensen, "A new tip correction for actuator line computations", *Wind Energy* 23(2):148-160 (2020), DOI 10.1002/we.2419 (`Wind Energy - 2019 - Dağ - A new tip correction ….pdf`). Checked: Eqs. 15, 17-19, 21-27, wake of two revolutions at 2$^\circ$.
-- **[Trigaux2024Thesis]** F. Trigaux, *Scale-resolved aero-servo-elastic simulation of large wind turbines using the actuator line method*, PhD thesis, UCLouvain, 2024 (`thesis_FTrigaux_2024.pdf`). Checked: Eqs. 3.17-3.18, 3.22-3.23, 3.29-3.32, App. C Tables C.2-C.3, the "not sufficient" statement of the Ch. 3 introduction.
-- **[Trigaux2024]** F. Trigaux, T. Villeneuve, G. Dumas, G. Winckelmans, "Near-tip correction functions for the actuator line method to improve the predicted lift and drag distributions", *J. Fluid Mech.* 989, A1 (2024), DOI 10.1017/jfm.2024.461 (*registry*; PDF not in the library, content as Ch. 3 of the thesis).
-- **[MartinezTossas2017]** L. A. Martínez-Tossas, M. J. Churchfield, C. Meneveau, "Optimal smoothing length scale for actuator line models of wind turbine blades based on Gaussian body force distribution", *Wind Energy* 20:1083-1096 (2017), DOI 10.1002/we.2081 (`Wind Energy - 2017 - Martínez-Tossas - Optimal smoothing length scale ….pdf`). Checked: optimum $0.14c$ symmetric airfoil; drag-force nonlinearity relation (Eqs. 19-21).
-- **[MartinezTossas2019]** L. A. Martínez-Tossas, C. Meneveau, "Filtered lifting line theory and application to the actuator line model", *J. Fluid Mech.* 863:269-292 (2019), DOI 10.1017/jfm.2018.994 (`Sci-Hub. _ ,.pdf`).
-- **[MartinezTossas2023]** L. A. Martínez-Tossas, P. Sakievich, M. J. Churchfield et al., "Generalized filtered lifting line theory for arbitrary chord lengths and application to wind turbine blades", *Wind Energy* (2023), DOI 10.1002/we.2872 (`Wind Energy - 2023 - Martínez-Tossas - Generalized ….pdf`; volume not verified).
-- **[Caprace2019]** D.-G. Caprace, P. Chatelain, G. Winckelmans, "Lifting line with various mollifications: theory and application to an elliptical wing", *AIAA J.* (2019) (`main_AIAA.pdf`, preprint; volume and pages from `odd/tasks/tip-model-analysis.md` L7, not re-verified in the PDF).
-- **[MeyerForsting2019]** A. R. Meyer Forsting, G. R. Pirrung, N. Ramos-García, "A vortex-based tip/smearing correction for the actuator line", *Wind Energy Sci.* 4:369-383 (2019), DOI 10.5194/wes-4-369-2019 (`wes-4-369-2019.pdf`). Checked: abstract.
-- **[Kleine2023]** V. G. Kleine, A. Hanifi, D. S. Henningson, "Non-iterative vortex-based smearing correction for the actuator line method", *J. Fluid Mech.* 961, A29 (2023), DOI 10.1017/jfm.2023.237 (`non-iterative-vortex-based-smearing-correction-….pdf`, `2206.05448v3.pdf`). Checked: abstract.
-- **[Xie2021]** S. Xie, "An actuator-line model with Lagrangian-averaged velocity sampling and piecewise projection for wind turbine simulations", *Wind Energy* (2021), DOI 10.1002/we.2619 (`Wind Energy - 2021 - Xie ….pdf`).
-- **[Muscari2024]** C. Muscari, P. Schito, A. Viré, A. Zasso, J. W. van Wingerden, "The effective velocity model: an improved approach to velocity sampling in actuator line models", *Wind Energy* 27:447-462 (2024), DOI 10.1002/we.2894 (`Wind Energy - 2024 - Muscari ….pdf`; author list as printed on the title page, not re-verified in full).
-- **[Zormpa2024]** M. Zormpa, F. Zilic de Arcos, X. Chen, C. R. Vogel, R. H. J. Willden, "The effect of flow sampling on the robustness of the actuator line method", *Wind Energy* 28:e2965 (2025), DOI 10.1002/we.2965 (`Wind Energy - 2024 - Zormpa ….pdf`).
-- **[Jost2018]** E. Jost, L. Klein, H. Leipprand, T. Lutz, E. Krämer, "Extracting the angle of attack on rotor blades from CFD simulations", *Wind Energy* 21:807-822 (2018) (`Wind Energy - 2018 - Jost ….pdf`). Checked: abstract.
-- **[Massie2019]** L. Massie, P. Ouro, T. Stoesser, Q. Luo, "An Actuator Surface Model to Simulate Vertical Axis Turbines", *Energies* 12(24):4741 (2019), DOI 10.3390/en12244741 (`Oura Barba P - An actuator surface ....pdf`). Checked: Eq. 13 and the $\epsilon$ sentence; force "distributed evenly across the actuator points describing the chord-line".
-- **[YangSotiropoulos2018]** X. Yang, F. Sotiropoulos, "A new class of actuator surface models for wind turbines", *Wind Energy* (2018), DOI 10.1002/we.2162, arXiv:1702.02108v4 (`1702.02108v4.pdf`). Checked: Eqs. 4-8, 17-18 (volume and pages not verified; *registry*).
-- **[Shen2007]** W. Z. Shen, J. N. Sørensen, J. H. Zhang, "Actuator surface model for wind turbine flow computations", *Proc. European Wind Energy Conference 2007* (`proceeding_shen.pdf`). Checked: Sec. 3.2 empirical chordwise force distribution from XFOIL pressure differences.
-- **[Kim2015]** T. Kim, S. Oh, K. Yee, "Improved actuator surface method for wind turbine application", *Renewable Energy* 76:16-26 (2015), DOI 10.1016/j.renene.2014.11.002 (`1-s2.0-S0960148114007162-main.pdf`). Checked: abstract.
-- **[Santoni2024]** C. Santoni, F. Sotiropoulos, A. Khosronejad, "A comparative analysis of actuator-based turbine structure parametrizations for high-fidelity modeling of utility-scale wind turbines under neutral atmospheric conditions", *Energies* 17(3):753 (2024), DOI 10.3390/en17030753 (`energies-17-00753.pdf`). Checked: abstract, mean power discrepancy 0.3 %.
-- **[Liu2022]** L. Liu, L. Franceschini, D. F. Oliveira et al., "Evaluating the accuracy of the actuator line model against blade element momentum theory in uniform inflow", *Wind Energy* 25:1046-1059 (2022) (`Wind Energy - 2022 - Liu ….pdf`). Checked: turbinesFoam functions adapted from SOWFA.
-- **[Yu2018]** Z. Yu, X. Zheng, Q. Ma, "Study on actuator line modeling of two NREL 5-MW wind turbine wakes", *Appl. Sci.* 8:434 (2018) (`applsci-08-00434.pdf`). Checked: SOWFA description and turbinesFoam lineage.
-- **[Hand2001]** M. M. Hand et al., "Unsteady Aerodynamics Experiment Phase VI: Wind Tunnel Test Configurations and Available Data Campaigns", NREL/TP-500-29955 (2001), DOI 10.2172/15000240 (`29955.pdf`). Checked: pitch definition (p. 20), S809 airfoil.
-- **[Moriarty2005]** P. J. Moriarty, A. C. Hansen, "AeroDyn Theory Manual", NREL/TP-500-36881 (2005) (`36881.pdf`). Checked: Prandtl tip-loss Eqs. 7-8.
-- **[Ning2014]** S. A. Ning, "A simple solution method for the blade element momentum equations with guaranteed convergence", *Wind Energy* (2014), DOI 10.1002/we.1636 (`ning2013.pdf`; volume and pages not re-verified).
-- **[OpenFAST-AD]** OpenFAST documentation, AeroDyn: `refs/openfast/docs/source/user/aerodyn/theory.rst`, `input.rst`, `theory_ua.rst` (v5-era). Checked: BEM formulation after [Ning2014], `TipLoss`/`HubLoss`, `Skew_Mod`, DBEMT, `UA_Mod`.
-- **[OpenFAST-OLAF]** OpenFAST documentation, OLAF: `refs/openfast/docs/source/user/aerodyn-olaf/OLAFTheory.rst`, `Introduction.rst` (the OLAF user's guide and theory manual, [Shaler2020] in *registry*). Checked: lifting-line circulation, $C_l$-based iteration, Lagrangian filaments, regularisation.
-- **[OuakkiArbaoui2023]** Y. Ouakki, A. Arbaoui, "Verification, calibration, and validation of stall delay models using NREL phase VI and MEXICO data", *J. Renew. Sustain. Energy*, DOI 10.1063/5.0104437 (`JRSE22-AR-00883-1d.pdf`).
-- **[BurgosTafur2020]** B. S. Burgos Tafur et al., "On the calibration of rotational augmentation models for wind turbine load estimation by means of CFD simulations", *Acta Mech. Sin.* 36(2):306-319 (2020), DOI 10.1007/s10409-020-00949-0 (`Sci-Hub. _ 2,.pdf`). Checked: abstract (Chaviaropoulos–Hansen baseline).
-- **[DuSelig1998]** Z. Du, M. S. Selig, "A 3-D stall-delay model for horizontal axis wind turbine performance prediction", AIAA-98-0021 (1998), DOI 10.2514/6.1998-21 (*registry*; equations used as transcribed in [OuakkiArbaoui2023]).
-- **[LeishmanBeddoes1989]** J. G. Leishman, T. S. Beddoes, "A Semi-Empirical Model for Dynamic Stall", *J. Am. Helicopter Soc.* 34(3):3-17 (1989), DOI 10.4050/jahs.34.3 (*registry*).
-- **[Bachant2016]** P. Bachant, A. Goude, M. Wosnik, "Actuator line modeling of vertical-axis turbines", arXiv:1605.01449 (2016) (*registry*; Zenodo DOI not verified).
-
-### Missing from library
-
-References that the text relies on, or that a reader will expect, but whose PDF is **not** in `turbinesFoam/articles/`. None of the claims above depends on their content except where marked "second-hand".
-
-1. **Sørensen and Shen (2002)**, the original actuator line paper ("Numerical modeling of wind turbine wakes", *J. Fluids Eng.* — bibliographic details to be confirmed). Used only second-hand, through [Jha2014] and [Churchfield2017].
-2. **Churchfield et al. (2012)**, "A Large-Eddy Simulation of Wind-Plant Aerodynamics", 50th AIAA Aerospace Sciences Meeting, DOI 10.2514/6.2012-537: the SOWFA ALM description. The citation is taken from the reference list of [Mohammadi2024]; no claim in the SOWFA column rests on this paper directly. A SOWFA user manual or the NREL SOWFA documentation would also be useful for dynamic stall and tower/nacelle models of SOWFA, which the library sources do not cover.
-3. **Trigaux et al. (2024), JFM 989, A1** (near-tip correction functions): PDF absent; its Ch. 3 content is in [Trigaux2024Thesis].
-4. **Prandtl (tip loss) and Glauert (1935)** primary sources: only through [Shen2005] and [Moriarty2005]; `REFERENCES.md` records "[GlauertPrandtl]: primary source not identified".
-5. **Chaviaropoulos and Hansen (2000)**, **Du and Selig (1998)**, **Lindenburg (2004)**, **Leishman and Beddoes (1989)**: registry entries only, no PDFs; the rotational-augmentation and dynamic-stall equations were not re-verified against the originals here (Du–Selig through [OuakkiArbaoui2023]).
-6. **Ramsay et al. (1995)** (NREL/TP-442-7817) and **Somers (1997)** (NREL/SR-440-6918), the S809 airfoil and OSU polar sources: listed as not verified in `REFERENCES.md`.
-7. **Shaler, Branlard, Platt (2020)**, the OLAF user's guide and theory manual (NREL/TP-5000-75959): the OpenFAST documentation under `refs/openfast/docs/` is used instead.
-8. **Simms et al. (2001)**, the NREL blind comparison of Phase VI predictions: needed to position this ALM/ASM among published Phase VI computations (the evidence register records it as "NOT in `articles/`").
+Every bracketed key in this section is defined in [references.md](references.md), the consolidated bibliography of the report (full citation, DOI, library file and what was checked for each work). Works the text relies on but whose PDF is not in the paper library are listed there under *Missing from library*.

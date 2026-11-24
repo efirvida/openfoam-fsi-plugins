@@ -463,7 +463,7 @@ data; power increases monotonically with the projection width in this study.*
 ### 2.4.4 Context: the OpenFAST AeroDyn BEM
 
 As a code-to-code reference the same operating points were run with the OpenFAST AeroDyn blade-element-momentum model
-(steady BEM, `Wake_Mod = 1` [OpenFASTdocs]) with the v1.3 blade inputs (tip-pitch reference geometry) and the OpenFAST
+(steady BEM, `Wake_Mod = 1` [OpenFAST-AD]) with the v1.3 blade inputs (tip-pitch reference geometry) and the OpenFAST
 v5.0.0 binary of record (`turbinesFoam/validation/phaseVI/analysis/aerodyn-verification/README.md`; installation verified
 against the r-test suite). It is not part of the v1.4 comparison; it indicates what a steady engineering model achieves
 with the same airfoil data:
@@ -1079,14 +1079,4 @@ the retained data used here. ASM-mesh outputs exist in the data root and are del
 
 ### References used
 
-- **[Hand2001]** M. M. Hand, D. A. Simms, L. J. Fingersh, D. W. Jager, J. R. Cotrell, S. Schreck, S. M. Larwood, "Unsteady Aerodynamics Experiment Phase VI: Wind Tunnel Test Configurations and Available Data Campaigns", NREL/TP-500-29955 (2001). DOI 10.2172/15000240. (Local copy `turbinesFoam/articles/29955.pdf`; `REFERENCES.md`.)
-- **[UAE6data]** National Wind Technology Center, "NWTC Unsteady Aerodynamics Experiment Phase VI wind-tunnel test statistics" (sheet `ldsmean` of `wt_loads_statistics.xls`), A2E Wind Data Hub. DOI 10.21947/WDH-DAP/1910052. (`turbinesFoam/validation/phaseVI/data/experiment/PROVENANCE.md`.)
-- **[DagSorensen2020]** K. O. Dag, J. N. Sorensen, "A new tip correction for actuator line computations", *Wind Energy* 23(2):148-160 (2020). DOI 10.1002/we.2419. (`REFERENCES.md`.)
-- **[Trigaux2024]** F. Trigaux, T. Villeneuve, G. Dumas, G. Winckelmans, "Near-tip correction functions for the actuator line method to improve the predicted lift and drag distributions", *J. Fluid Mech.* 989, A1 (2024). DOI 10.1017/jfm.2024.461. (`REFERENCES.md`; thesis eq. 3.17-3.31, App. C.)
-- **[Shen2005]** W. Z. Shen, R. Mikkelsen, J. N. Sorensen, C. Bak, "Tip loss corrections for wind turbine computations", *Wind Energy* 8(4):457-475 (2005). DOI 10.1002/we.153. (`REFERENCES.md`.)
-- **[DuSelig1998]** Z. Du, M. S. Selig, "A 3-D stall-delay model for horizontal axis wind turbine performance prediction", AIAA-98-0021, 1998 ASME Wind Energy Symposium. DOI 10.2514/6.1998-21. (`REFERENCES.md`.)
-- **[ChaviaropoulosHansen2000]** P. K. Chaviaropoulos, M. O. L. Hansen, "Investigating Three-Dimensional and Rotational Effects on Wind Turbine Blades by Means of a Quasi-3D Navier-Stokes Solver", *J. Fluids Eng.* 122(2):330-336 (2000). DOI 10.1115/1.483261. (`REFERENCES.md`.)
-- **[LeishmanBeddoes1989]** J. G. Leishman, T. S. Beddoes, "A Semi-Empirical Model for Dynamic Stall", *J. Am. Helicopter Soc.* 34(3):3-17 (1989). DOI 10.4050/jahs.34.3. (`REFERENCES.md`; equation numbers not itemised in the code.)
-- **[YangSotiropoulos2018]** X. Yang, F. Sotiropoulos, "A new class of actuator surface models for wind turbines", *Wind Energy* (2018). DOI 10.1002/we.2162; arXiv:1702.02108v4 (volume/pages not verified). (`REFERENCES.md`.)
-- **[Massie2019]** L. Massie, P. Ouro, T. Stoesser, Q. Luo, "An Actuator Surface Model to Simulate Vertical Axis Turbines", *Energies* 12(24):4741 (2019). DOI 10.3390/en12244741. (`REFERENCES.md`.)
-- **[OpenFASTdocs]** OpenFAST v5.0.0 (commit 2895884) documentation, "AeroDyn Theory", sections "Steady BEM" and `Wake_Mod`, `refs/openfast/docs/source/user/aerodyn/theory.rst` and `input.rst` (NREL; the OpenFAST docs of the repository's reference checkout).
+Every bracketed key in this section is defined in [references.md](references.md), the consolidated bibliography of the report (full citation, DOI, library file and what was checked for each work). Works the text relies on but whose PDF is not in the paper library are listed there under *Missing from library*.
