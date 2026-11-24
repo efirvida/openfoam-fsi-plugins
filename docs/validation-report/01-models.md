@@ -1,56 +1,104 @@
-# 01 — Models: the Actuator Line and Actuator Surface formulations of turbinesFoam (Model Definition v1.4)
+# 1 Models: the actuator line and actuator surface formulations of turbinesFoam
 
-> Part of the turbinesFoam validation report (`odd/tasks/validation-report.md`, spec S1 and S5).
-> This section describes the physics and the numerics **as implemented in this repository**, read from the source under
-> `turbinesFoam/src/fvOptions/` and cross-checked against the decision records in `odd/tasks/`. It contains no validation
-> results: every number that depends on a run is delegated to section 02 (NREL UAE Phase VI) and section 03
-> (IEA 15 MW). Only quantities that are *inputs* of the model (constants, widths, table entries) appear here.
+**Question and answer.** *What physical model of the rotor does the flow solver carry, and how is it configured for the cases of
+Sections 2 and 3?* The rotor is replaced by a body force in the momentum equation: each blade element returns a sectional force
+from a tabulated two-dimensional polar evaluated at the CFD velocity at the element, and the force is spread over the grid with a
+Gaussian of width $\epsilon$ (actuator line model, ALM), or over five chordwise strips (actuator surface model, ASM). The
+**production definition** adds two derived (un-fitted) tip corrections, Dag–Sørensen and Trigaux $F_{Cl}$, and the Prandtl hub
+loss at the root; it is summarised in Table 1.2 together with the configuration of the IEA runs. This section describes the
+physics and the numerics as implemented in this repository; it contains no results. Every number that depends on a run is in
+Section 2 (NREL UAE Phase VI) or Section 3 (IEA 15 MW); only *inputs* of the model (constants, widths, table entries) appear here.
+The history of the definition, the implementation deviations, the full comparison table and the provenance of every statement
+(decision records, commits, code locations) are in App. A.
 
-## 0. Reading guide, scope and conventions
-
-**What "production" means here.** The configuration called *production* is **Model Definition v1.4**
-(`turbinesFoam/validation/phaseVI/config/model-definition.yaml`, record in
-`odd/tasks/validation-model-definition-v1-4-record.md`), adopted as the definition of record on 2026-11-11, and valid for
-**attached flow** (the stall regime is documented as a limitation, section 7). Earlier definitions (v1.0 to v1.3) are
-described in section 5 as a comparison, not as alternatives.
-
-**What is covered.** The two flow-solver representations of the rotor that carry the validation:
-
-| name | OpenFOAM class | one-line description |
-| --- | --- | --- |
-| **ALM** (actuator line model) | `actuatorLineElement` inside `actuatorLineSource` | one Gaussian-smeared body force per blade element, point-sampled inflow |
-| **ASM** (actuator surface model) | `actuatorSurfaceElement` (derived from `actuatorLineElement`) | the same element force spread over $N$ chordwise strips, chord-averaged inflow |
-
-A third representation (a force deposited on blade-surface nodes, "asm-mesh") was investigated and **discarded by owner
-decision on 2026-11-24** (`odd/tasks/validation-report.md` L1, S6; `odd/tasks/asm-mesh-power-deficit.md`). It is neither described
-nor evaluated in this report.
-
-**Evidence convention.** `code:` pointers are `file:line` in this worktree; `evidence:` pointers are `odd/tasks/*.md` log entries
-(`L<n>`) or `CHANGELOG.md` sections. References are bracketed keys, defined in [references.md](references.md).
-
-**Notation.**
-
-| symbol | meaning |
-| --- | --- |
-| $e$ | blade element (index), $b$ blade, $B$ number of blades |
-| $\mathbf{x}_e$ | element position (the chord-mount point of the element) |
-| $c$, $\Delta s$ | local chord, element span length |
-| $\hat{\mathbf{c}}$, $\hat{\mathbf{s}}$, $\hat{\mathbf{n}}$ | unit chord, span and planform-normal vectors; $\hat{\mathbf{n}}=-(\hat{\mathbf{c}}\times\hat{\mathbf{s}})/\lVert\cdot\rVert$ (`code: actuatorLineElement.C:1163`) |
-| $\mathbf{U}$ | resolved CFD velocity field; $\mathbf{V}_e=\boldsymbol{\Omega}\times\mathbf{r}_e$ element velocity |
-| $\mathbf{U}_{rel}$, $\alpha$, $\phi$, $Re$ | relative velocity, angle of attack, inflow angle to the rotor plane, chord Reynolds number |
-| $C_l,C_d$ | polar coefficients; $\epsilon$ the Gaussian projection width |
-| $r$, $R$, $r_{hub}$ | local radius, rotor radius, hub-surface radius |
+**Wording used throughout the report.** The production definition was fixed *after* comparing variants on the same Phase VI
+S and H data (App. A.2): the Phase VI results of Section 2 are consistency checks of an a-posteriori configuration choice, not
+blind predictions. What was not tuned is stated where it arises (§1.5.3); the hold-out sets are the Phase VI pitch sequences,
+yaw and the IEA cases.
 
 ---
 
-## 1. Common framework
+## 1.1 Notation and glossary-lite
 
-### 1.1 The blade as a body force in the momentum equation
+**Table 1.1 — symbols used in §1.**
+
+| symbol | meaning |
+| --- | --- |
+| $e$, $b$, $B$ | blade element (index), blade (index), number of blades |
+| $\mathbf{x}_e$ | element position (the chord-mount point of the element) |
+| $c$, $\Delta s$ | local chord, element span length |
+| $\hat{\mathbf{c}}$, $\hat{\mathbf{s}}$, $\hat{\mathbf{n}}$ | unit chord, span and planform-normal vectors; $\hat{\mathbf{n}}=-(\hat{\mathbf{c}}\times\hat{\mathbf{s}})/\lVert\cdot\rVert$ |
+| $\mathbf{U}$, $\mathbf{V}_e=\boldsymbol{\Omega}\times\mathbf{r}_e$ | resolved CFD velocity field; element velocity due to the rotation |
+| $\mathbf{U}_{rel}$, $\alpha$, $\phi$, $Re$ | relative velocity, angle of attack, inflow angle to the rotor plane, chord Reynolds number |
+| $C_l$, $C_d$ | polar lift and drag coefficients of the 2-D section |
+| $\epsilon$ | Gaussian projection width, $\eta_\epsilon\propto\exp[-(d/\epsilon)^2]$; $h$ the local cell size, $V$ the cell volume ($h\simeq\sqrt[3]{V}$) |
+| $m_f$ | mesh factor multiplying the mesh term of $\epsilon$ (`meshFactor`) |
+| $r$, $R$, $r_{hub}$ | local radius, rotor radius, hub-surface radius |
+| $F_{Cl}$, $f_e$ | near-tip lift factor (Trigaux) and end-effect factor (Glauert/Shen), both acting on $C_l$ only |
+| $C_P$, $C_Q$, $C_T$ | power, torque and thrust coefficients, normalised with $A=\pi R^2$ (§1.3.4) |
+| $c_n$, $c_t$ | sectional force coefficients normal and tangential to the chord line (reported in Sections 2–3) |
+
+**Acronyms.** ALM actuator line model; ASM actuator surface model; D&S Dag–Sørensen (induced-velocity tip correction); RA
+rotational augmentation (3-D stall-delay models, e.g. Du–Selig); BEM blade-element momentum theory; FVW free vortex wake;
+OLAF the OpenFAST free-vortex-wake module; SOWFA NREL's Simulator fOr Wind Farm Applications (an OpenFOAM actuator line code);
+URANS unsteady Reynolds-averaged Navier–Stokes; UAE NREL Unsteady Aerodynamics Experiment (Phase VI rotor); OSU Oregon State
+University (source of the S809 polar); TSR tip-speed ratio $\lambda=\Omega R/U_\infty$. The full list is in App. D.
+
+---
+
+## 1.2 Models at a glance and production configuration
+
+| name | OpenFOAM class | one-line description |
+| --- | --- | --- |
+| **ALM** | `actuatorLineElement` inside `actuatorLineSource` | one Gaussian-smeared body force per blade element, inflow sampled at one point (Phase VI) or on a ring around it (IEA runs) |
+| **ASM** | `actuatorSurfaceElement` (derived from `actuatorLineElement`) | the same element force spread over $N=5$ chordwise strips, chord-averaged inflow |
+
+A third representation (a force deposited on blade-surface nodes, "ASM+mesh") was investigated and discarded by owner decision; it
+is neither described nor evaluated in this report.
+
+**Table 1.2 — production configuration (Phase VI) and the configuration of the IEA runs.** The *production definition* is the
+Phase VI configuration; the *IEA configuration* is what the IEA-15 MW runs of Section 3 were actually rendered with. The IEA runs
+are **not** the production definition: they use ring sampling, no near-tip correction and, for the mesh series, an older
+library with the Glauert tip factor on.
+
+| knob | production definition (Phase VI) | IEA configuration (Section 3) | solver default | rationale / reference |
+| --- | --- | --- | --- | --- |
+| pitch reference | tip chord | AeroDyn blade table ($\text{pitch}=-(\text{twist}+\text{collective})$) | n/a (generator) | [Hand2001] p. 20 |
+| polar | S809 OSU $Re=10^6$, total drag | 50 station polars (AeroDyn tables), nominal $Re=3\times10^6$ | none | measured power includes skin friction |
+| lift $Re$ rescaling (`liftReCorrExp`) | 0 (lift not rescaled) | 0 (lift not rescaled) | 0.23 | §1.4.4 |
+| drag $Re$ rescaling | active (declared $Re=10^6$) | active (declared $Re=3\times10^6$) | active if $Re$ declared | §1.4.4 |
+| velocity sampling | point at the element | **ring sampling**: radius $3.3\,\epsilon$, 16 points, ALM only (the ASM always uses chord strips) | point | §1.4.2; [Zormpa2024] |
+| ALM width | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | same formula, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
+| ASM width / strips | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | same, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
+| $\epsilon/c$ | 0.9 inboard to 1.65 at the tip (§1.4.6) | $\epsilon\approx2\,h$ of the order of 2–4 m against a tip chord of 0.5 m: $\epsilon/c\gtrsim4$ at the tip | — | §1.4.6 |
+| Glauert tip factor | off | off in the D&S arm; **on** in the mesh-screening runs | on | §1.5.4 |
+| root (hub) loss | on, `hubRadius 0.5083` | on, `hubRadius 3.97` | off | §1.5.5 |
+| Dag–Sørensen tip correction | on: 2 turns, 2$^\circ$ steps, $\epsilon=0$ (element's own) | on in the D&S arm (neutral baseline: off) | off | [DagSorensen2020] |
+| near-tip $F_{Cl}$ (Trigaux, 3-D, $\sigma=c/4$) | on ($F_{Cl}$ only) | **off**; runs "IEA configuration + near-tip correction" are pending | off | [Trigaux2024Thesis] |
+| rotational augmentation, dynamic stall, added mass | off | off (one A/B run with RA) | off | §1.4.7 |
+| blade layout | equispaced, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elements per blade, about 0.8 m spacing | n/a | [Jha2014] Eq. 9 |
+| tower, nacelle | none | tower as actuator line; nacelle optional | n/a | §1.4.8 |
+
+**Table 1.3 — version labels.** Version labels of the earlier definitions appear in Appendix A only; the table below is the one
+place in the body where they are mapped to the production definition.
+
+| label | what distinguishes it from the next | used for |
+| --- | --- | --- |
+| v1.0 / v1.1 | declared D&S + ring sampling; the Phase VI runs actually used Glauert tip + point sampling | not used for results |
+| v1.2 | Glauert tip on, pressure-drag polar, 3° pitch added at the zero-twist station | Section 2 version evolution |
+| v1.3 | D&S on, Glauert tip off, total-drag polar, pitch reference at the tip chord | Section 2 version evolution; the IEA D&S arm has this tip treatment, with ring sampling (Table 1.2) |
+| **v1.4 = production definition** | v1.3 + near-tip $F_{Cl}$ | Section 2 headline results |
+
+---
+
+## 1.3 Common framework
+
+### 1.3.1 The blade as a body force in the momentum equation
 
 Both models replace the blades by a force field $\mathbf{f}(\mathbf{x},t)$ added to the momentum equation of the incompressible
-solver, so that the wake, the tip and root vortices and the blade-induced velocity field are produced by the flow solver
-itself rather than by an analytical wake model. The element forces are computed from tabulated two-dimensional polars
-(the blade-element step) and then projected back to the grid:
+solver, so that the wake, the tip and root vortices and the blade-induced velocity field are produced by the flow solver itself
+rather than by an analytical wake model. The element forces are computed from tabulated two-dimensional polars (the blade-element
+step) and projected back to the grid:
 
 $$
 \frac{\partial \mathbf{U}}{\partial t}+\nabla\!\cdot(\mathbf{U}\mathbf{U})=-\frac{1}{\rho}\nabla p+\nabla\!\cdot(\nu_{eff}\nabla\mathbf{U})+\frac{1}{\rho}\mathbf{f},
@@ -58,25 +106,35 @@ $$
 \mathbf{f}(\mathbf{x})=-\sum_{b}\sum_{e}\mathbf{F}_{e}\,\eta_{\epsilon_e}\!\left(\lVert\mathbf{x}-\mathbf{x}_e\rVert\right).
 $$
 
-The sign follows the code comment "forceField is opposite forceVector" (`code: actuatorLineElement::applyForceField`, `actuatorLineElement.C:736-760`): the field is the
-reaction of the blade force on the fluid, and the source enters the equation as `eqn += forceField_`
-(`code: actuatorLineSource.C:1108`). This is the actuator line concept of Sørensen and Shen, used here through its
-description in [Jha2014] (Sec. 2.1, Eqs. 2-3) and [Churchfield2017]; the original paper is not in the library
-(see "Missing from library" in references.md). The implementation lineage of the library functions (interpolation, Gaussian projection, vector
-rotation) is NREL's SOWFA, as stated by [Liu2022] and [Yu2018]; the code base started as turbinesFoam [Bachant2016].
+The field is the reaction of the blade force on the fluid (hence the minus sign). This is the actuator line concept of Sørensen and
+Shen, used here through its description in [Jha2014] (Sec. 2.1, Eqs. 2-3) and [Churchfield2017]; the original paper is not in the
+library (see "Missing from library" in references.md). The implementation lineage of the library functions (interpolation,
+Gaussian projection, vector rotation) is NREL's SOWFA, as stated by [Liu2022] and [Yu2018]; the code base started as turbinesFoam
+[Bachant2016].
 
-### 1.2 The Gaussian projection kernel
+**Physical picture.** The flow solver never sees a blade: no surface, no boundary layer, no pressure and suction side. It sees a
+momentum source of total strength equal to the blade force, distributed over a cloud of width $\epsilon$ around each element. Three
+consequences follow and recur in Sections 2 and 3. (i) The *induction* at the blade is produced by the flow solver: the smeared
+bound force induces the velocity that reduces the angle of attack, and the trailed vorticity of the loading gradient forms the tip
+and root vortices, with cores of size $\epsilon$ instead of a viscous core. (ii) The blade *loading* is not computed from the
+flow around the section but from a two-dimensional polar evaluated at the sampled velocity; the model is therefore exactly as
+good as that sampled velocity and that polar. (iii) Whenever $\epsilon$ is as large as the chord or larger — the normal situation
+on a mesh with a few cells per chord (§1.4.6) — the chordwise structure of the loading cannot be resolved by the flow, and the
+induced velocity at the element is the velocity of a *mollified* vortex system. This lowers the induction near the tip, which is
+why two tip corrections are needed (§1.5).
+
+### 1.3.2 The Gaussian projection kernel
 
 $$
 \eta_\epsilon(d)=\frac{1}{\epsilon^{3}\pi^{3/2}}\exp\!\left[-\left(\frac{d}{\epsilon}\right)^{2}\right]
 $$
 
-is the isotropic three-dimensional Gaussian of [Jha2014] Eq. 3 and [Massie2019] Eq. 13 (`code: actuatorLineElement.C:736-760`).
-It is evaluated on all cells within $c+\epsilon\sqrt{\ln 10^{3}}$ of the element (`projectionRadius`, where the kernel has dropped
-to $10^{-3}$ of its peak). The kernel is normalised analytically, not renormalised on the discrete mesh; total-force preservation is
-therefore approximate and is checked by the conservation tests of `odd/tasks/p1-1-conservation-tests.md`.
+is the isotropic three-dimensional Gaussian of [Jha2014] Eq. 3 and [Massie2019] Eq. 13. It is evaluated on all cells within
+$c+\epsilon\sqrt{\ln 10^{3}}$ of the element, where the kernel has dropped to $10^{-3}$ of its peak. The kernel is normalised
+analytically, not renormalised on the discrete mesh, so preservation of the total force is approximate (checked by the
+conservation tests listed in App. A.1).
 
-### 1.3 Algorithm of one time step
+### 1.3.3 Algorithm of one time step
 
 ```mermaid
 flowchart TD
@@ -89,101 +147,101 @@ flowchart TD
     G --> H[add to momentum equation; torque, thrust, element CSV]
 ```
 
-`code: axialFlowTurbineALSource.C:1440-1535` (blocks A-C and the sums), `actuatorLineElement.C:1155-1300` (D-F),
-`actuatorLineElement.C:736-760` (G). Note the ordering: the rotor-level corrections B and C are computed **before** the
-elements are updated, i.e. from the relative velocity, lift coefficient and projection width stored by the previous pass.
-They are explicit and lagged by one pass (its effect is tracked as register item I16, `odd/tasks/model-improvements-register.md`).
+*Fig. 1.1 — one time step of the ALM/ASM. Blocks B and C (rotor-level corrections) are computed before the elements are updated,
+that is from the relative velocity, lift coefficient and projection width stored by the previous pass: they are explicit and lagged
+by one pass.*
 
-### 1.4 Rotor kinematics and performance integrals
+### 1.3.4 Rotor kinematics and performance integrals
 
-The rotor is rotated by $\Omega\,\Delta t$ per step about its axis (`code: axialFlowTurbineALSource.C:1364-1440`); $\Omega$ is
-prescribed, or supplied by the `fsiOmega` Function1 when the rotor speed is a preCICE quantity (FSI). Torque is the projection on the
-axis of the sum of the blade moments about the rotor origin, and the coefficients are normalised with the frontal area $A=\pi R^2$:
+The rotor is rotated by $\Omega\,\Delta t$ per step about its axis; $\Omega$ is prescribed, or supplied by the `fsiOmega` Function1
+when the rotor speed is a preCICE quantity (FSI). Torque is the projection on the axis of the sum of the blade moments about the
+rotor origin, and the coefficients are normalised with the frontal area $A=\pi R^2$:
 
 $$
 Q=\Big(\sum_{b}\sum_e \mathbf{r}_e\times\mathbf{F}_e\Big)\!\cdot\hat{\mathbf{a}},\qquad
-C_Q=\frac{Q}{\tfrac12 A R\,U_\infty^2},\qquad C_P=C_Q\,\lambda,
+C_Q=\frac{Q}{\tfrac12 A R\,U_\infty^2},\qquad C_P=C_Q\,\lambda .
 $$
 
-`code: axialFlowTurbineALSource.C:1517-1528`. The element CSV additionally reports chord-referenced normal and tangential force
-coefficients $c_{ref,n}, c_{ref,t}$ (`actuatorLineElement.C:1089-1135`), the quantities compared with the pressure-tap integrals of the experiment
-in section 02.
+The element output also reports chord-referenced normal and tangential force coefficients $c_n$, $c_t$, the quantities compared with
+the pressure-tap integrals of the experiment in Section 2.
 
 ---
 
-## 2. Actuator Line Model (ALM) — production description
+## 1.4 Actuator Line Model (ALM)
 
-### 2.1 Blade discretisation
+### 1.4.1 Blade discretisation
 
-Each blade is a chain of elements (`actuatorLineSource::createElements`, `code: actuatorLineSource.C:394-590`) built from rows
-`(axialDistance radius azimuth chord chordMount pitch)` (rendered by `turbinesFoam/validation/phaseVI/tools/element_data.py`). For
-Phase VI the outboard stations carry `chordMount` 0.3 (0.5 on the root cylinders) (`turbinesFoam/validation/phaseVI/case/system/fvOptions.ALM`);
-the solver default is 0.25. The element position $\mathbf{x}_e$ is the chord-mount point, and it is **the point at which the
-flow is sampled and the force is applied**. Production blades use the equispaced layout $\Delta s=\min(0.05\ \mathrm{m},h/2)$ ($h$ the
-local cell size) with the root stations verbatim (Model Definition v1.1, `odd/tasks/p1-5-equispaced-blade.md`), so that the
-actuator spacing is at most half a cell, finer than the $\Delta b/\Delta_{grid}\approx1.5$ recommended in [Jha2014] (Eq. 9). The blade pitch follows [Hand2001]: "blade pitch is defined as the angle between the blade tip chord line and the plane of the turbine disk"
-(p. 20); v1.3 corrected the geometry to this definition (section 5).
+Each blade is a chain of elements built from rows (axial offset, radius, azimuth, chord, chord-mount fraction, pitch). For Phase VI the
+outboard stations carry a chord mount of 0.3 (0.5 on the root cylinders); the solver default is 0.25. The element position
+$\mathbf{x}_e$ is the chord-mount point, and it is **the point at which the flow is sampled and the force is applied**. Production
+blades use the equispaced layout $\Delta s=\min(0.05\ \mathrm{m},h/2)$ with the root stations verbatim, so that the actuator spacing is at
+most half a cell, finer than the $\Delta b/\Delta_{grid}\approx1.5$ recommended in [Jha2014] (Eq. 9). The blade pitch follows
+[Hand2001]: "blade pitch is defined as the angle between the blade tip chord line and the plane of the turbine disk" (p. 20).
 
-### 2.2 Velocity sampling
+### 1.4.2 Velocity sampling
 
-The production ALM samples the CFD velocity **at the element position** with the solver's cell-point linear interpolation
-(`interpolationCellPoint`, `code: actuatorLineElement.C:767-860`, branch `velocitySampleRadius <= 0`), the same convention as the NREL OpenFOAM ALM
-("local velocity is sampled directly at the center of each actuator line element", [Jha2014] Sec. 2.1). The justification offered in the literature
-is that, for an isotropic Gaussian, the centre of the bound-vorticity cross-section is the point where blade-local induction vanishes
-([Churchfield2017]). The spanwise component is then removed,
+**Production definition: point sampling.** The ALM samples the CFD velocity **at the element position** with the solver's cell-point
+linear interpolation, the same convention as the NREL OpenFOAM ALM ("local velocity is sampled directly at the center of each
+actuator line element", [Jha2014] Sec. 2.1). The justification offered in the literature is that, for an isotropic Gaussian, the centre
+of the bound-vorticity cross-section is the point where blade-local induction vanishes ([Churchfield2017]). The spanwise component is
+then removed,
 
 $$
 \mathbf{U}_s'=\mathbf{U}_s-(\mathbf{U}_s\!\cdot\hat{\mathbf{s}})\hat{\mathbf{s}},
 $$
 
-(`code: actuatorLineElement.C:1181-1185`) and the rotor-level induction correction of section 2.7.2 is added
-($\mathbf{U}_{\infty,e}=\mathbf{U}_s'+\mathbf{w}_{corr}$, `code: :1188`).
+and the rotor-level induction correction of §1.5.2 is added ($\mathbf{U}_{\infty,e}=\mathbf{U}_s'+\mathbf{w}_{corr}$).
 
-Alternative samplings exist in the code and the literature but are **not** in the definition of record: a ring of `nVelocitySamples` points of radius
-`velocitySampleRadius` $\times\epsilon$ in the chord-normal plane (`code: actuatorLineElement.C:809-855`; registry variant `ring-sampling`), and the
-published integral or Lagrangian approaches [Churchfield2017] [Xie2021] [Muscari2024] [Zormpa2024] (not implemented; register items I4, I17). The ring variant was frozen in v1.1
-but was never run (every run on disk used point sampling) and was removed from the definition in v1.2; an A/B test at the tip found no
-dependence of the tip loading on $\epsilon$ that would trigger it (`odd/tasks/model-improvements-register.md` I4, I17).
+**Ring sampling in the IEA runs (caveat).** The code also offers a ring of `nVelocitySamples` points on a circle of radius
+`velocitySampleRadius` $\times\,\epsilon$ in the chord-normal plane, the velocity being the mean over the ring. The IEA-15 MW runs of
+Section 3 were rendered with this branch (radius $3.3\,\epsilon$, 16 points; the radius is in units of the projection width, so
+several metres to about ten metres on the IEA meshes, i.e. a sample outside the force Gaussian after [Zormpa2024]); the Phase VI runs
+use point sampling. The ring applies to the ALM only; the ASM samples on chord strips (§1.6). The two sampling definitions are not
+interchangeable: the IEA results are therefore **not** results of the production definition, which is why the report speaks of the
+"IEA configuration" (Table 1.2). Other integral or Lagrangian sampling approaches exist ([Churchfield2017], [Xie2021],
+[Muscari2024], [Zormpa2024]) and are not implemented.
 
-### 2.3 Relative velocity and angle of attack
+### 1.4.3 Relative velocity and angle of attack
 
 $$
 \mathbf{U}_{rel}=\mathbf{U}_{\infty,e}-\mathbf{V}_e,\qquad Re=\frac{\lVert\mathbf{U}_{rel}\rVert c}{\nu},\qquad
 \alpha=\arcsin\!\left(\frac{\hat{\mathbf{n}}\cdot\mathbf{U}_{rel}}{\lVert\mathbf{U}_{rel}\rVert}\right)
 $$
 
-(`code: actuatorLineElement.C:1191-1198`; the argument is clamped to $[-1,1]$). $\alpha$ is therefore measured against the chord line of the
-element, so that twist and pitch enter through $\hat{\mathbf{c}}$ and no separate geometric-twist term exists. A second, "geometric" angle
-from the undisturbed free stream is stored for diagnostics only (`:1199-1207`). The flow-curvature corrections (`Goude`, `MandalBurton`,
-`constantOffset`, `code: :676-715`) belong to the vertical-axis use of the library and are off for the HAWT definition.
+(the argument is clamped to $[-1,1]$). $\alpha$ is measured against the chord line of the element, so twist and pitch enter through
+$\hat{\mathbf{c}}$ and no separate geometric-twist term exists. A second, "geometric" angle from the undisturbed free stream is stored for
+diagnostics only. The flow-curvature corrections (Goude, Mandal–Burton, constant offset) belong to the vertical-axis use of the library
+and are off for the HAWT definition.
 
 The angle of attack is thus a *sampled-velocity* quantity of the CFD field, not an inverse-BEM or annulus-averaged quantity; angle-of-attack
-extraction from resolved flow is known to depend on the extraction method [Jost2018], and that dependence is a documented caveat when
-comparing the sampled $\alpha$ with 5-hole-probe angles (section 02, probe comparison).
+extraction from resolved flow is known to depend on the extraction method [Jost2018], a documented caveat when comparing the sampled
+$\alpha$ with 5-hole-probe angles (Section 2).
 
-### 2.4 Polar lookup and Reynolds rescaling
+### 1.4.4 Polar lookup and Reynolds rescaling
 
-$C_l(\alpha)$, $C_d(\alpha)$ are read from the tabulated polar by linear interpolation in $\alpha$ (`profileData::liftCoefficient`,
-`code: profileData.C:630-650`). The Phase VI polar is the OSU S809 table at $Re=10^{6}$ with **total** drag
-(`data/polars/S809_OSU_Re1M_total.dat`); the cylinder placeholder `((-180 0 1.1 0) (180 0 1.1 0))` is used at the root and for the hub
-(`turbinesFoam/validation/phaseVI/tools/generate_case.py:926-933`). The polar originates from the S809 wind-tunnel database named in [Hand2001]
-(the primary polar report, Ramsay et al. 1995, is not in the library; see "Missing from library" in references.md).
+$C_l(\alpha)$, $C_d(\alpha)$ are read from the tabulated polar by linear interpolation in $\alpha$. The Phase VI polar is the OSU S809 table at
+$Re=10^{6}$ with **total** drag; a cylinder placeholder ($C_l=0$, $C_d=1.1$) is used at the root and for the hub. The polar originates from the
+S809 wind-tunnel database named in [Hand2001] (the primary polar report, Ramsay et al. 1995, is not in the library; see "Missing from
+library" in references.md). The IEA polars are the AeroDyn airfoil tables of the reference rotor.
 
-A single-Re table with a declared reference $Re$ is rescaled by `profileData::updateRe` (`code: profileData.C:690-745`):
+A single-$Re$ table with a declared reference $Re_{ref}$ is rescaled for the local chord Reynolds number:
 
 $$
 C_l'(\alpha)=K_l\,C_l(\alpha/K_l),\quad K_l=(Re/Re_{ref})^{n},\qquad
 C_d'=C_d\,\frac{f(Re)}{f(Re_{ref})},\quad f(Re)=\left(\ln Re-0.407\right)^{-2.64}.
 $$
 
-The production definition sets $n=$ `liftReCorrExp` $=0$, so $K_l=1$ and **the lift polar is not rescaled**; the drag branch, however,
-is active whenever a reference $Re$ is declared (it is in the Phase VI render), and is not switched off by `liftReCorrExp`. The source gives no citation for the
-drag law. The quantified lift-side effect is in `quantifyPolarReScaling.py`; the drag-side effect has not been quantified in the records (section 7.1).
+**What is and is not rescaled.** The production definition sets $n=$ `liftReCorrExp` $=0$, so $K_l=1$ and **the lift polar is not
+rescaled**. The drag branch is **active** whenever a reference $Re$ is declared in the polar (Phase VI: $Re_{ref}=10^6$; IEA polars:
+$3\times10^6$) and is not switched off by `liftReCorrExp`; the drag coefficient is thus scaled by $f(Re)/f(Re_{ref})$, for example
+by 0.95 at $Re=1.3\times10^6$ and 0.875 at $2\times10^6$ for $Re_{ref}=10^6$ (the factor is 1 at $Re=Re_{ref}$). The source gives
+no citation for the drag law, and the effect of the drag rescaling on the integrated loads has not been quantified (App. A.5). Any
+statement of "no Reynolds-number rescaling" in this report refers to the lift only.
 
-### 2.5 Sectional force
+### 1.4.5 Sectional force
 
-After the polar lookup the lift coefficient passes through three optional multiplicative stages (all off or unity in the HAWT attached-flow definition,
-except the two of section 2.7) and the force is
+After the polar lookup the lift coefficient passes through three optional multiplicative stages (all off or unity in the HAWT
+attached-flow definition, except the two of §1.5) and the force is
 
 $$
 C_l^{*}=C_l(\alpha,Re)\,\big(1-F_{Cl}\big)\,f_e,\qquad
@@ -195,51 +253,97 @@ $$
 \hat{\mathbf{e}}_D=\frac{\mathbf{U}_{rel}}{\lVert\mathbf{U}_{rel}\rVert}
 $$
 
-(per unit density; multiplied by the local density for compressible solvers), `code: actuatorLineElement.C:1155-1300`. The order inside
-`calculateForce` is: polar lookup, rotational augmentation (if on), dynamic stall (if on), added mass (if on), near-tip factor $(1-F_{Cl})$, end-effect factor
-$f_e$, force. **Both $F_{Cl}$ and $f_e$ act on $C_l$ only; $C_d$ is untouched.**
+(per unit density; multiplied by the local density for compressible solvers). The order is: polar lookup, rotational augmentation
+(if on), dynamic stall (if on), added mass (if on), near-tip factor $(1-F_{Cl})$, end-effect factor $f_e$, force. **Both $F_{Cl}$ and $f_e$
+act on $C_l$ only; $C_d$ is untouched.**
 
-### 2.6 Force projection and the choice of $\epsilon$
+### 1.4.6 Force projection and the choice of $\epsilon$
 
-The ALM width is the largest of a mesh, a chord and a drag criterion (`calcProjectionEpsilon`, `code: actuatorLineElement.C:596-674`):
+The ALM width is the largest of a mesh, a chord and a drag criterion — one formula, as implemented:
 
 $$
-\epsilon_e=\max\Big(\underbrace{2\,m_f\sqrt[3]{V_{cell}}}_{\text{mesh}},\ \underbrace{\kappa_c\,c}_{\text{lift}},\ \underbrace{\kappa_d\,C_d\,c/2}_{\text{drag}}\Big),
+\epsilon_e^{ALM}=\max\Big(\underbrace{2\,m_f\sqrt[3]{V_{cell}}}_{\text{mesh}},\ \underbrace{\kappa_c\,c}_{\text{lift}},\ \underbrace{\kappa_d\,C_d\,c/2}_{\text{drag}}\Big),
 \qquad \kappa_c=\tfrac14,\ \kappa_d=1 .
 $$
 
-- The mesh term $2\sqrt[3]{V}$ is the choice $\epsilon=2\Delta$ of [Troldborg2008], who found $\epsilon=2\Delta r$ a good compromise between
-  oscillations at small $\epsilon$ and loss of the tip and root vortex pattern at large $\epsilon$ (Sec. 3.2 there). The multiplier $m_f$
-  (`GaussianCoeffs.meshFactor`) accounts for non-unit cell aspect ratio; the **solver default is 2**, the **production definition sets 1** (so $\epsilon=2\sqrt[3]{V}$).
-- The chord term $\epsilon\ge c/4$ is the guideline of [Jha2014] (Sec. 3.3, after Shives and Crawford, $\epsilon/c=0.25$ with $\epsilon/\Delta_{grid}\gtrsim4$) and is of the order of the optimal width found for a Gaussian-force airfoil by [MartinezTossas2017] ($0.14c$ for a symmetric airfoil there).
-- The drag term follows from the fact that a drag body force lowers the streamwise velocity at its own centre by a fraction proportional to $C_d c/\epsilon$ ([MartinezTossas2017], Eq. 20); the
-  code comments it as a "drag/momentum thickness" criterion and cites [Jha2014] for the thresholds.
-- On the production meshes the **mesh term is the active one** over the whole blade (coarse D/32 mesh: $\epsilon=0.63$ m,
-  `odd/tasks/validation-model-definition.md`, against $\kappa_c c\approx0.1$ m at the tip); the chord and drag floors only matter when the cell size drops below about $c/8$.
+- The mesh term $2\sqrt[3]{V}$ is the choice $\epsilon=2\Delta$ of [Troldborg2008], who found $\epsilon=2\Delta r$ a good compromise
+  between oscillations at small $\epsilon$ and loss of the tip and root vortex pattern at large $\epsilon$ (Sec. 3.2 there). The multiplier
+  $m_f$ accounts for non-unit cell aspect ratio; the **solver default is 2**, the **production definition and the IEA runs use 1**, so
+  $\epsilon=2\sqrt[3]{V}$.
+- The chord term $\epsilon\ge c/4$ is the guideline of [Jha2014] (Sec. 3.3, after Shives and Crawford, $\epsilon/c=0.25$ with
+  $\epsilon/\Delta_{grid}\gtrsim4$) and is of the order of the optimal width found for a Gaussian-force airfoil by [MartinezTossas2017] ($0.14c$
+  for a symmetric airfoil there).
+- The drag term follows from the fact that a drag body force lowers the streamwise velocity at its own centre by a fraction
+  proportional to $C_d c/\epsilon$ ([MartinezTossas2017], Eq. 20); the code cites [Jha2014] for the thresholds.
 
-$\epsilon_e$ is stored (`projectionEpsilon_`, `code: :670`) and read by the Dag–Sørensen correction on the next pass (section 2.7.2).
+**ASM width (for reference).** $\epsilon_e^{ASM}=2\,m_f\sqrt[3]{V_{cell}}$ with no chord or drag floor (§1.6); with the solver default
+$m_f=2$ this is the $4\sqrt[3]{V}$ mesh branch of [Massie2019], with $m_f=1$ (production and IEA) it is $2\sqrt[3]{V}$, the same as the ALM mesh term.
 
-### 2.7 Tip treatment
+**Magnitude: $\epsilon/c\approx1$ to $1.65$.** On the production meshes **the mesh term is the active one** over the whole blade. On the
+Phase VI mesh (D/32, $h=0.314$ m, $\epsilon=2h=0.63$ m) the local chord runs from about 0.71 m inboard to 0.381 m at the tip, so
+$\epsilon/c$ is about **0.9 inboard and 1.65 at the tip**: the line is **1.2–2.3 cells** wide in chord. The guideline $\epsilon/c\ge0.25$
+is a lower bound only, and the optimal widths of [MartinezTossas2017] ($0.14$–$0.25\,c$) are four to twelve times smaller than the width
+the mesh imposes; reaching them would need a cell size of the order of $c/8$ (about 0.05 m at the tip), at which the chord and
+drag floors become active. At such widths a Gaussian cannot represent the chordwise structure, the mollified bound and trailed
+vortices induce less velocity at the element, and the tip load is over-predicted: this is the origin of the corrections in §1.5. On
+the IEA meshes $\epsilon$ is larger still compared with the tip chord (Table 1.2). $\epsilon$ is stored and read by the Dag–Sørensen
+correction on the next pass. The only $\epsilon$ study of the report (Section 2) is on an early definition and a few revolutions; it
+is the main numerical uncertainty of the model and is not repeated here.
 
-#### 2.7.1 The problem
+### 1.4.7 Corrections implemented but not in the production definition
 
-Two distinct effects make an actuator line depart from a lifting line near the tip, and they are corrected by two different, additive mechanisms in the production definition:
+**Table 1.4.**
 
-1. **Mollification (smearing) deficit.** Smearing the force with a Gaussian of width $\epsilon$ is equivalent to giving the bound and trailed vorticity a viscous core of size $\epsilon$,
-   which removes part of the induced velocity at the blade and over-predicts the load near the tip ([DagSorensen2020] Eq. 15, Lamb–Oseen identity; [MeyerForsting2019]; [Kleine2023], whose abstract states that the uncorrected
-   formulation "overestimates the forces near the tip"; [Caprace2019]; [MartinezTossas2019]). A constant $\epsilon$ in particular over-predicts tip loads, which is why a tip-loss function is conventionally added to the ALM
-   ([Jha2014], introduction; [Mohammadi2024] Sec. 2).
-2. **Virtual camber of the line model.** Even a lifting line without mollification departs from a resolved wing within about three chords of the tip, because a line model samples the induction at one chordwise point and misses the
-   uneven chordwise induction ("virtual camber"). This is a lifting-line-class effect, absent from the ALM, from free-vortex lifting lines and from BEM alike ([Trigaux2024Thesis] Ch. 3:
-   "a near tip correction that solely removes the influence of the mollification is not sufficient"; journal version [Trigaux2024]).
+| correction | switch | status | reason |
+| --- | --- | --- | --- |
+| dynamic stall (Leishman–Beddoes variants) [LeishmanBeddoes1989] | `dynamicStall.active` | off | steady operating points; attached flow |
+| added mass | per-blade `addedMass` | off | idem |
+| rotational augmentation: Du–Selig [DuSelig1998], Lindenburg, Chaviaropoulos–Hansen [BurgosTafur2020] | `rotationalAugmentation.active/model` | off | the attached points do not need it and its coefficients would need per-profile fitting; trials of Du–Selig and Chaviaropoulos–Hansen improved power at some speeds but broke the root station (Du–Selig Eqs. 9-12 as reproduced in [OuakkiArbaoui2023]) |
+| flow curvature (Goude, Mandal–Burton) | `flowCurvature.active` | off | vertical-axis use |
+| ring velocity sampling | `velocitySampleRadius > 0` | off in Phase VI, **on in the IEA runs** | §1.4.2 |
+| Shen / Glauert tip loss | `endEffects…tipEffects` | off (production) | §1.5.4 |
 
-The production definition therefore combines a mollification correction (Dag–Sørensen, section 2.7.2) with a virtual-camber correction (Trigaux $F_{Cl}$, section 2.7.3), and **switches the Glauert tip-loss factor off**
-(section 2.7.4). Evidence for each choice is in section 5 and in `odd/tasks/tip-model-analysis.md`; the effect on the tip loads is in section 02.
+The switches are retained (default off) so that every earlier definition stays reproducible.
 
-#### 2.7.2 Dag–Sørensen induced-velocity correction (production, `tipCorrection { active on; model DagSorensen; wakeTurns 2; wakeAzimuthalStep 2; epsilon 0; }`)
+### 1.4.8 Hub, nacelle and tower
 
-The method of [DagSorensen2020] restores the induction that the Gaussian core removes, by adding the Biot–Savart contribution of a prescribed wake weighted by the *removed* fraction
-$\exp[-(|\mathbf{d}|/\epsilon)^2]$ (Lamb–Oseen identity, Eq. 15). In the paper's notation, with the Kutta–Joukowski circulation $\Gamma_i=\tfrac12 c_i C_{L,i}u_{rel,i}$ (Eq. 19/24) and the wake strengths
+In the Phase VI definition the rotor is blades plus a four-element hub cylinder carried as an actuator line with the constant-drag
+cylinder polar; there is **no tower and no nacelle**. The library has both: the tower is an actuator line along the tower axis whose
+drag can be included in the thrust, and the nacelle is an actuator surface with normal pressure and Schultz-Grunow friction forces
+(Eqs. 19, 21-23 of [YangSotiropoulos2018]). The IEA 15 MW case includes the tower (and optionally hub and nacelle). An empirical
+on/off study on Phase VI found that the nacelle does not explain the root error; because the NREL report gives no nacelle fairing
+geometry, any Phase VI nacelle body is a surrogate sized to the measured tare drag.
+
+---
+
+## 1.5 Tip and root treatment
+
+### 1.5.1 The problem
+
+Two distinct effects make an actuator line depart from a lifting line near the tip, and they are corrected by two different, additive
+mechanisms in the production definition:
+
+1. **Mollification (smearing) deficit.** Smearing the force with a Gaussian of width $\epsilon$ is equivalent to giving the bound and
+   trailed vorticity a viscous core of size $\epsilon$, which removes part of the induced velocity at the blade and over-predicts the
+   load near the tip ([DagSorensen2020] Eq. 15, Lamb–Oseen identity; [MeyerForsting2019]; [Kleine2023], whose abstract states that the
+   uncorrected formulation "overestimates the forces near the tip"; [Caprace2019]; [MartinezTossas2019]). A constant $\epsilon$ in
+   particular over-predicts tip loads, which is why a tip-loss function is conventionally added to the ALM ([Jha2014], introduction;
+   [Mohammadi2024] Sec. 2).
+2. **Virtual camber of the line model.** Even a lifting line without mollification departs from a resolved wing within about three
+   chords of the tip, because a line model samples the induction at one chordwise point and misses the uneven chordwise induction
+   ("virtual camber"). This is a lifting-line-class effect, absent from the ALM, from free-vortex lifting lines and from BEM alike
+   ([Trigaux2024Thesis] Ch. 3: "a near tip correction that solely removes the influence of the mollification is not sufficient"; journal
+   version [Trigaux2024]).
+
+The production definition therefore combines a mollification correction (Dag–Sørensen, §1.5.2) with a virtual-camber correction
+(Trigaux $F_{Cl}$, §1.5.3), and **switches the Glauert tip-loss factor off** (§1.5.4).
+
+### 1.5.2 Dag–Sørensen induced-velocity correction (production definition)
+
+Configuration: `tipCorrection { active on; model DagSorensen; wakeTurns 2; wakeAzimuthalStep 2; epsilon 0; }`.
+The method of [DagSorensen2020] restores the induction that the Gaussian core removes, by adding the Biot–Savart contribution of a
+prescribed wake weighted by the *removed* fraction $\exp[-(|\mathbf{d}|/\epsilon)^2]$ (Lamb–Oseen identity, Eq. 15). In the paper's
+notation, with the Kutta–Joukowski circulation $\Gamma_i=\tfrac12 c_i C_{L,i}u_{rel,i}$ (Eq. 19/24) and the wake strengths
 $\Gamma_w(p)=\Gamma(p-1)-\Gamma(p)$ (Eq. 18/25), the correction at actuator point $N,m$ is Eq. 23:
 
 $$
@@ -248,318 +352,305 @@ $$
 \exp\!\left[-\left(\frac{\lvert\mathbf{d}_{N,m}^{h,p,q}\rvert}{\epsilon}\right)^{2}\right].
 $$
 
-The prescribed wake is, as in the paper, a set of helical trailed-vortex lines whose pitch is fixed by the relative-flow angle at the shedding point, discretised in straight segments
-for two full revolutions at 2$^\circ$ steps ("quasi-steady" behaviour, since the pitch follows the local flow angle); the corrected inflow is then used for the angle of attack. In turbinesFoam
-(`code: axialFlowTurbineALSource.C:900-1285`, `calcTipCorrection`):
+The prescribed wake is, as in the paper, a set of helical trailed-vortex lines whose pitch is fixed by the relative-flow angle at the
+shedding point, discretised in straight segments for two full revolutions at 2$^\circ$ steps ("quasi-steady" behaviour, since the pitch
+follows the local flow angle); the corrected inflow is then used for the angle of attack. Implementation:
+
+**Table 1.5 — Dag–Sørensen correction in turbinesFoam.**
 
 | ingredient | implementation | difference from the paper |
 | --- | --- | --- |
-| circulation | $\Gamma_i=\tfrac12 c_i\,C_l^{*}\,\lVert\mathbf{U}_{rel}\rVert$ from the stored element state (`:958-975`), i.e. with the **already corrected** $C_l^{*}$ (after $F_{Cl}$ and $f_e$) | none in form; the corrected lift feeds the circulation |
-| width | `epsilon 0` $\Rightarrow$ each station uses the element's own $\epsilon_e$ (`:971-973`), the width of the kernel actually used | the paper uses the ALM $\epsilon$ |
-| $\Gamma$ smoothing | $\Gamma(s)$ is Gaussian-filtered along the blade with width $\epsilon_e$ before differencing (`:983-1020`) | **added in this code**; the paper does not smooth $\Gamma$ (so that a non-lifting hub placeholder and the tip do not create unphysical wake strengths) |
-| wake geometry | helix pitch $r\tan\phi$ from the station flow angle; $n_{seg}=\text{wakeTurns}\cdot360/\text{step}=360$ segments; sweep sign from the rotation sense (`:931-940`, `:1133`) | as the paper; sweep sign fixed empirically against a test |
+| circulation | $\Gamma_i=\tfrac12 c_i\,C_l^{*}\,\lVert\mathbf{U}_{rel}\rVert$ from the stored element state, i.e. with the **already corrected** $C_l^{*}$ (after $F_{Cl}$ and $f_e$) | none in form; the corrected lift feeds the circulation |
+| width | `epsilon 0` $\Rightarrow$ each station uses the element's own $\epsilon_e$, the width of the kernel actually used | the paper uses the ALM $\epsilon$ |
+| $\Gamma$ smoothing | $\Gamma(s)$ is Gaussian-filtered along the blade with width $\epsilon_e$ before differencing | **added in this code**; the paper does not smooth $\Gamma$ (so that a non-lifting hub placeholder and the tip do not create unphysical wake strengths) |
+| wake geometry | helix pitch $r\tan\phi$ from the station flow angle; 360 segments (2 turns at 2$^\circ$); sweep sign from the rotation sense | as the paper; sweep sign fixed empirically against a test |
 | iteration | one explicit pass per call, state from the previous pass (lagged) | the paper iterates per time step for wings and is quasi-steady for rotors |
-| how it enters | $\mathbf{U}_{\infty,e}\mathrel{+}=\mathbf{w}_{corr}$ (`actuatorLineElement.C:1188`), equivalent to the corrected flow angle of the paper's Eq. 21/26 | none |
-| validity | axial flow only: the correction disables itself with a warning if the free stream is not (anti)parallel to the rotor axis (`:918-925`) | the prescribed-wake model is axisymmetric |
+| how it enters | $\mathbf{U}_{\infty,e}\mathrel{+}=\mathbf{w}_{corr}$, equivalent to the corrected flow angle of the paper's Eq. 21/26 | none |
+| validity | axial flow only: the correction disables itself with a warning if the free stream is not (anti)parallel to the rotor axis | the prescribed-wake model is axisymmetric |
 
-An offline replay of the solver correction with a switch for each deviation reproduces the solver's own diagnostic and shows that the code's deviations do not explain the tip residual that remains
-(`odd/tasks/tip-model-analysis.md` T7/L6, commit `fd3150d`); the published paper itself validates the method on a translating wing, the NREL 5 MW and the Phase VI rotor against BEM only ([DagSorensen2020], abstract).
+An offline replay of the solver correction with a switch for each deviation reproduces the solver's own diagnostic and shows that the
+code's deviations do not explain the tip residual that remains (App. A.1, A.7). The published paper itself assesses the method on a
+translating wing, the NREL 5 MW and the Phase VI rotor against BEM only ([DagSorensen2020], abstract).
 
-#### 2.7.3 Near-tip virtual-camber correction $F_{Cl}$ (production, `nearTipCorrection { active on; model TrigauxVirtualCamber; kernel "3D"; sigmaOverC 0.25; }`)
+### 1.5.3 Near-tip virtual-camber correction $F_{Cl}$ (production definition)
 
-[Trigaux2024Thesis] (Ch. 3; paper [Trigaux2024]) defines correction functions on the lift coefficient from a steady rectangular wing (aspect ratio 15, NACA 0015) against wall-resolved RANS. The lift correction is
-$F_l=(C_l^{ALM,nc}-C_l^{ref})/C_l^{ALM,nc}$ (Eq. 3.17), applied as $C_l^{corr}=(1-F_l)C_l$ (Eq. 3.18), and splits as $(1-F_l)=(1-F_{Cl})(1-F_{\alpha_e})$ (Eqs. 3.22-3.23): $F_{Cl}$ is the
-virtual-camber part and $F_{\alpha_e}$ the part that removes the mollification-induced error in the effective angle of attack. For tapered blades the distance to the tip is replaced by the effective distance (Eqs. 3.29-3.31)
+Configuration: `nearTipCorrection { active on; model TrigauxVirtualCamber; kernel "3D"; sigmaOverC 0.25; }`.
+[Trigaux2024Thesis] (Ch. 3; paper [Trigaux2024]) defines correction functions on the lift coefficient from a steady rectangular wing
+(aspect ratio 15, NACA 0015, $Re=6\times10^6$, $\alpha=3$–$7^\circ$) against wall-resolved RANS. The lift correction is
+$F_l=(C_l^{ALM,nc}-C_l^{ref})/C_l^{ALM,nc}$ (Eq. 3.17), applied as $C_l^{corr}=(1-F_l)C_l$ (Eq. 3.18), and splits as
+$(1-F_l)=(1-F_{Cl})(1-F_{\alpha_e})$ (Eqs. 3.22-3.23): $F_{Cl}$ is the virtual-camber part and $F_{\alpha_e}$ the part that removes the
+mollification-induced error in the effective angle of attack. For tapered blades the distance to the tip is replaced by the effective
+distance (Eqs. 3.29-3.31)
 
 $$
 \left(\frac{d_{tip}}{c}\right)_{\!eff}(s)=\int_{s}^{s_{tip}}\frac{\mathrm{d}s'}{c(s')},
 $$
 
-with the closed form $\ell\,\ln(c_2/c_1)/(c_2-c_1)$ per stretch of linearly varying chord (`code: actuatorLineSource.C:55-85`, `:442-454`). The function $F_{Cl}$ is read from the committed
-table (`validation/phaseVI/data/near-tip-functions/trigaux2024_tableC.csv`, thesis App. C Table C.3, 3D mollification, $\sigma=c/4$, provenance in `PROVENANCE.md`) by linear interpolation in $d/c$ and is zero beyond the last tabulated row
-(`code: actuatorLineSource.C:190-215`); it is evaluated **once at construction**, because the geometry of a rigid blade is static.
+with the closed form $\ell\,\ln(c_2/c_1)/(c_2-c_1)$ per stretch of linearly varying chord. $F_{Cl}$ is read from the committed table
+(thesis App. C Table C.3, 3-D mollification, $\sigma=c/4$) by linear interpolation in $d/c$ and is zero beyond the last tabulated row
+(about $d/c=3.5$); it is evaluated **once at construction**, because the geometry of a rigid blade is static. At the Phase VI station
+$r/R=0.95$ the effective distance is $d/c\approx0.68$ and $F_{Cl}\approx0.18$; at $r/R=0.80$, $d/c\approx2.5$ and $F_{Cl}\approx0.03$.
 
-**Only $F_{Cl}$ is applied, not $F_{\alpha_e}$:** the Dag–Sørensen correction already restores the mollification loss, and applying the full $F_l$ would double count it (offline assessment in
-`odd/tasks/tip-model-analysis.md` L10: "Full mode … double counts with D&S and over-corrects"). The factor multiplies the polar lift before the end-effect factor and before the Dag–Sørensen circulation is formed
-(`code: actuatorLineElement.C:1271-1278`), so the correction chain is consistent: $F_{Cl}$ lowers $C_l^{*}$, hence $\Gamma$, hence the wake strengths and $\mathbf{w}_{corr}$. No coefficient is fitted to Phase VI (the table is published,
-`odd/tasks/validation-model-definition-v1-4-record.md`). Its value is independent of $\alpha$ (a fixed fraction of $C_l$ at each station), which is the reason why it is an extrapolation in stall (section 8).
+**Only $F_{Cl}$ is applied, not $F_{\alpha_e}$:** the Dag–Sørensen correction already restores the mollification loss, and applying the
+full $F_l$ would double count it (an offline assessment found that the full mode over-corrects). The factor multiplies the polar lift
+before the end-effect factor and before the Dag–Sørensen circulation is formed, so the correction chain is consistent: $F_{Cl}$ lowers
+$C_l^{*}$, hence $\Gamma$, hence the wake strengths and $\mathbf{w}_{corr}$. **No coefficient is fitted to Phase VI** (the table is
+published), but the adoption of the correction was motivated by the tip over-load seen in the Phase VI data (§1.1, App. A.2). The
+value is independent of $\alpha$ (a fixed fraction of $C_l$ at each station), which is the reason why it is an extrapolation in stall
+(§1.8).
 
-#### 2.7.4 Glauert/Prandtl and Shen tip loss (implemented, **off** in v1.4)
+**Applicability: $\sigma=c/4$ against $\epsilon/c\approx1$–$1.65$.** The table was derived with a mollification width $\sigma=c/4$ and
+is read at that width in production, whereas the width actually imposed by the mesh is $\epsilon/c\approx1$–$1.65$ (§1.4.6), i.e. four to
+six times the tabulated $\sigma$ (about three to five times if $\sigma$ and $\epsilon$ differ by the usual $\sqrt2$ of the Gaussian
+normalisation; the convention of $\sigma$ in the thesis was not re-verified here). Three points bear on how much this matters.
+(i) $F_{Cl}$ is the part of the correction that does *not* depend on the mollification: in the thesis it is the same, within a few
+thousandths, for $\sigma=c/4$, $c/2$ and $c$ and for the 2-D and 3-D kernels; in the six tabulated variants the spread at the two
+stations where it matters most ($d/c\approx0.68$ and $2.5$) is at most 0.004. (ii) The width-dependent part, $F_{\alpha_e}$, is not
+used; the mollification is handled by the Dag–Sørensen correction, which is expressed in the $\epsilon$ actually used by the kernel
+(`epsilon 0`). (iii) What the thesis did not test is the *joint* effect of a width above the largest tabulated one ($\sigma=c$) with a
+Dag–Sørensen correction on a tapered, twisted rotor blade at $\epsilon/c$ up to 1.65: this is an extrapolation of the table and of the
+double-counting argument, and the tip load of the production definition is consequently a consistency result, not a proof that the
+correction is right at this width. A study at finer tip $\epsilon$ (smaller cells at the tip) is the direct test and has not been run.
+On the IEA-15 blade the correction acts only on the outer 3.6 % of the radius (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); the
+corresponding runs ("IEA configuration + near-tip correction") are pending.
 
-`endEffectsModel Glauert` multiplies $C_l$ by a Prandtl-type loss factor ([Moriarty2005] Eqs. 7-8, "a theory originally developed by Prandtl"; primary source not in the library):
+### 1.5.4 Glauert/Prandtl and Shen tip loss (implemented, **off** in the production definition)
+
+`endEffectsModel Glauert` multiplies $C_l$ by a Prandtl-type loss factor ([Moriarty2005] Eqs. 7-8, "a theory originally developed by
+Prandtl"; primary source not in the library):
 
 $$
 f_{tip}=\frac{2}{\pi}\arccos\!\Big(e^{-\frac{B}{2}\frac{R-r}{r\sin\phi}}\Big)\quad\text{(AeroDyn form)},\qquad
-\text{code: }f_{tip}=\frac{2}{\pi}\arccos\!\Big(\exp\!\big[-\tfrac{B}{2}\big(\tfrac{1}{r^*}-1\big)/\sin\phi\big]\Big),
+f_{tip}^{code}=\frac{2}{\pi}\arccos\!\Big(\exp\!\big[-\tfrac{B}{2}\big(\tfrac{1}{r^*}-1\big)/\sin\phi\big]\Big),
 $$
 
-with $\phi=\operatorname{atan2}(\mathbf{U}_{rel}\!\cdot\hat{\mathbf{a}},\,-\hat{\mathbf{v}}\!\cdot\mathbf{U}_{rel})$ the inflow angle to the rotor plane (`code: axialFlowTurbineALSource.C:746-870`). `endEffectsModel Shen`
-multiplies the Prandtl exponent by $g=\exp[-c_1(B\lambda-c_2)]+0.1$ with $c_1=0.125$, $c_2=21$, from [Shen2005] Eq. 26 ("a simple curve fit shows that $c_1\approx0.125$ and $c_2=21$"; fitted there to NREL and WG 500 data).
-These factors multiply **lift only**, and their normalised coordinate $r^*$ in the code is the **blade-arc fraction from the root** (`rootDistance`, `code: actuatorLineSource.C:565`), not $r/R$;
-the two coincide only for vanishing hub radius (section 7.1). The v1.2 definition used `Glauert` with the tip factor on; v1.3 switched it off together with the introduction of the Dag–Sørensen correction, because the
-two address the same missing induction and the tip factor under-loads where the correction over-loads (history in section 5). Using the Shen constants on the Phase VI rotor was tested offline and rejected
-(`odd/tasks/model-improvements-register.md` I10), and a refitted $c_2$ is forbidden by the project rule against fitted coefficients (I9).
+with $\phi=\operatorname{atan2}(\mathbf{U}_{rel}\!\cdot\hat{\mathbf{a}},\,-\hat{\mathbf{v}}\!\cdot\mathbf{U}_{rel})$ the inflow angle to the rotor
+plane. `endEffectsModel Shen` multiplies the Prandtl exponent by $g=\exp[-c_1(B\lambda-c_2)]+0.1$ with $c_1=0.125$, $c_2=21$, from
+[Shen2005] Eq. 26 ("a simple curve fit shows that $c_1\approx0.125$ and $c_2=21$"; fitted there to NREL and WG 500 data). These factors
+multiply **lift only**, and their normalised coordinate $r^*$ in the code is the **blade-arc fraction from the root**, not $r/R$; the two
+coincide only for vanishing hub radius (App. A.5). An earlier Phase VI definition used Glauert with the tip factor on (Table 1.3); the
+production definition switches it off together with the introduction of the Dag–Sørensen correction, because the two address the
+same missing induction and the tip factor under-loads where the correction over-loads (App. A.2). Using the Shen constants on the
+Phase VI rotor was tested offline and rejected, and a refitted $c_2$ is excluded by the project rule against fitted coefficients.
 
-### 2.8 Root treatment
+### 1.5.5 Root treatment
 
-The root has no mollification-induction problem of the tip kind (the blade is attached to a hub); the correction used is the **Prandtl hub loss** in the form built by AeroDyn
-(`code: axialFlowTurbineALSource.C:801-846`, comment citing `BEMT.f90`):
+The root has no mollification-induction problem of the tip kind (the blade is attached to a hub); the correction used is the **Prandtl
+hub loss** in the form built by AeroDyn:
 
 $$
 f_{hub}=\frac{2}{\pi}\arccos\!\Big(\exp\!\Big[-\frac{B}{2}\,\frac{r-r_{hub}}{r_{hub}\,\sin\phi}\Big]\Big),\qquad r=r_{hub}+r^*(R-r_{hub}),
 $$
 
-with `rootEffects on` and `hubRadius` the hub-surface radius (0.5083 m for Phase VI, 3.97 m for the IEA 15 MW). The solver aborts if the root factor is requested without `hubRadius`
-(`:821-835`): no default is invented. The previous implementation reflected the tip constant about mid-span, "which no source supports" (code comment); the correction was made before the Phase VI definition was frozen
-(commit `4c49dc3`, `odd/tasks/validation-model-definition.md`). The factor at $r/R=0.30$ is close to unity (`model-improvements-register.md`, "Not levers"), so the residual root error is not a hub-loss effect; it is
-attributed to 3-D rotational flow, which the production definition does not model (section 7).
-
-### 2.9 Corrections implemented but not in the definition of record
-
-| correction | switch | status | reason / evidence |
-| --- | --- | --- | --- |
-| dynamic stall (Leishman–Beddoes variants `LeishmanBeddoes`, `…SGC`, `…SD`, `…3G`) [LeishmanBeddoes1989] | `dynamicStall.active` | off | steady operating points; attached flow |
-| added mass | per-blade `addedMass` | off | idem |
-| rotational augmentation: Du–Selig [DuSelig1998], Lindenburg, Chaviaropoulos–Hansen [BurgosTafur2020] | `rotationalAugmentation.active/model` | off | decision 1 of v1.0: the attached points do not need it and coefficients would need per-profile fitting; A/B of Du–Selig and Chaviaropoulos–Hansen improved power at some speeds but broke the root station (`odd/tasks/alm-correction-flags.md` L7, `model-improvements-register.md` I7, I8); equations used in `actuatorLineElement.C:331-595` (Du–Selig Eqs. 9-12 as reproduced in [OuakkiArbaoui2023]) |
-| flow curvature (`Goude`, `MandalBurton`) | `flowCurvature.active` | off | vertical-axis use |
-| ring velocity sampling | `velocitySampleRadius > 0` | off (point sampling) | section 2.2 |
-| Shen / Glauert tip loss | `endEffects…tipEffects` | off | section 2.7.4 |
-
-These are retained as switches (default off) so that every earlier definition stays reproducible (`checkModelDefinition.py --variant`).
-
-### 2.10 Hub, nacelle and tower
-
-In the Phase VI definition the rotor is blades plus a four-element hub cylinder carried as an actuator line with the constant-drag cylinder polar ($C_l=0$, $C_d=1.1$); there is **no tower and no nacelle**
-(`turbinesFoam/validation/phaseVI/README.md`, validation limits). The library has both: the tower is an actuator line along the tower axis (`axialFlowTurbineALSource::createTower`, `code: :590-676`) whose drag can be
-included in the thrust (`includeTowerDrag`), and the nacelle is a `nacelleSurfaceSource`, an actuator surface with normal pressure and Schultz-Grunow friction forces (Eqs. 19, 21-23 of [YangSotiropoulos2018]; `code: nacelleSurface/`). The IEA 15 MW case includes
-the tower (and optionally hub and nacelle), as configured in `turbinesFoam/validation/iea15mw/README.md` and discussed in section 03. An empirical on/off study on Phase VI found that the nacelle does not explain the root error
-(`odd/tasks/model-improvements-register.md`, "Not levers"; study `odd/tasks/nacelle-onoff-study.md`); because the NREL report gives no nacelle fairing geometry (it shows only the drivetrain), any Phase VI nacelle body is a surrogate sized to the measured tare drag.
+with `rootEffects on` and `hubRadius` the hub-surface radius (0.5083 m for Phase VI, 3.97 m for the IEA 15 MW). The solver aborts if
+the root factor is requested without `hubRadius`: no default is invented. The factor at $r/R=0.30$ is close to unity, so the residual
+root error is not a hub-loss effect; it is attributed to 3-D rotational flow, which the production definition does not model (§1.8).
 
 ---
 
-## 3. Actuator Surface Model (ASM) — production description
+## 1.6 Actuator Surface Model (ASM)
 
-### 3.1 Concept and lineage
+### 1.6.1 Concept and lineage
 
-An actuator surface represents each blade section not by a point but by its chord line, so that the loading acquires a chordwise extent. The concept is that of [Shen2007] (force distributed along the chord, with an empirical
-chordwise distribution derived from XFOIL pressure differences), of [YangSotiropoulos2018] (flow averaged over the chord, Eqs. 4-6; $L+D$ distributed *uniformly* in chord, Eq. 17, "the lift and drag on the blade are uniformly distributed in the
-chordwise direction") and of [Massie2019] (a Gaussian-smeared surface of actuator points, forces "distributed evenly across the actuator points describing the chord-line", $\epsilon=\max(c/4,4\sqrt[3]{V})$). [Kim2015] proposes a lifting-line-based
-surface method that, unlike the one here, is reported to remove the need for a tip-loss correction. In a comparative LES, [Santoni2024] found that actuator line and actuator surface agree in power to a mean 0.3 %.
+An actuator surface represents each blade section not by a point but by its chord line, so that the loading acquires a chordwise
+extent. The concept is that of [Shen2007] (force distributed along the chord, with an empirical chordwise distribution derived from
+XFOIL pressure differences), of [YangSotiropoulos2018] (flow averaged over the chord, Eqs. 4-6; $L+D$ distributed *uniformly* in chord,
+Eq. 17, "the lift and drag on the blade are uniformly distributed in the chordwise direction") and of [Massie2019] (a Gaussian-smeared
+surface of actuator points, forces "distributed evenly across the actuator points describing the chord-line",
+$\epsilon=\max(c/4,4\sqrt[3]{V})$). [Kim2015] proposes a lifting-line-based surface method that, unlike the one here, is reported to
+remove the need for a tip-loss correction. In a comparative LES, [Santoni2024] found that actuator line and actuator surface agree in
+power to a mean 0.3 %.
 
-The turbinesFoam ASM is a hybrid: the **chord-averaged sampling** of Yang–Sotiropoulos with the **Gaussian projection and mesh-based width** of Massie et al. (README, `odd/tasks/validation-model-definition.md`). The smoothed four-point cosine kernel of
-[YangSotiropoulos2018] (Eq. 8) is deliberately not used by the production ASM.
+The turbinesFoam ASM is a hybrid: the **chord-averaged sampling** of Yang–Sotiropoulos with the **Gaussian projection and mesh-based
+width** of Massie et al. The smoothed four-point cosine kernel of [YangSotiropoulos2018] (Eq. 8) is deliberately not used.
 
-### 3.2 Implementation (`actuatorSurfaceElement`, derived from `actuatorLineElement`)
+### 1.6.2 Implementation
 
-The element inherits the whole blade-element chain of section 2 — angle of attack, polar lookup, $F_{Cl}$, end effects, Dag–Sørensen correction, force — and overrides **three** things (`code: actuatorSurfaceElement.C`):
+The element inherits the whole blade-element chain of §1.4 — angle of attack, polar lookup, $F_{Cl}$, end effects, Dag–Sørensen
+correction, force — and overrides **three** things:
 
-1. **Chord-averaged inflow.** The velocity is interpolated at the midpoint of each of $N=$ `nChordwise` ($=5$) strips and averaged ($N=5$ default and in production):
+1. **Chord-averaged inflow.** The velocity is interpolated at the midpoint of each of $N=5$ chordwise strips and averaged:
 
 $$
 \mathbf{x}_{e,k}=\mathbf{x}_e+(m-f_k)\,c\,\hat{\mathbf{c}},\quad f_k=\frac{k+\tfrac12}{N},\qquad
 \mathbf{U}_{\infty,e}=\frac1N\sum_{k=0}^{N-1}\mathbf{U}(\mathbf{x}_{e,k})
 $$
 
-($m$ = chord mount, $\hat{\mathbf{c}}$ pointing to the leading edge, $f_k$ measured from the leading edge; `code: :53-60`, `:374-452`). The span-component removal and the $\mathbf{w}_{corr}$ addition then follow in the shared `calculateForce`.
+($m$ = chord mount, $\hat{\mathbf{c}}$ pointing to the leading edge, $f_k$ measured from the leading edge). The span-component removal
+and the $\mathbf{w}_{corr}$ addition then follow in the shared force calculation.
 
-2. **Uniform strip-wise deposition.** The element force is split evenly across the strips and every strip is projected with its own Gaussian,
+2. **Uniform strip-wise deposition.** The element force is split evenly across the strips and every strip is projected with its own
+   Gaussian,
 
 $$
 \mathbf{f}(\mathbf{x})=-\sum_e\sum_{k=0}^{N-1}\frac{\mathbf{F}_e}{N}\,\eta_{\epsilon_e}\!\left(\lVert\mathbf{x}-\mathbf{x}_{e,k}\rVert\right),
 $$
 
-with a chord bounding-box prefilter grown by $\epsilon\sqrt{\ln 10^3}$ (`code: :268-372`).
+with a chord bounding-box prefilter grown by $\epsilon\sqrt{\ln 10^3}$.
 
-3. **Mesh-only width.** $\epsilon_e=2\,m_f\sqrt[3]{V_{cell}}$, with **no chord or drag floor**, because the surface couples to meshes finer than the chord (`code: :161-207`). With the default $m_f=2$ this is the mesh branch $4\sqrt[3]{V}$ of
-[Massie2019] without its $c/4$ branch; **production uses $m_f=1$** ($2\sqrt[3]{V}$, as the ALM). The width is stored in `projectionEpsilon_` (`:203`) so that the Dag–Sørensen correction (`epsilon 0`) works on surface elements.
+3. **Mesh-only width.** $\epsilon_e^{ASM}=2\,m_f\sqrt[3]{V_{cell}}$, with **no chord or drag floor**, because the surface couples to meshes
+   finer than the chord. The width is stored so that the Dag–Sørensen correction (`epsilon 0`) also works on surface elements.
 
-### 3.3 Tip handling and what differs from the ALM
+### 1.6.3 Tip handling and what differs from the ALM
 
-Because the ASM inherits `calculateForce`, **its tip treatment is identical to the ALM's** — Dag–Sørensen, $F_{Cl}$, Glauert off — with two consequences that are physical, not accidental:
+Because the ASM inherits the force calculation, **its tip treatment is identical to the ALM's** — Dag–Sørensen, $F_{Cl}$, Glauert tip off —
+with two consequences that are physical, not accidental:
 
-- On the production meshes the ALM width is also mesh-dominated (section 2.6), so ALM and ASM have the same $\epsilon$; the only remaining difference is that the force is placed on five strips with chord-averaged sampling instead of a point.
-- The ASM adds nothing at the tip that the ALM does not have: the chordwise placement of the force is below the resolution at which a Gaussian of width $\epsilon>$ chord could resolve it. An equivalence guard
-  test pins this (`turbinesFoam/tests/test_asm_alm_equivalence.py`, `odd/tasks/v13-adoption-asm.md` L33), and the section 02 comparison of ASM and ALM at the same operating points quantifies it.
+- On the production meshes the ALM width is also mesh-dominated (§1.4.6), so ALM and ASM have the same $\epsilon$; the only remaining
+  difference is that the force is placed on five strips with chord-averaged sampling instead of a point.
+- The ASM adds nothing at the tip that the ALM does not have: the chordwise placement of the force is below the resolution at which
+  a Gaussian of width $\epsilon>$ chord could resolve it. An equivalence guard test pins this, and the Section 2 comparison of ASM and
+  ALM at the same operating points quantifies it. **The ASM is implemented and equivalent to the ALM on Phase VI by construction; it
+  has not been distinguished from the ALM by any measurement.**
+
+**Table 1.6 — ALM and ASM compared.**
 
 | aspect | ALM | ASM |
 | --- | --- | --- |
-| inflow sampling | one point at the chord-mount position (`velocitySampleRadius 0`) | mean of $N=5$ chord-strip midpoints |
+| inflow sampling | one point at the chord-mount position (Phase VI), ring of 16 points at $3.3\,\epsilon$ (IEA) | mean of $N=5$ chord-strip midpoints |
 | force deposition | one Gaussian at $\mathbf{x}_e$ | $N$ Gaussians, $\mathbf{F}_e/N$ each, along the chord |
 | projection width | $\max(2m_f\sqrt[3]{V},\,c/4,\,C_dc/2)$ | $2m_f\sqrt[3]{V}$ |
 | polar, $\alpha$, $F_{Cl}$, $f_e$, Dag–Sørensen | shared | shared |
 | chordwise pressure of its own | none | none (uniform split); experimental opt-in below |
 | cost | baseline | $N$ interpolations and $N$ kernel evaluations per element instead of one; not compared here |
 
-### 3.4 Chordwise pressure shape (experimental opt-in, **not** part of the validated configuration)
+### 1.6.4 Chordwise pressure shape (experimental opt-in, **not** part of the production definition)
 
-The uniform split gives no chordwise pressure distribution, which is what an FSI coupling to a shell model would need. An opt-in `chordwisePressure` block deposits a tabulated, airfoil-general shape instead
-(`code: actuatorSurfaceElement.C:63-150, 209-250`; class `chordwisePressureTable`; design and evidence in `odd/tasks/asm-chordwise-pressure.md`). Following the precedent of [Shen2007] (chordwise force distribution
-from XFOIL pressure differences) the table holds $C_p^{upper}(x/c)$ and $C_p^{lower}(x/c)$ per $\alpha$ (and per $Re$), computed by a 2-D viscous–inviscid solver from the airfoil coordinates — never from the Phase VI taps, which stay an independent
-check. The strip weights are the exact fractions of the integral of $\Delta C_p=C_p^{lower}-C_p^{upper}$ in each strip, interpolated linearly in $\alpha$ and in $\ln Re$; only the component of the force normal to the planform is shaped,
+The uniform split gives no chordwise pressure distribution, which is what an FSI coupling to a shell model would need. An opt-in
+`chordwisePressure` block deposits a tabulated, airfoil-general shape instead. Following the precedent of [Shen2007], the table holds
+$C_p^{upper}(x/c)$ and $C_p^{lower}(x/c)$ per $\alpha$ (and per $Re$), computed by a 2-D viscous–inviscid solver from the airfoil
+coordinates — never from the Phase VI taps, which stay an independent check. The strip weights $w_k$ are the exact fractions of the
+integral of $\Delta C_p=C_p^{lower}-C_p^{upper}$ in each strip; only the component of the force normal to the planform is shaped,
 
 $$
-\mathbf{F}_{e,k}=w_k\,(\mathbf{F}_e\!\cdot\hat{\mathbf{n}})\,\hat{\mathbf{n}}+\frac{\mathbf{F}_e-(\mathbf{F}_e\!\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}}{N},\qquad \textstyle\sum_k w_k=1,
+\mathbf{F}_{e,k}=w_k\,(\mathbf{F}_e\!\cdot\hat{\mathbf{n}})\,\hat{\mathbf{n}}+\frac{\mathbf{F}_e-(\mathbf{F}_e\!\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}}{N},\qquad \textstyle\sum_k w_k=1 .
 $$
 
-with the last strip carrying the remainder so that the strips sum to the element force to round-off. Guards (angle of attack outside the table range or a gap larger than 1$^\circ$ between table rows, total $|\int\Delta C_p|<0.1$, non-finite values) fall back to the uniform split, counted by reason. An optional `sampleShift`
-moves the sampling points by $(x_c-\tfrac12)c$, with $x_c=\sum_k w_k(k+\tfrac12)/N$, to keep the calibrated relation between the force and sampling centroids: a deposited shape without the shift lowers the sampled
-angle of attack because the force centroid moves from $0.5c$ towards $0.3c$ while the sampling centroid stays at $0.5c$ (`odd/tasks/asm-chordwise-pressure.md` L12, L15-L17). The default is bitwise unchanged. The status is *experimental*; its comparison with the pressure taps
-belongs to section 02 and adoption awaits an owner decision (`turbinesFoam/validation/phaseVI/README.md`, "Validation status (v1.4)").
+Guards fall back to the uniform split; an optional sampling shift keeps the calibrated relation between the force and sampling
+centroids (details in App. A.7). The default is bitwise unchanged. The status is *experimental*; its comparison with the pressure
+taps belongs to Section 2 and adoption awaits an owner decision.
 
 ---
 
-## 4. Production configuration (Model Definition v1.4)
+## 1.7 Comparison with OpenFAST AeroDyn (BEM), OLAF and SOWFA
 
-Effective values of the Phase VI definition of record (`config/model-definition.yaml`, checked automatically for every quoted run by `checkModelDefinition.py`, `odd/tasks/validation-model-definition.md` R5):
+### 1.7.1 The four formulations in one paragraph each
 
-| knob | v1.4 value | solver default | rationale / reference |
-| --- | --- | --- | --- |
-| pitch reference | tip chord | n/a (generator) | [Hand2001] p. 20 |
-| polar | S809 OSU $Re=10^6$, total drag | none | measured power includes skin friction (`validation-model-definition-v1-3-record.md`) |
-| `liftReCorrExp` | 0 | 0.23 | declared polar $Re$ above the run $Re$ |
-| velocity sampling | point at the element (`velocitySampleRadius 0`) | 0 | section 2.2 |
-| ALM width | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
-| ASM width / strips | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
-| `endEffects` | Glauert, **tip off, root (hub loss) on**, `hubRadius 0.5083` | tip on, root off | section 2.7.4, 2.8 |
-| `tipCorrection` | DagSorensen, 2 turns, 2$^\circ$, $\epsilon=0$ | off | [DagSorensen2020] |
-| `nearTipCorrection` | TrigauxVirtualCamber, 3D, $\sigma=c/4$ ($F_{Cl}$ only) | off | [Trigaux2024Thesis] |
-| rotational augmentation, dynamic stall, added mass | off | off | section 2.9 |
-| blade layout | equispaced $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | n/a | `p1-5-equispaced-blade.md` |
-| tower, nacelle | none | n/a | section 2.10 |
+**turbinesFoam ALM/ASM (this work).** Blade-element forces from 2-D polars at CFD-sampled velocity, projected into a URANS/LES flow
+solver; the wake, the induction and the tip and root vortices are computed by the flow solver, with two explicit corrections for the
+lifting-line deficits of the actuator representation (§1.5). Coupling to structures is through preCICE; OpenFAST couples modules in
+one executable, whereas the turbinesFoam coupling boundary is preCICE, so any preCICE structural participant works, with the rotor
+speed supplied through `fsiOmega`.
 
-The IEA 15 MW pillar uses the same solver and the same shared chain, but a different case generator (`turbinesFoam/validation/iea15mw/tools/generate_case.py`): its neutral baseline has `endEffects off` and no `tipCorrection`; the Dag–Sørensen arm is an
-explicit option, and **that generator renders no `nearTipCorrection` block at all**. The IEA runs are therefore v1.3-class (Glauert tip off, root kept, Dag–Sørensen on) rather than v1.4; their configuration and results are in section 03.
+**AeroDyn BEM (OpenFAST).** Steady blade-element-momentum theory solved with the guaranteed-convergence formulation of [Ning2014]
+(the AeroDyn theory page states that "the formulation follows the description from Ning", [OpenFAST-AD]), per-annulus induction factors
+from momentum balance, Prandtl tip and hub loss flags, tangential induction and drag in the induction, Glauert skew correction and Oye
+dynamic inflow (DBEMT) for unsteady wake ([OpenFAST-AD]; the Prandtl form $F=\tfrac2\pi\cos^{-1}e^{-f}$, $f=B(R-r)/(2r\sin\phi)$ in
+[Moriarty2005]). Unsteady airfoil aerodynamics is selected by `UA_Mod` (Beddoes–Leishman variants, Oye, Boeing–Vertol); tower influence
+by the Powles or Eames shadow models.
 
----
+**OLAF (OpenFAST free vortex wake).** A lifting-line representation of the blade (bound circulation tied to lift by the Kutta–Joukowski
+theorem, solved iteratively from the polar at control points) with a wake of Lagrangian vortex filaments convected by the local velocity
+(RK4 or Euler), regularised by a core model (Rankine, Lamb–Oseen, Vatistas) with core spreading; "as opposed to the BEM methods, FVW
+methods do not rely on ad-hoc engineering models to account for dynamic inflow, skewed wake, tip losses, or ground effects. These
+effects are inherently part of the model" ([OpenFAST-OLAF]). Dynamic stall is the AeroDyn `UA_Mod`.
 
-## 5. Previous versions (v1.0 to v1.4) and comparison
+**SOWFA ALM (NREL).** The OpenFOAM actuator line of the Simulator fOr Wind Farm Applications, descending from the original
+Sørensen–Shen model: element forces from polars at the **actuator point velocity** ([Jha2014] Sec. 2.1; [Muscari2024] implement their
+effective-velocity model in SOWFA, and [Churchfield2017] tests its alternatives in an NREL OpenFOAM actuator line solver), isotropic
+constant-width Gaussian projection with $\epsilon$ guidelines on $\epsilon/\Delta_{grid}$ and $\epsilon/c$ ([Jha2014]), and optional
+Shen or Glauert tip/root loss factors that multiply **both the lift and the drag coefficients** ([Mohammadi2024] Sec. 2, which also
+gives SOWFA's Glauert root loss as the tip form with $R-r_p$ replaced by $r_p-R_{hub}$). SOWFA is coupled to OpenFAST ("coupled the
+OpenFOAM and FAST", [Yu2018]) and is built for ABL LES of wind farms. The original SOWFA description of Churchfield et al. (2012) is
+not in the library.
 
-### 5.1 The versions
+### 1.7.2 Formulation comparison
 
-| version | date | tip / end effects | polar | sampling | other | what changed and why | evidence |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **v1.0 / v1.1** (frozen) | 2026-10-11/13 | **Dag–Sørensen on**, Glauert tip off, hub loss on | OSU $Re=10^6$ total drag | declared ring (3.3 $\epsilon$, 16 pts) | RA, DS, added mass off; equispaced layout added in v1.1; $m_f=1$ | first frozen definition. *Declared* D&S and ring sampling, but the Phase VI runs actually used Glauert tip loss and point sampling (found by the conformance check) | `validation-model-definition.md` (struck-through v1.1 rows), `validation-evidence-register.md` banner |
-| **v1.2** | 2026-10-17 | **Glauert tip on**, D&S off | OSU $Re=10^6$ **pressure drag** | point | | made the definition match the evidence; pressure-drag polar adopted "for now" because it gave the best H 7 m/s power while the blade was mis-pitched | `validation-model-definition.md` banner; `p2-2-next-cycle-plan.md` |
-| v1.2 A/B bench | 2026-10-18/21 | variants: Shen ($c_2=21$), D&S, ring sampling, Du–Selig RA, Chaviaropoulos–Hansen RA | | | | no isolated switch removed the speed-dependent error without breaking the root or the tip; Shen $c_2=21$ and D&S (as run then) over-loaded the tip | `alm-correction-flags.md` L7, L10 |
-| **v1.3** | 2026-10-27 | **D&S on**, Glauert tip off, hub loss kept | OSU $Re=10^6$ **total** drag | point | **pitch reference at the tip chord** | the 3$^\circ$ pitch had been added at the zero-twist station (a geometry defect against [Hand2001]); the pressure-drag polar had compensated for it; total drag is consistent with measured shaft power | `validation-model-definition-v1-3-record.md`; `phasevi-tip-pitch-reference.md` |
-| **v1.4** (production) | 2026-11-11 | v1.3 + **near-tip $F_{Cl}$** | as v1.3 | point | | the tip over-load common to ALM, AeroDyn BEM and OLAF with the same polar is the lifting-line virtual-camber effect; $F_{Cl}$ was adopted without fitting, for attached flow | `validation-model-definition-v1-4-record.md`; `tip-model-analysis.md` L9-L20 |
+**Table 1.7 — formulation comparison (eight rows; the full table with ALM and ASM separate and the rows on cost and coupling is
+App. A.6).**
 
-Repository-level records of the same changes: `CHANGELOG.md` sections "Phase VI: Model Definition v1.4 (v1.3 + near-tip correction F_Cl) adopted as the definition of record" (line 351), "Phase VI: Model Definition v1.3 adopted as the definition of record" (line 654) and "Phase VI v1.4 load validation: closure, H5/H6 window and registered tools" (line 296); every earlier definition stays reproducible as a frozen file or a registry variant (`config/model-definition-v1.2.yaml`, `config/model-definition-v1.3.yaml`, `config/model-variants.yaml`).
+| aspect | turbinesFoam ALM / ASM (production definition) | AeroDyn BEM | OLAF | SOWFA ALM |
+| --- | --- | --- | --- | --- |
+| **flow representation and wake** | resolved CFD velocity, body force in the momentum equation; wake is the CFD solution (URANS/LES: expansion, rotation, turbulence) | annulus momentum balance (no flow field); momentum theory + Glauert/Buhl high-induction correction + skew; Oye DBEMT | potential flow of vortex filaments; free vortex wake, no turbulence or shear unless added | resolved CFD, body force (ABL LES) |
+| **velocity sampling and angle of attack** | point at the element (ALM; ring in the IEA runs) or mean over $N=5$ chord strips (ASM), span component removed; $\alpha$ from sampled $\mathbf{U}_{rel}$ against the chord line, D&S correction added | local inflow plus induction $a,a'$ from momentum balance at each annulus; $\alpha$ from the converged inflow angle $\phi$ minus twist/pitch | velocity at lifting-line control points induced by all vorticity; $\alpha$ at the control point | point at the element ([Jha2014]); other methods in later work |
+| **polar use** | linear in $\alpha$; drag $Re$-rescaled, lift not | table, `AFTabMod`, interpolation order `InterpOrd` | same table, $C_l$-based circulation iteration | table lookup |
+| **force distribution** | 3-D isotropic Gaussian, $\epsilon=\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$ (ALM); $N$ Gaussians along the chord, $\epsilon=2m_f\sqrt[3]{V}$ (ASM) | none: sectional loads at the node, annulus averaged | none: bound circulation on a line, regularisation $r_c$ ($\approx2\times$ spanwise spacing by default guideline) | 3-D Gaussian, $\epsilon$ constant or guideline |
+| **tip loss** | no factor on the induction: Dag–Sørensen restores the mollified induction + $F_{Cl}$ (virtual camber); Glauert tip optional (off) | Prandtl $F$ (`TipLoss`) on the induced velocity | none: inherent in trailed vorticity; the regularisation core controls the tip load | optional Shen/Glauert factor on $C_l$ and $C_d$ ([Mohammadi2024]) |
+| **root / hub** | Prandtl hub loss, AeroDyn form (`hubRadius`) | Prandtl hub loss (`HubLoss`) | inherent | Glauert root analogue ([Mohammadi2024]) |
+| **dynamic stall / unsteady airfoil** | Leishman–Beddoes variants available, **off** | `UA_Mod` 0-7 | `UA_Mod` (AeroDyn) | not covered by the library sources |
+| **rotational / 3-D blade, tower and nacelle** | RA models available, off; tower ALM and nacelle surface available (off in Phase VI, tower in IEA) | optional via the polar; tower shadow, tower and nacelle drag flags | via the polar; tower potential flow | via the polar; not covered by the library sources |
 
-The qualitative reading of the chain is the following. (i) The mollification deficit and the virtual-camber deficit are two different effects; the Glauert factor, a BEM construct, under-loads the Phase VI tip where the Dag–Sørensen
-correction over-loads it, and each is replaced by a physically derived correction rather than by a calibrated one. (ii) The geometry fix of v1.3 (pitch reference) and not a polar or tip-model change removed most of the speed dependence of the error.
-(iii) With the Dag–Sørensen correction on, the remaining tip over-load is shared by every lifting-line-class model run with the same polar, which is what motivated $F_{Cl}$. The numerical evolution of the errors across these versions, from the retained data, is shown in section 02;
-raw run directories of the older versions were largely removed in the 2026-11-17 disk clean-up, and any dataset that is no longer available is stated as such there.
+### 1.7.3 Discussion
 
-### 5.2 ASM-specific history
+**Where the physics is shared.** All four codes are lifting-line-class representations: the blade enters through a sectional
+$C_l(\alpha)$ at a single chordwise point, so they share the virtual-camber limitation of §1.5.1. This is why the same near-tip error
+is seen in the ALM, in AeroDyn BEM and in OLAF run with the same polar, and why the correction of [Trigaux2024Thesis] applied offline
+reduces it in all three (numbers in Section 2). A reference code with the same polar therefore tests the *implementation of the
+blade-element and induction coupling*, not the polar and not the lifting-line limit.
 
-- **ASM tip defect (found and fixed).** Until commit `3ed889b` the surface element never stored its projection width, so with `tipCorrection { epsilon 0; }` the Dag–Sørensen correction was silently zero for the ASM (the tip loading
-  and power then differed strongly from the ALM; numbers in section 02). The defect was found by code reading (`odd/tasks/v13-adoption-asm.md` L27), confirmed by a discriminating run (L31) and pinned by an equivalence test that fails on the pre-fix library and passes after (L33). In the library of record
-  the statement "D&S is inert on surface elements" is therefore **no longer true**; every ASM result in section 02 is from the fixed library, and any older ASM number must be treated as obsolete.
-- **Chordwise shape.** Added 2026-11-14/17 as an opt-in (section 3.4); the production ASM remains the uniform split.
+**Tip.** BEM models the finite number of blades by an analytical loss factor *on the induction*; OLAF needs no factor because the
+trailed vorticity is explicit; an ALM needs a correction because smearing the force removes part of the explicit trailed-vorticity
+induction. The Dag–Sørensen correction is, in effect, the OLAF mechanism (Biot–Savart of a prescribed helix) used only to *restore the
+part the Gaussian removed*, with the same Lamb–Oseen core relation that links $\epsilon$ in the ALM to the regularisation radius in a
+vortex method. A BEM-style factor multiplying the coefficients ([Shen2005], as used in SOWFA) is a different, empirical device: it
+was derived for a BEM relation between velocity and force that the ALM does not have ([Mohammadi2024] Sec. 2), and under-loads the
+Phase VI tip in our runs (App. A.2; numbers in Section 2). One structural difference in the implementation: SOWFA's factor multiplies
+$C_l$ and $C_d$, ours multiplies $C_l$ only, in both the Glauert factor and $F_{Cl}$.
 
-### 5.3 Levers examined and not adopted
+**Wake.** The ALM/ASM wake (expansion, rotation, ground and tunnel effects, shear, turbulence) is the CFD solution, which BEM
+represents with momentum theory plus empirical corrections and OLAF with a free vortex wake without resolved turbulence (viscous
+diffusion enters only through core spreading). This is the capability that matters for wake-interaction and FSI studies; it is paid
+for in cost and in numerical sensitivity (width $\epsilon$, mesh, time step), which is why the numerical checks of Sections 2 and 3 are
+part of the assessment.
 
-`odd/tasks/model-improvements-register.md` lists every candidate with its status. Relevant here: the Shen tip constants (rejected), refitting them (forbidden), tip-width refinement and effective-velocity or ring sampling (not triggered:
-halving $\epsilon$ did not move the tip loading), the filtered lifting line of [MartinezTossas2019] (no-go; offline estimate of the effect below the threshold; the generalisation to arbitrary chord is in [MartinezTossas2023]), the
-vortex-based smearing corrections [MeyerForsting2019] [Kleine2023] (their authors report no accuracy gain from the non-iterative form; not a lever), and the polar Reynolds consistency issue at the root (candidate, owner decision).
+**Projection and regularisation.** The default regularisation guideline of OLAF (core radius about twice the average spanwise spacing)
+parallels the Gaussian width $\epsilon=2\Delta$ of [Troldborg2008]: in both, the cutoff is dictated by the discretisation and not by
+the physical blade thickness, and in both it is the origin of the tip error that has to be corrected or tolerated.
 
----
-
-## 6. Comparison with OpenFAST AeroDyn (BEM), OLAF and SOWFA
-
-### 6.1 The four formulations in one paragraph each
-
-**turbinesFoam ALM/ASM (this work).** Blade-element forces from 2-D polars at CFD-sampled velocity, projected into a URANS/LES flow solver; the wake, the induction and the tip and root vortices are computed by the flow solver, with two
-explicit corrections for the lifting-line deficits of the actuator representation (section 2.7). Coupling to structures is through preCICE.
-
-**AeroDyn BEM (OpenFAST).** Steady blade-element-momentum theory solved with the guaranteed-convergence formulation of [Ning2014] (the AeroDyn theory page states that "the formulation follows the description from Ning", [OpenFAST-AD] `theory.rst`), per-annulus induction
-factors from momentum balance, Prandtl tip and hub loss flags (`TipLoss`, `HubLoss`), tangential induction and drag in the induction (`TanInd`, `AIDrag`, `TIDrag`), Glauert skew correction (`Skew_Mod=1`) and Oye dynamic inflow (DBEMT, $\tau_1,\tau_2$) for unsteady wake
-([OpenFAST-AD] `input.rst`, `theory.rst`; the Prandtl form $F=\tfrac2\pi\cos^{-1}e^{-f}$, $f=B(R-r)/(2r\sin\phi)$ in [Moriarty2005]). Unsteady airfoil aerodynamics is selected by `UA_Mod` (Beddoes–Leishman variants, Oye, Boeing–Vertol); tower influence by the Powles or Eames shadow models.
-
-**OLAF (OpenFAST free vortex wake).** A lifting-line representation of the blade (bound circulation tied to lift by the Kutta–Joukowski theorem, solved iteratively from the polar at control points) with a wake of Lagrangian vortex filaments convected by the local velocity
-(RK4 or Euler), regularised by a core model (Rankine, Lamb–Oseen, Vatistas) with core spreading; "as opposed to the BEM methods, FVW methods do not rely on ad-hoc engineering models to account for dynamic inflow, skewed wake, tip losses, or ground
-effects. These effects are inherently part of the model" ([OpenFAST-OLAF] `Introduction.rst`, `OLAFTheory.rst`). Dynamic stall is the AeroDyn `UA_Mod`.
-
-**SOWFA ALM (NREL).** The OpenFOAM actuator line of the Simulator fOr Wind Farm Applications, descending from the original Sørensen–Shen model: element forces from polars at the **actuator point velocity** ([Jha2014] Sec. 2.1; [Muscari2024] implement their effective-velocity model in SOWFA, and [Churchfield2017] tests its alternatives in an NREL OpenFOAM actuator line solver), isotropic constant-width Gaussian projection with $\epsilon$ guidelines on $\epsilon/\Delta_{grid}$ and $\epsilon/c$ ([Jha2014]), and optional Shen or Glauert tip/root loss factors that multiply **both the lift and the drag
-coefficients** ([Mohammadi2024] Sec. 2, which also gives SOWFA's Glauert root loss as the tip form with $R-r_p$ replaced by $r_p-R_{hub}$). SOWFA is coupled to OpenFAST ("coupled the OpenFOAM and FAST", [Yu2018]) and is
-built for ABL LES of wind farms. The original SOWFA description of Churchfield et al. (2012) is not in the library.
-
-### 6.2 Formulation comparison
-
-| aspect | turbinesFoam ALM (v1.4) | turbinesFoam ASM | AeroDyn BEM | OLAF | SOWFA ALM |
-| --- | --- | --- | --- | --- | --- |
-| **flow representation** | resolved CFD velocity, body force in momentum eq. | same | annulus momentum balance (no flow field) | potential flow of vortex filaments | resolved CFD, body force |
-| **velocity sampling** | point at the element (cell-point interpolation), span component removed | mean over $N=5$ chord strips | local inflow plus induction $a,a'$ from momentum balance at each annulus | velocity at lifting-line control points induced by all vorticity | point at the element ([Jha2014]); other methods in later work ([Churchfield2017], [Muscari2024]) |
-| **angle of attack** | from sampled $\mathbf{U}_{rel}$ against the chord line; D&S correction added to $\mathbf{U}$ | same, on chord-averaged velocity | from the converged inflow angle $\phi$ minus twist/pitch ([Ning2014] solves for $\phi$) | $\alpha=\arctan(\mathbf{v}\cdot\mathbf{N}/\mathbf{v}\cdot\mathbf{T})$ at the control point | from sampled velocity |
-| **polar use** | linear in $\alpha$; drag $Re$-rescaled, lift not (production) | same | table, `AFTabMod`, interpolation order `InterpOrd` | same table, $C_l$-based circulation iteration | table lookup |
-| **force distribution** | 3-D isotropic Gaussian, $\epsilon=\max(2\sqrt[3]{V},c/4,C_dc/2)$ | $N$ Gaussians along the chord, $\epsilon=2\sqrt[3]{V}$ | none: sectional loads at the node, annulus averaged | none: bound circulation on a line, regularisation $r_c$ ($\approx2\times$ spanwise spacing by default guideline) | 3-D Gaussian, $\epsilon$ constant or guideline |
-| **tip loss** | none by factor: Dag–Sørensen restores mollified induction + $F_{Cl}$ (virtual camber); Glauert tip optional (off) | same | Prandtl $F$ (`TipLoss`) on the induced velocity | none: inherent in trailed vorticity; the regularisation core controls the tip load | optional Shen/Glauert factor on $C_l$ and $C_d$ ([Mohammadi2024]) |
-| **root / hub** | Prandtl hub loss, AeroDyn form ($\mathrm{hubRadius}$) | same | Prandtl hub loss (`HubLoss`) | inherent | Glauert root analogue ([Mohammadi2024]) |
-| **dynamic stall / unsteady airfoil** | Leishman–Beddoes variants available, **off** | same | `UA_Mod` 0-7 | `UA_Mod` (AeroDyn) | not covered by the library sources |
-| **wake model** | none: wake is the CFD solution (URANS/LES, includes expansion, rotation, turbulence) | same | momentum theory + Glauert/Buhl high-induction correction ([Moriarty2005], [Ning2014]) + skew; Oye DBEMT | free vortex wake, no turbulence or shear unless added | the CFD solution (ABL LES) |
-| **rotational / 3-D blade effects** | RA models available, off | same | (optional in AeroDyn via the polar) | via the polar | via the polar |
-| **tower / nacelle** | tower ALM and nacelle surface available; off in Phase VI, tower in IEA | same | tower shadow (`TwrShadow`), tower and nacelle drag flags | tower potential flow | not covered by the library sources |
-| **coupling** | preCICE (`precice-openfoam-adapter`, `fsiOmega`) to an external structural solver | same, chordwise load for shell models | OpenFAST modules (ElastoDyn/BeamDyn…) | AeroDyn module inside OpenFAST | coupled to FAST ([Yu2018]) |
-| **cost** | full CFD | full CFD | minutes | hours | full CFD |
-
-### 6.3 Discussion
-
-**Where the physics is shared.** All four codes are lifting-line-class representations: the blade enters through a sectional $C_l(\alpha)$ at a single chordwise point, so they share the virtual-camber limitation of section 2.7.1. This is why the same near-tip error is seen in the ALM, in AeroDyn BEM and in OLAF
-run with the same polar, and why the correction of [Trigaux2024Thesis] applied offline reduces it in all three (`odd/tasks/tip-model-analysis.md` L10; numbers in section 02). A reference code with the same polar therefore validates the *implementation of the blade-element and induction coupling*, not the polar and not
-the lifting-line limit; the polar input is common (OpenFAST option table in `turbinesFoam/validation/phaseVI/openfast/README.md`: `UA_Mod 0`, `AFTabMod 1`, `BEM_Mod 2`, `TipLoss`/`HubLoss` True, `Wake_Mod` 1 or 3).
-
-**Tip.** BEM models the finite number of blades by an analytical loss factor *on the induction*; OLAF needs no factor because the trailed vorticity is explicit; an ALM needs a correction because smearing the force removes part of the explicit trailed-vorticity induction. The Dag–Sørensen
-correction is, in effect, the OLAF mechanism (Biot–Savart of a prescribed helix) used only to *restore the part the Gaussian removed*, with the same Lamb–Oseen core relation that links $\epsilon$ in the ALM to the regularisation radius in a vortex method. A BEM-style factor multiplying the coefficients ([Shen2005],
-as used in SOWFA) is a different, empirical device: it was derived for a BEM relation between velocity and force that the ALM does not have ([Mohammadi2024] Sec. 2), and under-loads the Phase VI tip in our runs (section 5.1; numbers in section 02).
-One structural difference in the implementation: SOWFA's factor multiplies $C_l$ and $C_d$, ours multiplies $C_l$ only, in both the Glauert factor and $F_{Cl}$.
-
-**Wake.** The ALM/ASM wake (expansion, rotation, ground and tunnel effects, shear, turbulence) is the CFD solution, which BEM represents with momentum theory plus empirical corrections (Glauert/Buhl, skew, DBEMT) and OLAF with a free vortex wake without resolved turbulence (viscous diffusion enters only through core spreading). This is the capability that matters for wake-interaction and FSI studies; it is paid for in
-cost and in numerical sensitivity (width $\epsilon$, mesh, time step), which is why numerical independence is part of the validation (section 02/03, ladder tests).
-
-**Projection and regularisation.** The default regularisation guideline of OLAF (core radius about twice the average spanwise spacing, `RegDeterMethod=1`) parallels the Gaussian width $\epsilon=2\Delta$ of [Troldborg2008]: in both, the cutoff is dictated by the discretisation and not by the physical blade thickness, and
-in both it is the origin of the tip error that has to be corrected or tolerated.
-
-**Dynamic stall and unsteady aerodynamics.** AeroDyn's `UA_Mod` family acts on the polar of each station; the turbinesFoam dynamic-stall classes do the same on $C_l,C_d,C_m$ but are not in the definition of record, because the validated operating points are attached and steady; the unsteady and stalled regimes are limitations (section 7).
-
-**Coupling.** OpenFAST couples modules in one executable; the turbinesFoam coupling boundary is preCICE, so any preCICE structural participant works, with the rotor speed supplied through `fsiOmega` and the element or blade-surface forces exchanged through the adapter.
+**Dynamic stall and unsteady aerodynamics.** AeroDyn's `UA_Mod` family acts on the polar of each station; the turbinesFoam
+dynamic-stall classes do the same on $C_l,C_d,C_m$ but are not in the production definition, because the assessed operating points
+are attached and steady; the unsteady and stalled regimes are limitations (§1.8).
 
 ---
 
-## 7. Limits of the formulation as implemented
+## 1.8 Limitations of the formulation as implemented
 
-1. **Attached flow only.** The production definition is validated for attached flow (Phase VI 5-7 m/s, power, torque and thrust within 10 % for S and H; 8-10 m/s only partially, as the inboard stall develops; see Table 2.24 in [02-phasevi-validation.md](02-phasevi-validation.md)). Above that the polar is the leading limit; $F_{Cl}$ is a fixed factor of $C_l$ derived for $\alpha=3$-$7^\circ$ and is an extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off side by side
-   (`odd/tasks/validation-model-definition-v1-4-record.md`; numbers in section 02).
-2. **Root.** No 3-D rotational (stall-delay) model is active, so the inboard station is over-predicted in attached flow and under-predicted once the root stalls; it is documented, not tuned, and out of scope for FSI loads (`odd/tasks/tip-model-analysis.md` S4).
-3. **Tip.** The Dag–Sørensen correction assumes a prescribed, axisymmetric helical wake and disables itself in yawed or tilted flow (`axialFlowTurbineALSource.C:918-925`); $F_{Cl}$ was derived on a steady translating wing with a 2-D or 3-D mollification of $\sigma=c/4$ and is evaluated once from the undeformed
-   geometry. For a flexible blade under FSI the effective tip distance must be refreshed from the moving element chain; this is **not done** (`actuatorLineSource.C:394-402`).
-4. **Width.** on the coarse production mesh $\epsilon$ (0.63 m) exceeds the local chord over the outer half of the blade (less so on the finer meshes), so the line cannot resolve chordwise structure; the ASM does not remove this.
+1. **Attached flow only.** The production definition is assessed for attached flow: at Phase VI 5–7 m/s power and thrust agree with the
+   measurement within the acceptance criterion (±10 %) for S and H; 8–10 m/s only partly (inboard stall develops); the stalled regime is
+   outside the criterion (Sections 2 and 4). Above the attached range the polar is the leading limit; $F_{Cl}$ is a fixed
+   factor of $C_l$ derived for $\alpha=3$–$7^\circ$ and is an extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off
+   side by side.
+2. **Root.** No 3-D rotational (stall-delay) model is active, so the inboard station is over-predicted in attached flow and
+   under-predicted once the root stalls; it is documented, not tuned, and out of scope for FSI loads.
+3. **Tip.** The Dag–Sørensen correction assumes a prescribed, axisymmetric helical wake and disables itself in yawed or tilted flow;
+   $F_{Cl}$ was derived on a steady translating wing with a mollification of $\sigma=c/4$ (against the $\epsilon/c\approx1$–1.65 of the
+   production mesh, §1.5.3) and is evaluated once from the undeformed geometry. For a flexible blade under FSI the effective tip
+   distance must be refreshed from the moving element chain; this is **not done**.
+4. **Width.** On the production mesh $\epsilon$ (0.63 m) exceeds the local chord over the whole blade ($\epsilon/c\approx0.9$–1.65), so the
+   line cannot resolve chordwise structure; the ASM does not remove this.
 5. **Lag.** The end-effect factor and the Dag–Sørensen correction are explicit and lagged by one pass.
-6. **Not modelled in Phase VI:** tunnel walls (blockage), tower and nacelle (section 2.10), yaw (the renderer does not generate yawed inflow).
+6. **Sampling and configuration.** The IEA runs use ring sampling and no near-tip correction; they are not the production definition
+   (Table 1.2), and the drag Reynolds rescaling is active in both (§1.4.4) with an effect on the loads that has not been quantified.
+7. **Not modelled in Phase VI:** tunnel walls (blockage), tower and nacelle (§1.4.8), yaw (the case renderer does not generate yawed inflow).
 
-### 7.1 Implementation notes: deviations from the cited formulations (to be fixed or quantified)
-
-| item | what the code does | reference form | status |
-| --- | --- | --- | --- |
-| Glauert/Shen tip coordinate | $r^*=$ blade-arc fraction from the root (`rootDistance`) | $r/R$ ([Moriarty2005] Eq. 8) | equal only for $r_{hub}\to0$; affects only the discontinued Glauert-tip arm; effect not quantified |
-| tip-loss factor target | multiplies $C_l$ only | SOWFA: $C_l$ and $C_d$ ([Mohammadi2024]); BEM: on induction | by design; not studied separately |
-| drag Reynolds rescaling | active whenever a reference $Re$ is declared, even with `liftReCorrExp 0` | records speak of "no Reynolds correction" for the lift only | effect not quantified |
-| D&S circulation smoothing | extra Gaussian filter of $\Gamma$ | none in [DagSorensen2020] | offline replay: does not explain the tip residual |
-| D&S iteration | one lagged explicit pass | iterative per step for wings | offline replay: not a significant effect |
-| $F_{Cl}$ vs $F_l$ | $F_{Cl}$ only | thesis: $F_l=1-(1-F_{Cl})(1-F_{\alpha_e})$ | by design, to avoid double counting with D&S |
-| renderer default | `near_tip_correction` default off; committed case twins have it on | v1.4 record | a plain Phase VI render without `--near-tip-correction on` or `VARIANT=v1.4` is v1.3 (record follow-up) |
+The list of deviations of the code from the cited formulations, with the status "to be fixed or quantified", is App. A.5.
 
 ---
 
-## 8. Summary
+## Summary
 
-The production flow-solver representation of the rotor is a blade-element actuator line (and its chord-strip variant, the actuator surface) with point- or chord-averaged velocity sampling, a mesh-based Gaussian projection of width $2\sqrt[3]{V}$,
-the OSU S809 total-drag polar, and a tip treatment made of two derived, un-fitted corrections: the Dag–Sørensen induced-velocity correction for the mollification deficit and the Trigaux $F_{Cl}$ virtual-camber factor, with the BEM-type Glauert tip factor off and the Prandtl hub loss on.
-Relative to AeroDyn BEM it adds the resolved wake and the actuator-width physics; relative to OLAF it replaces the filament wake with the CFD wake and restores through a Biot–Savart correction the part of the tip induction that the smearing removes; relative to SOWFA's ALM
-it differs in the tip model (induction restoration and a near-tip lift factor instead of a coefficient factor), in the root factor (AeroDyn form) and in the availability of a chord-averaged surface element. Where the model is valid and where it is not is the subject of sections 02 and 03.
+- Both models are blade-element body-force representations of the rotor: a 2-D polar evaluated at the CFD velocity at the element, the
+  force projected with a Gaussian of width $\epsilon=2\sqrt[3]{V}$ (ALM: one point; ASM: five chordwise strips, same width). Table 1.2
+  gives the production definition and the IEA configuration side by side.
+- The width the mesh imposes is large compared with the chord ($\epsilon/c\approx0.9$ to $1.65$ on the Phase VI mesh), so the
+  mollified induction and the virtual camber of the line model overload the tip; two derived corrections (Dag–Sørensen, Trigaux
+  $F_{Cl}$) address them, the Glauert tip factor is off, the Prandtl hub loss is on.
+- $F_{Cl}$ is tabulated for $\sigma=c/4$ and applied at $\epsilon/c\approx1$–1.65: the correction is parameter-free but its transfer to
+  this width is an extrapolation.
+- The IEA runs of Section 3 are not the production definition (ring sampling, no $F_{Cl}$); the lift polar is not Reynolds-rescaled in
+  either case, the drag polar is.
+- Against AeroDyn BEM, OLAF and SOWFA the model adds the resolved wake and the actuator-width physics; the formulations share the
+  lifting-line limitation, so a reference with the same polar tests the implementation, not the polar. The ASM is implemented and
+  equivalent to the ALM on Phase VI by construction.
 
----
-
-### References used
-
-Every bracketed key in this section is defined in [references.md](references.md), the consolidated bibliography of the report (full citation, DOI, library file and what was checked for each work). Works the text relies on but whose PDF is not in the paper library are listed there under *Missing from library*.
+*Bibliography: references.md. History, deviations, the full comparison table and provenance: App. A.*
