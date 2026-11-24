@@ -70,8 +70,6 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `fig_chordwise_S7.png`
 - `fig_chordwise_S9.png`
 - `fig_chordwise_rms.png`
-- `fig_performance_error.png`
-- `fig_performance_error_attached.png`
 - `fig_performance_vs_speed.png`
 - `fig_probe_angle.png`
 - `fig_projection_width.png`
@@ -90,10 +88,14 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `table_alpha.md`
 - `table_asm_deposition.csv`
 - `table_asm_deposition.md`
+- `table_asm_equivalence.csv`
+- `table_asm_equivalence.md`
 - `table_asm_vs_alm.csv`
 - `table_asm_vs_alm.md`
 - `table_bem_context.csv`
 - `table_bem_context.md`
+- `table_bem_context_full.csv`
+- `table_bem_context_full.md`
 - `table_chordwise_asm_vs_alm.csv`
 - `table_chordwise_asm_vs_alm.md`
 - `table_chordwise_cases.csv`
@@ -104,31 +106,41 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `table_chordwise_stations.md`
 - `table_error_stats.csv`
 - `table_error_stats.md`
+- `table_error_stats_full.csv`
+- `table_error_stats_full.md`
 - `table_experiment_conditions.csv`
 - `table_experiment_conditions.md`
 - `table_probe.csv`
 - `table_probe.md`
 - `table_projection_width.csv`
 - `table_projection_width.md`
+- `table_provenance.csv`
+- `table_provenance.md`
 - `table_root_flap.csv`
 - `table_root_flap.md`
 - `table_sequence_spread.csv`
 - `table_sequence_spread.md`
 - `table_setup.csv`
 - `table_setup.md`
+- `table_setup_sources.csv`
+- `table_setup_sources.md`
 - `table_spanwise_cn.csv`
-- `table_spanwise_cn.md`
 - `table_spanwise_ct.csv`
-- `table_spanwise_ct.md`
 - `table_spanwise_long.csv`
 - `table_stall.csv`
 - `table_stall.md`
+- `table_stall_full.csv`
+- `table_stall_full.md`
 - `table_stations.csv`
 - `table_stations.md`
 - `table_totals.csv`
 - `table_totals.md`
+- `table_totals_full.csv`
+- `table_totals_full.md`
 - `table_turbine_level.csv`
 - `table_turbine_level.md`
+- `table_turbine_level_full.csv`
+- `table_turbine_level_full.md`
 - `table_validity.csv`
 - `table_validity.md`
 - `table_versions_P.csv`
@@ -140,10 +152,35 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `table_versions_cn0.95.csv`
 - `table_versions_cn0.95.md`
 - `table_versions_long.csv`
+- `table_versions_summary.csv`
+- `table_versions_summary.md`
 - `table_versions_windows.csv`
 - `table_versions_windows.md`
 - `table_windows.csv`
 - `table_windows.md`
+
+## Figures
+
+- `fig_ablation_v12`: v1.2 A/B bench (2026-10-22): tip, rotational-augmentation and sampling variants on the v1.2 base
+- `fig_asm_deposition_H7`: ASM H7 strip loads (5 strips): opt-in deposited chordwise shape vs uniform split vs taps (rev 4..12)
+- `fig_chordwise_H7`: Chordwise Cp, H7 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
+- `fig_chordwise_S10`: Chordwise Cp, S10 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
+- `fig_chordwise_S5`: Chordwise Cp, S5 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
+- `fig_chordwise_S7`: Chordwise Cp, S7 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
+- `fig_chordwise_S9`: Chordwise Cp, S9 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
+- `fig_chordwise_rms`: Chordwise Cp reconstruction error vs taps (hollow: alpha > 14 deg, outside attached validity)
+- `fig_performance_vs_speed`: NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %)
+- `fig_probe_angle`: Probe flow angle vs ALM element alpha (diagnostic only; probe upwash not corrected)
+- `fig_projection_width`: Projection-width sensitivity, H 7 m/s (4 revolutions, early definition)
+- `fig_root_flap`: Sequence H root flap bending moment (gauge radius 0.5083 m assumed)
+- `fig_spanwise_cn_H`: Sectional c_n along the blade, sequence H, attached and transitional speeds (grey band: +-10 % of the measurement)
+- `fig_spanwise_cn_S`: Sectional c_n along the blade, sequence S, attached and transitional speeds (grey band: +-10 % of the measurement)
+- `fig_spanwise_cn_S_stall`: Sectional c_n along the blade, sequence S, stalled speeds (grey band: +-10 % of the measurement)
+- `fig_spanwise_cn_error_heatmap`: Spanwise normal-force coefficient: error vs experiment (bold: outside +-10 %)
+- `fig_spanwise_ct_H`: Sectional c_t along the blade, sequence H, attached and transitional speeds
+- `fig_spanwise_ct_S`: Sectional c_t along the blade, sequence S, attached and transitional speeds
+- `fig_version_evolution`: Model-version evolution (ALM, S and H attached cases; v1.2 S5/S6 window 16..24)
+- `fig_version_stall`: Stall power error: v1.3 vs v1.4 (F_Cl removes tip lift)
 
 ## Cross-check
 

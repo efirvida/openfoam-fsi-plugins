@@ -32,9 +32,15 @@ its figure/table is skipped, never invented.  Exit codes: 0 ok, 1 with
 ``--strict`` when something was missing or a ``--update-section`` marker has no
 table, 2 when ``--data-root`` or the ALM production directory is absent.
 
-``--update-section FILE`` replaces, in place, every block delimited by
-``<!-- BEGIN table:NAME -->`` and ``<!-- END table:NAME -->`` by the generated
-``NAME.md`` table (idempotent).
+``--update-section FILE`` (repeatable: the body section and its appendix) replaces,
+in place, every block delimited by ``<!-- BEGIN table:NAME -->`` and
+``<!-- END table:NAME -->`` by the generated ``NAME.md`` table (idempotent).
+
+Reduced tables (``table_turbine_level``, ``table_totals``, ``table_error_stats``,
+``table_bem_context``, ``table_stall``, ``table_setup``) are the ones quoted in the
+body of the report; the ``*_full`` variants, the per-source ``table_setup_sources``
+and ``table_provenance`` belong to the appendix.  Flow regimes are labelled
+attached (5-7 m/s), transitional (8-10 m/s) and stalled (>= 13 m/s) everywhere.
 """
 
 from __future__ import annotations
@@ -61,8 +67,9 @@ ASM_DIR = "analysis-extension-m20-r20-asm"
 OLD_DIR = "analysis-extension"
 AB_DIR = "ab-results-20261022"
 STATIONS = (0.30, 0.47, 0.63, 0.80, 0.95)
-BAND = 10.0  # r3 criterion, percent
+BAND = 10.0  # engineering acceptance criterion, percent
 MAX_SPEED = se.MAX_SPEED
+ATTACHED_MAX = 7  # highest wind speed of the attached regime [m/s]; 8..MAX_SPEED is transitional, above stalled
 QUANTITIES = (("power", "P", "Power [kW]"), ("torque", "Q", "Shaft torque [N m]"), ("thrust", "T", "Blade thrust [N]"))
 COLORS = {"exp": "black", "alm": "#1f77b4", "asm": "#d62728", "bem": "0.55"}
 DEFAULT_CHORDWISE = "S5,S7,S9,S10,H7"
@@ -142,6 +149,13 @@ def num(row: dict, key: str) -> float | None:
         return None
 
 
+def regime_of(speed: int) -> str:
+    """Flow-state label of a wind speed: attached, transitional or stalled."""
+    if speed <= ATTACHED_MAX:
+        return "attached"
+    return "transitional" if speed <= MAX_SPEED else "stalled"
+
+
 def case_name(seq: str, speed: int) -> str:
     return f"{seq}{speed}"
 
@@ -168,12 +182,18 @@ def load_matrix(inp: Inputs, dirname: str, model: str) -> dict:
             if not turb:
                 continue
             perf = {r["quantity"]: (float(r["sim"]), float(r["experiment"])) for r in turb}
-            drift = False
+            drift, spread, window = False, None, None
             metrics = path / "metrics.json"
             if metrics.is_file():
-                drift = bool(json.loads(metrics.read_text()).get("models", {}).get(model, {}).get("drift", {}).get("flag"))
+                data = json.loads(metrics.read_text())
+                drift_data = data.get("models", {}).get(model, {}).get("drift", {})
+                drift = bool(drift_data.get("flag"))
+                spread = (drift_data.get("cp") or {}).get("variation")
+                w = data.get("window", {})
+                if "discard_revolutions" in w and "end_revolutions" in w:
+                    window = (w["discard_revolutions"], w["end_revolutions"])
             cases[(seq, speed)] = {
-                "directory": path.name, "perf": perf, "drift": drift,
+                "directory": path.name, "perf": perf, "drift": drift, "spread": spread, "window": window,
                 "span": [{"r": float(r["r_over_R"]), "cn": float(r["c_ref_n"]), "cn_exp": float(r["cn_exp"]),
                           "dcn": 100.0 * float(r["dcn_frac"]), "ct": float(r["c_ref_t"]), "ct_exp": float(r["ct_exp"]),
                           "dct": 100.0 * float(r["dct_frac"])} for r in span]}
@@ -338,21 +358,31 @@ class Writer:
         self.out = out
         self.tables: dict[str, str] = {}
         self.figures: list[str] = []
+        self.titles: dict[str, str] = {}
+        self.written: set[str] = set()       # files written by this run (the manifest lists only these)
+        self.table_names: list[str] = []     # every table, including the CSV-only ones
 
     def table(self, name: str, headers: list[str], rows: list[list], md_rows: list[list] | None = None, markdown: bool = True) -> None:
         with (self.out / f"{name}.csv").open("w", newline="") as handle:
             w = csv.writer(handle)
             w.writerow(headers)
             w.writerows([["" if c is None else c for c in row] for row in rows])
+        self.written.add(f"{name}.csv")
+        self.table_names.append(name)
         if not markdown:
             return
         text = md_table(headers, md_rows if md_rows is not None else rows)
         (self.out / f"{name}.md").write_text(text)
+        self.written.add(f"{name}.md")
         self.tables[name] = text
 
-    def figure(self, fig, name: str, dpi: int) -> None:
-        fig.tight_layout(rect=(0, 0, 1, 0.95) if fig._suptitle is not None else None)
+    def figure(self, fig, name: str, dpi: int, rect=None) -> None:
+        if rect is None and fig._suptitle is not None:
+            rect = (0, 0, 1, 0.95)
+        fig.tight_layout(rect=rect)
         self.figures.append(name)
+        self.titles[name] = fig._suptitle.get_text() if fig._suptitle is not None else (fig.axes[0].get_title() if fig.axes else "")
+        self.written.add(f"{name}.png")
         fig.savefig(self.out / f"{name}.png", dpi=dpi, bbox_inches="tight")
         plt.close(fig)
 
@@ -367,15 +397,19 @@ def attached(matrix: dict) -> list[tuple[str, int]]:
 
 
 def table_turbine(w: Writer, alm: dict, asm: dict) -> None:
+    """Integrated loads: the reduced body table (power and thrust, ALM) and the full table (torque and ASM too)."""
     headers = ["seq", "U [m/s]", "regime"]
     for _q, short, _l in QUANTITIES:
         headers += [f"{short} exp", f"{short} ALM", f"{short} ASM", f"d{short} ALM [%]", f"d{short} ASM [%]"]
     rows, md_rows = [], []
+    small_headers = ["seq", "U [m/s]", "regime", "P exp", "P ALM", "dP ALM [%]", "T exp", "T ALM", "dT ALM [%]"]
+    small_rows, small_md = [], []
     for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
         seq, speed = key
-        regime = "attached/transition" if speed <= MAX_SPEED else "stall"
+        regime = regime_of(speed)
         row, md = [seq, speed, regime], [seq, speed, regime]
-        for q, _s, _l in QUANTITIES:
+        small, small_m = [seq, speed, regime], [seq, speed, regime]
+        for q, short, _l in QUANTITIES:
             sim, exp = alm[key]["perf"][q]
             asm_sim = asm.get(key, {}).get("perf", {}).get(q, (None, exp))[0]
             e_alm = err_pct((sim, exp))
@@ -383,9 +417,15 @@ def table_turbine(w: Writer, alm: dict, asm: dict) -> None:
             digits = 3 if q == "power" else 0
             row += [round(exp, digits), round(sim, digits), None if asm_sim is None else round(asm_sim, digits), round(e_alm, 2), None if e_asm is None else round(e_asm, 2)]
             md += [f"{exp:.{digits}f}", f"{sim:.{digits}f}", "-" if asm_sim is None else f"{asm_sim:.{digits}f}", pct(e_alm), pct(e_asm)]
+            if q != "torque":      # torque = power / rotor speed: the same relative error, stated once in the text
+                small += [round(exp, digits), round(sim, digits), round(e_alm, 2)]
+                small_m += [f"{exp:.{digits}f}", f"{sim:.{digits}f}", pct(e_alm)]
         rows.append(row)
         md_rows.append(md)
-    w.table("table_turbine_level", headers, rows, md_rows)
+        small_rows.append(small)
+        small_md.append(small_m)
+    w.table("table_turbine_level", small_headers, small_rows, small_md)
+    w.table("table_turbine_level_full", headers, rows, md_rows)
 
 
 def counts(matrix: dict, keys, quantity: str) -> tuple[int, int]:
@@ -394,10 +434,10 @@ def counts(matrix: dict, keys, quantity: str) -> tuple[int, int]:
 
 
 def table_totals(w: Writer, alm: dict, asm: dict, alm_dir: Path | None) -> dict:
-    """Counts within the r3 band, recomputed and cross-checked against summarizeExtension."""
+    """Counts within the +-10 % criterion: the full table (recomputed, cross-checked against summarizeExtension) and the body table."""
     att = attached(alm)
     groups = (("S 5-10", [k for k in att if k[0] == "S"]), ("H 5-10", [k for k in att if k[0] == "H"]), ("S+H 5-10", att),
-              ("S 13-25 (stall)", [k for k in alm if k[1] > MAX_SPEED]))
+              ("S 13-25 (stalled)", [k for k in alm if k[1] > MAX_SPEED]))
     rows = []
     for label, keys in groups:
         for q, _s, name in QUANTITIES:
@@ -436,7 +476,26 @@ def table_totals(w: Writer, alm: dict, asm: dict, alm_dir: Path | None) -> dict:
     rows.append(["crosscheck", "summarizeExtension.py ALM (power/torque/thrust/cn)",
                  " ; ".join(f"{k} {reported[k][0]}/{reported[k][1]}" for k in ("power", "torque", "thrust", "cn") if k in reported) or None,
                  "match" if reported and all(reported.get(k) == v for k, v in mine.items()) else ("MISMATCH" if reported else None)])
-    w.table("table_totals", ["group", "quantity", "ALM within +-10 %", "ASM within +-10 %"], rows)
+    w.table("table_totals_full", ["group", "quantity", "ALM within +-10 %", "ASM within +-10 %"], rows)
+    # body table: ALM, one row per regime, power and thrust (the independent load comparisons) and c_n per station
+    body_groups = (("S+H 5-7 (attached)", [k for k in alm if k[1] <= ATTACHED_MAX]),
+                   ("S+H 8-10 (transitional)", [k for k in alm if ATTACHED_MAX < k[1] <= MAX_SPEED]),
+                   ("S+H 5-10", att), ("S 13-25 (stalled)", [k for k in alm if k[1] > MAX_SPEED]))
+    body_rows = []
+    for label, keys in body_groups:
+        keys = sorted(keys, key=lambda k: (k[0] != "S", k[1]))
+        row = [label, len(keys)]
+        for q in ("power", "thrust"):
+            a, n = counts(alm, keys, q)
+            row.append(f"{a}/{n}")
+        for st in STATIONS:
+            vals = [abs(s["dcn"]) <= BAND for k in keys for s in alm[k]["span"] if abs(s["r"] - st) < 1e-6]
+            row.append(f"{sum(vals)}/{len(vals)}")
+        row.append(f"{sum(1 for k in keys if alm[k]['drift'])}/{len(keys)}")
+        spreads = [alm[k]["spread"] for k in keys if alm[k].get("spread") is not None]
+        row.append(f"{100.0 * max(spreads):.2f}" if spreads else None)
+        body_rows.append(row)
+    w.table("table_totals", ["group", "cases", "power", "thrust"] + [f"c_n r/R {st:.2f}" for st in STATIONS] + ["drift flag raised", "max C_P spread per revolution [%]"], body_rows)
     return {"mine": mine, "reported": reported}
 
 
@@ -473,8 +532,10 @@ def table_spanwise(w: Writer, alm: dict, asm: dict) -> None:
         w.table(name, ["case", "seq", "U", "r/R", f"{quantity} exp", f"{quantity} ALM", "error ALM [%]", f"{quantity} ASM", "error ASM [%]"], rows, markdown=False)
         text = md_table(headers, md)
         (w.out / f"{name}.md").write_text(text)
+        w.written.add(f"{name}.md")
         w.tables[name] = text
     rows = []
+    summary: dict[str, list] = {"power dP": [], "thrust dT": [], "c_n (any station)": []}
     for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
         if key not in asm:
             continue
@@ -482,7 +543,16 @@ def table_spanwise(w: Writer, alm: dict, asm: dict) -> None:
         pa = abs(err_pct(alm[key]["perf"]["power"]) - err_pct(asm[key]["perf"]["power"]))
         ta = abs(err_pct(alm[key]["perf"]["thrust"]) - err_pct(asm[key]["perf"]["thrust"]))
         rows.append([case_name(*key), f"{pa:.2f}", f"{ta:.2f}", f"{max(diffs):.2f}" if diffs else None])
+        summary["power dP"].append((pa, case_name(*key)))
+        summary["thrust dT"].append((ta, case_name(*key)))
+        for a in alm[key]["span"]:
+            for b in asm[key]["span"]:
+                if abs(a["r"] - b["r"]) < 1e-6:
+                    summary["c_n (any station)"].append((abs(a["dcn"] - b["dcn"]), f"{case_name(*key)} r/R {a['r']:.2f}"))
     w.table("table_asm_vs_alm", ["case", "max |dP ASM-ALM| [pp]", "|dT ASM-ALM| [pp]", "max |dc_n ASM-ALM| [pp]"], rows)
+    eq = [[q, f"{max(v)[0]:.2f}", max(v)[1]] for q, v in summary.items() if v]
+    if eq:
+        w.table("table_asm_equivalence", ["quantity", "largest ASM - ALM difference [pp]", "case"], eq)
 
 
 def chordwise_tables(w: Writer, chord: dict) -> None:
@@ -551,12 +621,14 @@ def table_validity(w: Writer, alm: dict, asm: dict, chord: dict) -> list[dict]:
             if entry:
                 parts[seq] = {q: err_pct(entry["perf"][q]) for q, _s, _l in QUANTITIES}
                 fails += [f"{seq} {short}" for q, short, _l in QUANTITIES if abs(parts[seq][q]) > BAND]
-        if u > MAX_SPEED:
-            regime = "stall (limitation)"
-        elif fails:
-            regime = "partial: " + ", ".join(fails) + " outside"
+        total = sum(len(QUANTITIES) for seq in ("S", "H") if (seq, u) in alm)
+        if not fails:
+            agreement = "within criterion"
+        elif len(fails) == total:
+            agreement = "outside criterion"
         else:
-            regime = "validated (P, Q, T within 10 %, S and H)"
+            agreement = "partly within criterion: " + ", ".join(fails) + " outside"
+        regime = f"{regime_of(u)}; {agreement}"
         alpha = [num(r, "alpha_sim") for r in chord.get(("S", u), {}).get("stations", [])]
         alpha = [a for a in alpha if a is not None]
         row = [u, regime, flt(max(alpha), 1) if alpha else None]
@@ -629,6 +701,11 @@ def table_versions(w: Writer, versions: list[dict]) -> None:
             if any(c != "-" for c in cells):
                 rows.append([case] + cells)
         w.table(f"table_versions_{metric}", ["case"] + [f"{title}, {l} [%]" for l in labels], rows)
+    summary = []
+    columns = (("dP", "power", "S5"), ("dP", "power", "S7"), ("dP", "power", "S8"), ("dP", "power", "H7"), ("dc_n 0.95", "cn0.95", "S8"), ("dc_n 0.95", "cn0.95", "H7"))
+    for label in labels[:3]:
+        summary.append([label] + [pct(index[(label, case)][key], True) if (label, case) in index and key in index[(label, case)] else "-" for _t, key, case in columns])
+    w.table("table_versions_summary", ["version"] + [f"{title} {case} [%]" for title, _k, case in columns], summary)
     windows = []
     for case in VERSION_CASES:
         windows.append([case] + [("-" if (l, case) not in index else index[(l, case)].get("window") or "?") for l in labels])
@@ -677,6 +754,8 @@ def table_stations(w: Writer, inp: Inputs) -> None:
     if len(pts) < 2:
         return
     cell = 2.0 * float(radius) / 32.0  # coarse level: D/32
+    mesh_factor = foam_value(text, "meshFactor")
+    eps = 2.0 * cell * float(mesh_factor) if mesh_factor else None  # calcProjectionEpsilon: 2 cbrt(V) meshFactor
     rows = []
     for st in STATIONS:
         r = st * float(radius)
@@ -685,13 +764,16 @@ def table_stations(w: Writer, inp: Inputs) -> None:
                 f = (r - a[1]) / (b[1] - a[1])
                 chord = a[3] + f * (b[3] - a[3])
                 twist = a[5] + f * (b[5] - a[5])
-                rows.append([f"{st:.2f}", f"{r:.3f}", f"{chord:.3f}", f"{twist:.2f}", f"{chord / cell:.2f}", f"{chord / 5 / cell:.2f}"])
+                rows.append([f"{st:.2f}", f"{r:.3f}", f"{chord:.3f}", f"{twist:.2f}", f"{chord / cell:.2f}",
+                             None if eps is None else f"{eps:.3f}", None if eps is None else f"{eps / chord:.2f}", f"{chord / 5 / cell:.2f}"])
                 break
     if rows:
-        w.table("table_stations", ["r/R", "r [m]", "chord [m]", "element twist [deg]", "chord / cell size h (h = D/32 = %.4f m)" % cell, "ASM strip width c/5 over h"], rows)
+        w.table("table_stations", ["r/R", "r [m]", "chord [m]", "element twist [deg]", "chord / cell size h (h = D/32 = %.4f m)" % cell,
+                                   "projection width eps [m]", "eps / c", "ASM strip width c/5 over h"], rows)
 
 
-RANGES = (("5-7 m/s", 5, 7), ("8-10 m/s", 8, 10), ("5-10 m/s", 5, 10), ("13-25 m/s (stall)", 13, 25))
+RANGES = (("5-7 m/s (attached)", 5, 7), ("8-10 m/s (transitional)", 8, 10), ("5-10 m/s", 5, 10), ("13-25 m/s (stalled)", 13, 25))
+BODY_RANGES = ("5-7 m/s (attached)", "8-10 m/s (transitional)", "13-25 m/s (stalled)")
 
 
 def stats(values: list[float]) -> list:
@@ -710,7 +792,11 @@ def table_error_stats(w: Writer, alm: dict, asm: dict) -> None:
             for st in STATIONS:
                 vals = [s["dcn"] for k in keys for s in matrix[k]["span"] if abs(s["r"] - st) < 1e-6]
                 rows.append([label, model, f"dc_n {st:.2f}", *stats(vals)])
-    w.table("table_error_stats", ["range (S and H)", "model", "quantity", "n", "mean error [%]", "mean abs error [%]", "max abs error [%]"], rows)
+    headers = ["range (S and H)", "model", "quantity", "n", "mean error [%]", "mean abs error [%]", "max abs error [%]"]
+    w.table("table_error_stats_full", headers, rows)
+    # body table: ALM, S and H together, one block per regime, torque omitted (same relative error as power)
+    body = [[r[0]] + r[2:] for r in rows if r[1] == "ALM" and r[0] in BODY_RANGES and r[2] != "dQ"]
+    w.table("table_error_stats", [headers[0]] + headers[2:], body)
 
 
 def table_experiment(w: Writer, inp: Inputs, speeds: dict[str, set]) -> None:
@@ -746,21 +832,75 @@ def foam_value(text: str, key: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
-def table_setup(w: Writer, inp: Inputs) -> None:
-    """Numerical setup read from one retained production case (S, 7 m/s) and the shared mesh log."""
+def foam_block(text: str, name: str) -> str:
+    """Body of the first non-nested ``name { ... }`` block of a dictionary text ('' when absent)."""
+    m = re.search(rf"^\s*{name}\s*\{{([^{{}}]*)\}}", text, flags=re.M)
+    return m.group(1) if m else ""
+
+
+def foam_entry(text: str, key: str) -> str | None:
+    """Value of ``key <value>;`` (``key`` is a regular expression); whitespace collapsed."""
+    m = re.search(rf"^\s*{key}\s+([^;]+);", text, flags=re.M)
+    return " ".join(m.group(1).split()) if m else None
+
+
+def patch_types(text: str) -> dict[str, str]:
+    """``{patch: type}`` of the ``boundaryField`` of a field file."""
+    m = re.search(r"boundaryField\s*\{(.*)\}", text, flags=re.S)
+    out = {}
+    for name, body in re.findall(r"(\w+)\s*\{([^{}]*)\}", m.group(1) if m else ""):
+        t = re.search(r"\btype\s+(\w+);", body)
+        if t:
+            out[name] = t.group(1)
+    return out
+
+
+def describe_patches(types: dict[str, str]) -> str:
+    groups: dict[str, list[str]] = {}
+    for name, kind in types.items():
+        groups.setdefault(kind, []).append(name)
+    return "; ".join(f"{', '.join(names)} {kind}" for kind, names in groups.items())
+
+
+def read_text(path: Path) -> str:
+    return path.read_text() if path.is_file() else ""
+
+
+def setup_rows(inp: Inputs, alm: dict) -> list[list]:
+    """``[item, value, source]`` rows read from one retained production case (S, 7 m/s) and the shared mesh log."""
     case = inp.data(SETUP_CASE)
     if case is None:
-        return
-    rows = []
-    control = case / "system" / "controlDict"
-    fv = case / "system" / "fvOptions"
-    run = case / "run.json"
-    ctl = control.read_text() if control.is_file() else ""
-    fvt = fv.read_text() if fv.is_file() else ""
-    meta = json.loads(run.read_text()) if run.is_file() else {}
+        return []
+    rows: list[list] = []
+    ctl, fvt = read_text(case / "system" / "controlDict"), read_text(case / "system" / "fvOptions")
+    schemes, solution = read_text(case / "system" / "fvSchemes"), read_text(case / "system" / "fvSolution")
+    meta = json.loads(read_text(case / "run.json") or "{}")
     dt, end = foam_value(ctl, "deltaT"), foam_value(ctl, "endTime")
     tsr, radius, hub = foam_value(fvt, "tipSpeedRatio"), foam_value(fvt, "rotorRadius"), foam_value(fvt, "hubRadius")
     speed = meta.get("wind_speed_m_s")
+    # mesh and domain
+    mesh_log = inp.data(SETUP_MESH)
+    log = read_text(mesh_log) if mesh_log is not None else ""
+    cells = re.search(r"^\s*cells:\s+(\d+)", log, flags=re.M)
+    if cells:
+        rows.append(["background mesh cells (coarse, D/32)", f"{int(cells.group(1)):,}", SETUP_MESH])
+    hexa = re.search(r"^\s*hexahedra:\s+(\d+)", log, flags=re.M)
+    aspect = re.search(r"Max aspect ratio = ([\d.eE+-]+)", log)
+    nonorth = re.search(r"non-orthogonality Max: ([\d.eE+-]+)", log)
+    if cells and hexa and aspect and nonorth:
+        kind = "hexahedral blockMesh" if hexa.group(1) == cells.group(1) and (case / "system" / "blockMeshDict").is_file() else "mixed mesh"
+        rows.append(["mesh type and quality", f"{kind}; max aspect ratio {float(aspect.group(1)):.2f}; max non-orthogonality {nonorth.group(1)}", SETUP_MESH])
+    block = read_text(case / "system" / "blockMeshDict")
+    verts = re.search(r"vertices\s*\((.*?)\n\s*\);", block, flags=re.S)
+    origin = foam_value(fvt, "origin")
+    if verts and radius and origin:
+        pts = [tuple(float(x) for x in g.split()) for g in re.findall(r"\(([^()]+)\)", verts.group(1))]
+        hub_z = float(origin.strip("()").split()[2])
+        d = 2.0 * float(radius)
+        lo, hi = [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
+        rows.append(["domain extent [D]", f"x {lo[0] / d:.1f}..{hi[0] / d:.1f}, y {lo[1] / d:.1f}..{hi[1] / d:.1f}, z about the hub {(lo[2] - hub_z) / d:.1f}..{(hi[2] - hub_z) / d:.1f}",
+                     "system/blockMeshDict, system/fvOptions (origin)"])
+    # time stepping and run length
     if dt:
         rows.append(["time step deltaT [s]", dt, "system/controlDict"])
         rows.append(["adjustTimeStep", foam_value(ctl, "adjustTimeStep"), "system/controlDict"])
@@ -771,23 +911,67 @@ def table_setup(w: Writer, inp: Inputs) -> None:
                  ["steps per revolution", f"{period / float(dt):.0f}", "period / deltaT"],
                  ["blade-tip travel per step [m]", f"{omega * float(radius) * float(dt):.4f}", "Omega R deltaT"],
                  ["end time [s] / revolutions", f"{float(end):.3f} / {float(end) / period:.2f}", "controlDict endTime / period"]]
-    cells = None
-    mesh_log = inp.data(SETUP_MESH)
-    if mesh_log is not None:
-        m = re.search(r"^\s*cells:\s+(\d+)", mesh_log.read_text(), flags=re.M)
-        cells = m.group(1) if m else None
-    if cells:
-        rows.append(["background mesh cells (coarse, D/32)", f"{int(cells):,}", SETUP_MESH])
+    windows = sorted({e["window"] for e in alm.values() if e.get("window")})
+    if len(windows) == 1:
+        rows.append(["averaging window [revolutions]", f"{windows[0][0]}..{windows[0][1]} ({windows[0][1] - windows[0][0]} revolutions)", "metrics.json of the comparison outputs"])
+    # turbulence, boundary conditions
+    turb = read_text(case / "constant" / "turbulenceProperties")
+    model, kind = foam_entry(turb, "RASModel"), foam_entry(turb, "simulationType")
+    if model and kind:
+        rows.append(["turbulence model", f"{model} ({kind})", "constant/turbulenceProperties"])
+    described: dict[str, list[str]] = {}
+    lateral = set()
+    for field in ("U", "k", "omega", "nut", "p"):
+        types = patch_types(read_text(case / "0" / field))
+        if types:
+            described.setdefault(describe_patches(types), []).append(field)
+            if field == "U":
+                lateral = {kind for name, kind in types.items() if name not in ("inlet", "outlet")}
+    for desc, fields in described.items():
+        rows.append([f"boundary conditions {', '.join(fields)}", desc, "0/" + ", 0/".join(fields)])
+    if lateral:
+        rows.append(["tunnel walls and ground", "not represented: all lateral boundaries are symmetryPlane" if lateral == {"symmetryPlane"} else "see the boundary conditions", "0/U"])
+    k_in, om_in = foam_entry(read_text(case / "0" / "k"), r"internalField\s+uniform"), foam_entry(read_text(case / "0" / "omega"), r"internalField\s+uniform")
+    if k_in and om_in and speed:
+        k, om = float(k_in), float(om_in)
+        rows.append(["inlet k [m2/s2] / omega [1/s]", f"{k_in} / {om_in}", "0/k, 0/omega"])
+        rows.append(["inlet turbulence intensity [%] (derived)", f"{100.0 * (2.0 * k / 3.0) ** 0.5 / float(speed):.2f}", "I = sqrt(2k/3) / U"])
+        rows.append(["inlet turbulence length scale [m] (derived)", f"{k ** 0.5 / (0.09 ** 0.25 * om):.2f}", "L = sqrt(k) / (C_mu^(1/4) omega), C_mu = 0.09"])
+    # numerical schemes and solver loop
+    ddt = foam_entry(foam_block(schemes, "ddtSchemes"), "default")
+    if ddt:
+        rows.append(["time scheme", ddt, "system/fvSchemes"])
+    conv_u, conv_k = foam_entry(schemes, r"div\(phi,U\)"), foam_entry(schemes, r"div\(phi,k\)")
+    if conv_u:
+        rows.append(["convection U", conv_u, "system/fvSchemes"])
+    if conv_k:
+        rows.append(["convection k, omega", conv_k, "system/fvSchemes"])
+    p_block, pf_block, u_block = foam_block(solution, "p"), foam_block(solution, "pFinal"), re.search(r'"\(U\|k\|omega\)"\s*\{([^{}]*)\}', solution)
+    if p_block:
+        rows.append(["pressure solver", f"{foam_entry(p_block, 'solver')}, tolerance {foam_entry(p_block, 'tolerance')}, relTol {foam_entry(p_block, 'relTol')} "
+                                        f"(final pass {foam_entry(pf_block, 'tolerance')}, relTol {foam_entry(pf_block, 'relTol')})", "system/fvSolution"])
+    if u_block:
+        rows.append(["U, k, omega solver", f"{foam_entry(u_block.group(1), 'solver')} {foam_entry(u_block.group(1), 'smoother')}, tolerance "
+                                           f"{foam_entry(u_block.group(1), 'tolerance')}, relTol {foam_entry(u_block.group(1), 'relTol')}", "system/fvSolution"])
+    pimple = foam_block(solution, "PIMPLE")
+    if pimple:
+        rows.append(["PIMPLE loop", ", ".join(f"{k} {foam_entry(pimple, k)}" for k in ("nOuterCorrectors", "nCorrectors", "nNonOrthogonalCorrectors", "momentumPredictor")), "system/fvSolution"])
+    relax = foam_block(solution, "equations")
+    if relax:
+        rows.append(["equation relaxation", ", ".join(f"{k} {v}" for k, v in re.findall(r"^\s*(\w+)\s+([\d.]+);", relax, flags=re.M)), "system/fvSolution"])
+    # rotor, tower, nacelle
     for label, key in (("domain", "domain"), ("mesh", "mesh"), ("solver", "solver"), ("MPI ranks", "ranks"), ("blade_dz [m]", "blade_dz"),
                        ("pitch reference", "pitch_reference"), ("nacelle", "nacelle"), ("OpenFOAM", "openfoam_version"), ("model", "model")):
         if key in meta:
             rows.append([label, meta[key], "run.json"])
+    if fvt:
+        rows.append(["tower model", "present" if re.search(r"tower", fvt, flags=re.I) else "none", "system/fvOptions"])
     for label, key in (("elements per blade", "nElements"), ("hub radius [m]", "hubRadius"), ("tip-speed ratio (S 7 m/s)", "tipSpeedRatio")):
         value = foam_value(fvt, key)
         if value:
             rows.append([label, value, "system/fvOptions"])
-    for label, block in (("dynamic stall", "dynamicStall"), ("rotational augmentation", "rotationalAugmentation")):
-        m = re.search(rf"{block}\s*\{{\s*active\s+(\w+);", fvt)
+    for label, block_name in (("dynamic stall", "dynamicStall"), ("rotational augmentation", "rotationalAugmentation")):
+        m = re.search(rf"{block_name}\s*\{{\s*active\s+(\w+);", fvt)
         if m:
             rows.append([label, m.group(1), "system/fvOptions"])
     m = re.search(r"tipCorrection\s*\{\s*active\s+(\w+);\s*model\s+(\w+);", fvt)
@@ -799,8 +983,27 @@ def table_setup(w: Writer, inp: Inputs) -> None:
     tips, roots = foam_value(fvt, "tipEffects"), foam_value(fvt, "rootEffects")
     if tips and roots:
         rows.append(["Glauert tip / root factor", f"tip {tips}, root {roots}", "system/fvOptions"])
+    re_ref, lift_exp = foam_value(fvt, "Re"), foam_value(fvt, "liftReCorrExp")
+    if fvt and re_ref:
+        lift = "lift not rescaled" if lift_exp is not None and float(lift_exp) == 0.0 else "lift rescaled"
+        rows.append(["polar Reynolds-number rescaling", f"drag rescaled from the declared Re {re_ref}; lift Re exponent {lift_exp if lift_exp is not None else '0.23 (default)'} ({lift})",
+                     "system/fvOptions (profileData::updateRe)"])
+    mesh_factor = foam_value(fvt, "meshFactor")
+    if mesh_factor:
+        rows.append(["projection width eps", f"2 cbrt(V) meshFactor with meshFactor {mesh_factor} (eps = {2.0 * float(mesh_factor):g} h)",
+                     "system/fvOptions (GaussianCoeffs), calcProjectionEpsilon"])
+    return rows
+
+
+SETUP_APPENDIX_ONLY = ("domain", "mesh", "solver", "MPI ranks", "model")   # run-bookkeeping identifiers: appendix only
+
+
+def table_setup(w: Writer, inp: Inputs, alm: dict) -> None:
+    """Numerical set-up: ``table_setup`` (item, value) for the body and ``table_setup_sources`` (with the source file) for the appendix."""
+    rows = setup_rows(inp, alm)
     if rows:
-        w.table("table_setup", ["item", "value", "source"], rows)
+        w.table("table_setup", ["item", "value"], [r[:2] for r in rows if r[0] not in SETUP_APPENDIX_ONLY])
+        w.table("table_setup_sources", ["item", "value", "source"], rows)
 
 
 def load_projection(inp: Inputs) -> list[dict]:
@@ -843,8 +1046,8 @@ def fig_projection(w: Writer, rows: list[dict], dpi: int) -> None:
 
 
 def table_bem(w: Writer, scurve: list[dict], alm: dict, asm: dict) -> None:
-    """Code-to-code context: the AeroDyn BEM S curve (v1.3 inputs) next to the ALM/ASM errors, S sequence."""
-    rows = []
+    """Code-to-code context: the AeroDyn BEM S curve (different blade inputs) next to the ALM errors, sequence S."""
+    rows, small, small_md = [], [], []
     for r in scurve:
         u = int(round(r["wind_speed_m_s"]))
         key = ("S", u)
@@ -855,9 +1058,16 @@ def table_bem(w: Writer, scurve: list[dict], alm: dict, asm: dict) -> None:
         for matrix in (alm, asm):
             row.append(round(err_pct(matrix[key]["perf"]["thrust"]), 2) if key in matrix else None)
         rows.append(row)
+        if key in alm:        # matrix points only; ALM - BEM in percentage points
+            small.append([u, row[1], row[2], row[3], row[4], round(row[4] - row[3], 2), row[6], row[7], row[8], round(row[8] - row[7], 2)])
+            small_md.append([u, f"{row[1]:.3f}", f"{row[2]:.3f}", pct(row[3], False), pct(row[4], False), pct(small[-1][5], False),
+                             f"{row[6]:.0f}", pct(row[7], False), pct(row[8], False), pct(small[-1][9], False)])
     if rows:
         md = [[r[0], f"{r[1]:.3f}", f"{r[2]:.3f}", pct(r[3], False), pct(r[4], False), pct(r[5], False), f"{r[6]:.0f}", pct(r[7], False), pct(r[8], False), pct(r[9], False)] for r in rows]
-        w.table("table_bem_context", ["U [m/s]", "P exp [kW]", "P BEM [kW]", "dP BEM [%]", "dP ALM [%]", "dP ASM [%]", "T exp [N]", "dT BEM [%]", "dT ALM [%]", "dT ASM [%]"], rows, md)
+        w.table("table_bem_context_full", ["U [m/s]", "P exp [kW]", "P BEM [kW]", "dP BEM [%]", "dP ALM [%]", "dP ASM [%]", "T exp [N]", "dT BEM [%]", "dT ALM [%]", "dT ASM [%]"], rows, md)
+    if small:
+        w.table("table_bem_context", ["U [m/s]", "P exp [kW]", "P BEM [kW]", "dP BEM [%]", "dP ALM [%]", "dP ALM - BEM [pp]",
+                                      "T exp [N]", "dT BEM [%]", "dT ALM [%]", "dT ALM - BEM [pp]"], small, small_md)
 
 
 def table_stall(w: Writer, alm: dict, asm: dict, versions: list[dict]) -> None:
@@ -874,88 +1084,56 @@ def table_stall(w: Writer, alm: dict, asm: dict, versions: list[dict]) -> None:
         row.append(pct(v13["power"], False) if v13 and "power" in v13 else None)
         rows.append(row)
     if rows:
-        w.table("table_stall", ["case", "dP ALM [%]", "dQ ALM [%]", "dT ALM [%]", "dP ASM [%]"] + [f"dc_n {st:.2f} [%]" for st in STATIONS] + ["dP v1.3 (rev 4..12) [%]"], rows)
+        w.table("table_stall_full", ["case", "dP ALM [%]", "dQ ALM [%]", "dT ALM [%]", "dP ASM [%]"] + [f"dc_n {st:.2f} [%]" for st in STATIONS] + ["dP v1.3 (rev 4..12) [%]"], rows)
+        w.table("table_stall", ["case", "dP ALM [%]", "dT ALM [%]"] + [f"dc_n {st:.2f} [%]" for st in STATIONS], [[r[0], r[1], r[3]] + r[5:10] for r in rows])
 
 
 # ---------------------------------------------------------------- figures
 
 def shade(ax, lo, hi):
+    """Flow-regime bands: attached (green), transitional (amber), stalled (red)."""
+    ax.axvspan(lo, ATTACHED_MAX + 0.5, color="#e1f0e1", alpha=0.5, lw=0)
+    ax.axvspan(ATTACHED_MAX + 0.5, MAX_SPEED + 0.5, color="#fbe9c6", alpha=0.6, lw=0)
     ax.axvspan(MAX_SPEED + 0.5, hi, color="#f4d9d9", alpha=0.5, lw=0)
-    ax.axvspan(lo, MAX_SPEED + 0.5, color="#e1f0e1", alpha=0.5, lw=0)
 
 
 def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: int) -> None:
-    fig, axes = plt.subplots(3, 2, figsize=(11, 10.5))
+    """Power and thrust against wind speed (rows 1 and 3) with their errors against the experiment (rows 2 and 4)."""
+    fig, axes = plt.subplots(4, 2, figsize=(11, 12.5), sharex="col")
+    rows = (("power", "Power [kW]", False), ("power", "dP [%]", True), ("thrust", "Blade thrust [N]", False), ("thrust", "dT [%]", True))
     for col, seq in enumerate(("S", "H")):
         keys = sorted(k for k in alm if k[0] == seq)
         if not keys:
             continue
         speeds = [k[1] for k in keys]
-        for row, (q, _s, label) in enumerate(QUANTITIES):
+        for row, (q, label, is_error) in enumerate(rows):
             ax = axes[row][col]
             shade(ax, 4.5, 25.5 if seq == "S" else 10.5)
-            if seq == "S" and scurve and q in ("power", "thrust"):
-                field, exp_field = ("power_kw", "power_exp_kw") if q == "power" else ("thrust_n", "thrust_exp_n")
-                ax.plot([r["wind_speed_m_s"] for r in scurve], [r[exp_field] for r in scurve], ":", color="black", lw=1, label="experiment, all S speeds")
-                ax.plot([r["wind_speed_m_s"] for r in scurve], [r[field] for r in scurve], "-", color=COLORS["bem"], lw=1.2, label="OpenFAST AeroDyn BEM (v1.3 inputs)")
-            ax.plot(speeds, [alm[k]["perf"][q][1] for k in keys], "o", color="black", ms=7, label="experiment (matrix points)")
-            ax.plot(speeds, [alm[k]["perf"][q][0] for k in keys], "s-", color=COLORS["alm"], label="ALM v1.4")
-            ak = [k for k in keys if k in asm]
-            ax.plot([k[1] for k in ak], [asm[k]["perf"][q][0] for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM v1.4")
+            if is_error:
+                ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
+                ax.axhline(0, color="black", lw=0.6)
+                ax.plot(speeds, [err_pct(alm[k]["perf"][q]) for k in keys], "s-", color=COLORS["alm"], label="ALM")
+                ak = [k for k in keys if k in asm]
+                ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
+            else:
+                if seq == "S" and scurve:
+                    field, exp_field = ("power_kw", "power_exp_kw") if q == "power" else ("thrust_n", "thrust_exp_n")
+                    ax.plot([r["wind_speed_m_s"] for r in scurve], [r[exp_field] for r in scurve], ":", color="black", lw=1, label="experiment, all S speeds")
+                    ax.plot([r["wind_speed_m_s"] for r in scurve], [r[field] for r in scurve], "-", color=COLORS["bem"], lw=1.2, label="AeroDyn BEM (different blade inputs, see text)")
+                ax.plot(speeds, [alm[k]["perf"][q][1] for k in keys], "o", color="black", ms=7, label="experiment (matrix points)")
+                ax.plot(speeds, [alm[k]["perf"][q][0] for k in keys], "s-", color=COLORS["alm"], label="ALM")
+                ak = [k for k in keys if k in asm]
+                ax.plot([k[1] for k in ak], [asm[k]["perf"][q][0] for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
             ax.set_ylabel(label)
             ax.grid(alpha=0.3)
             if row == 0:
                 ax.set_title(f"Sequence {seq}" + (" (probes removed)" if seq == "S" else " (with probes)"))
-            if row == 2:
+            if row == len(rows) - 1:
                 ax.set_xlabel("wind speed [m/s]")
     handles, labels = axes[0][0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=5, fontsize=8)
-    fig.suptitle("NREL Phase VI: ALM and ASM vs experiment (green: validated range <= 10 m/s, red: stall)")
-    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
-    w.figures.append("fig_performance_vs_speed")
-    fig.savefig(w.out / "fig_performance_vs_speed.png", dpi=dpi, bbox_inches="tight")
-    plt.close(fig)
-
-
-def fig_errors(w: Writer, alm: dict, asm: dict, dpi: int) -> None:
-    fig, axes = plt.subplots(3, 2, figsize=(11, 9), sharey="row", sharex="col")
-    for col, seq in enumerate(("S", "H")):
-        keys = sorted(k for k in alm if k[0] == seq)
-        for row, (q, short, _l) in enumerate(QUANTITIES):
-            ax = axes[row][col]
-            if not keys:
-                continue
-            shade(ax, 4.5, 25.5 if seq == "S" else 10.5)
-            ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
-            ax.plot([k[1] for k in keys], [err_pct(alm[k]["perf"][q]) for k in keys], "s-", color=COLORS["alm"], label="ALM")
-            ak = [k for k in keys if k in asm]
-            ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
-            ax.axhline(0, color="black", lw=0.6)
-            ax.set_ylabel(f"d{short} [%]")
-            ax.grid(alpha=0.3)
-            if row == 0:
-                ax.set_title(f"Sequence {seq}")
-            if row == 2:
-                ax.set_xlabel("wind speed [m/s]")
-            if row == 0 and col == 0:
-                ax.legend(fontsize=8)
-    fig.suptitle("Turbine-level error (sim - exp)/exp; grey band: r3 +-10 %")
-    w.figure(fig, "fig_performance_error", dpi)
-    fig, axes = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
-    for ax, (q, short, _l) in zip(axes, QUANTITIES):
-        ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
-        for seq, marker in (("S", "o"), ("H", "D")):
-            keys = [k for k in attached(alm) if k[0] == seq]
-            ax.plot([k[1] for k in keys], [err_pct(alm[k]["perf"][q]) for k in keys], marker + "-", color=COLORS["alm"], label=f"ALM {seq}")
-            ak = [k for k in keys if k in asm]
-            ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], marker + "--", color=COLORS["asm"], mfc="none", label=f"ASM {seq}")
-        ax.axhline(0, color="black", lw=0.6)
-        ax.set_title(f"d{short}")
-        ax.set_xlabel("wind speed [m/s]")
-        ax.grid(alpha=0.3)
-    axes[0].set_ylabel("error [%]")
-    axes[0].legend(fontsize=7)
-    w.figure(fig, "fig_performance_error_attached", dpi)
+    fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8)
+    fig.suptitle("NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %)")
+    w.figure(fig, "fig_performance_vs_speed", dpi, rect=(0, 0.045, 1, 0.97))
 
 
 def fig_spanwise(w: Writer, alm: dict, asm: dict, seq: str, quantity: str, speeds: list[int], name: str, dpi: int) -> None:
@@ -984,6 +1162,8 @@ def fig_spanwise(w: Writer, alm: dict, asm: dict, seq: str, quantity: str, speed
     for ax in list(axes.flat)[len(speeds):]:
         ax.axis("off")
     axes.flat[0].legend(fontsize=7)
+    regime = "stalled" if min(speeds) > MAX_SPEED else "attached and transitional"
+    fig.suptitle(f"Sectional {label} along the blade, sequence {seq}, {regime} speeds" + (" (grey band: +-10 % of the measurement)" if quantity == "cn" else ""))
     w.figure(fig, name, dpi)
 
 
@@ -1038,7 +1218,7 @@ def fig_chordwise(w: Writer, inp: Inputs, chord: dict, case: str, dpi: int) -> b
     axes[0].invert_yaxis()
     axes[0].set_ylabel("Cp")
     axes[0].legend(fontsize=6)
-    fig.suptitle(f"Chordwise Cp, {case} (ALM v1.4 element alpha/cn + S809 XFOIL table vs 22 taps)")
+    fig.suptitle(f"Chordwise Cp, {case} (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)")
     w.figure(fig, f"fig_chordwise_{case}", dpi)
     return True
 
@@ -1203,6 +1383,41 @@ def fig_ablation(w: Writer, rows: list[dict], dpi: int) -> None:
 
 # ---------------------------------------------------------------- driver
 
+def source_of(name: str) -> str:
+    """Where the numbers of a generated table or figure come from (paths relative to the data/analysis/experiment roots)."""
+    alm, asm = f"runs/{ALM_DIR}", f"runs/{ASM_DIR}"
+    both = f"{alm}/phasevi-*/{{turbine,spanwise}}_comparison.csv; {asm} (same files)"
+    if name.startswith("table_setup") or name == "table_stations":
+        return "production case (S, 7 m/s) system/ and 0/ files, run.json, mesh-coarse/log.checkMesh"
+    table = {
+        "table_experiment_conditions": "experiment archive sequence_{S,H}_performance.csv",
+        "table_sequence_spread": "experiment archive sequence_{S,H}_performance.csv",
+        "table_windows": f"runs/{OLD_DIR} (rev 4..12) and {alm} (rev 12..20)",
+        "table_bem_context": "analysis/aerodyn-verification/s_curve.csv; " + both, "table_bem_context_full": "analysis/aerodyn-verification/s_curve.csv; " + both,
+        "table_projection_width": "analysis/p14/*/turbine_comparison.csv", "fig_projection_width": "analysis/p14/*/turbine_comparison.csv",
+        "table_asm_deposition": "analysis/asm-v14-cpshape/", "fig_asm_deposition_H7": "analysis/asm-v14-cpshape/H7-cpshape-cp/chordwise_comparison.csv",
+        "table_ablation_v12": f"runs/{AB_DIR}/summary.txt", "fig_ablation_v12": f"runs/{AB_DIR}/summary.txt",
+        "table_root_flap": f"{alm}/root-H*/root_moment_comparison.csv", "fig_root_flap": f"{alm}/root-H*/root_moment_comparison.csv",
+        "table_probe": f"{alm}/probe-H*.md", "fig_probe_angle": f"{alm}/probe-H*.md",
+        "table_chordwise_asm_vs_alm": f"{asm}/chordwise-*/station_metrics.csv",
+    }
+    if name in table:
+        return table[name]
+    if name.startswith(("table_chordwise", "table_alpha", "fig_chordwise")):
+        return f"{alm}/chordwise-*/{{station_metrics,chordwise_comparison}}.csv"
+    if name.startswith(("table_versions", "fig_version")):
+        return f"version sources: runs/{AB_DIR}, runs/t16t17-20261111, runs/v13-matrix-compare, runs/{OLD_DIR}, {alm}"
+    if name == "table_provenance":
+        return "this run"
+    return both
+
+
+def table_provenance(w: Writer) -> None:
+    rows = [[name, f"figures/phasevi/{name}.csv", source_of(name)] for name in sorted(w.table_names)]
+    rows += [[name, f"figures/phasevi/{name}.png", source_of(name)] for name in sorted(w.figures)]
+    w.table("table_provenance", ["table or figure", "file", "source"], rows)
+
+
 def write_manifest(w: Writer, inp: Inputs, args, extras: dict) -> None:
     lines = ["# Report manifest", "",
              f"data root: `{args.data_root}`  ", f"analysis root: `{inp.analysis_root}`  ", f"experiment root: `{inp.experiment_root}`", "", "## Datasets read", "",
@@ -1211,7 +1426,8 @@ def write_manifest(w: Writer, inp: Inputs, args, extras: dict) -> None:
     lines += ["", "## Datasets missing (figure/table skipped, nothing invented)", ""]
     lines += [f"- `{m}`" for m in sorted(inp.missing)] or ["- none"]
     lines += ["", "## Generated", ""]
-    lines += [f"- `{name}`" for name in sorted(p.name for p in w.out.iterdir() if p.suffix in (".png", ".md", ".csv") and p.name != "manifest.md")]
+    lines += [f"- `{name}`" for name in sorted(w.written)]
+    lines += ["", "## Figures", ""] + [f"- `{name}`: {w.titles[name]}" for name in sorted(w.titles)]
     if extras.get("crosscheck"):
         lines += ["", "## Cross-check", "", extras["crosscheck"]]
     (w.out / "manifest.md").write_text("\n".join(lines) + "\n")
@@ -1228,7 +1444,7 @@ def update_section(path: Path, tables: dict[str, str]) -> list[str]:
             return m.group(0)
         return f"<!-- BEGIN table:{name} -->\n{tables[name]}<!-- END table:{name} -->"
 
-    new = re.sub(r"<!-- BEGIN table:(\w+) -->.*?<!-- END table:\1 -->", repl, text, flags=re.S)
+    new = re.sub(r"<!-- BEGIN table:([\w.]+) -->.*?<!-- END table:\1 -->", repl, text, flags=re.S)
     path.write_text(new)
     return missing
 
@@ -1242,7 +1458,8 @@ def main(argv=None) -> int:
     parser.add_argument("--experiment-root", type=Path, default=None,
                         help="UAE Phase VI archive tables (default: ../data/experiment/uae6-archive of the analysis root)")
     parser.add_argument("--chordwise-cases", default=DEFAULT_CHORDWISE, help=f"cases with a chordwise Cp figure (default {DEFAULT_CHORDWISE})")
-    parser.add_argument("--update-section", type=Path, help="Markdown file whose table:NAME blocks are refreshed in place")
+    parser.add_argument("--update-section", type=Path, action="append", default=[],
+                        help="Markdown file whose table:NAME blocks are refreshed in place (repeat for the appendix)")
     parser.add_argument("--dpi", type=int, default=140)
     parser.add_argument("--tables-only", action="store_true", help="write the tables and the manifest, skip every figure")
     parser.add_argument("--strict", action="store_true", help="exit 1 when a dataset is missing")
@@ -1269,7 +1486,7 @@ def main(argv=None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     w = Writer(args.out)
 
-    table_setup(w, inp)
+    table_setup(w, inp, alm)
     table_stations(w, inp)
     table_experiment(w, inp, {seq: {k[1] for k in alm if k[0] == seq} for seq in ("S", "H")})
     table_turbine(w, alm, asm)
@@ -1298,7 +1515,6 @@ def main(argv=None) -> int:
 
     if not args.tables_only:
         fig_performance(w, alm, asm, scurve, args.dpi)
-        fig_errors(w, alm, asm, args.dpi)
         fig_spanwise(w, alm, asm, "S", "cn", [5, 6, 7, 8, 9, 10], "fig_spanwise_cn_S", args.dpi)
         fig_spanwise(w, alm, asm, "H", "cn", [5, 6, 7, 8, 9, 10], "fig_spanwise_cn_H", args.dpi)
         fig_spanwise(w, alm, asm, "S", "ct", [5, 6, 7, 8, 9, 10], "fig_spanwise_ct_S", args.dpi)
@@ -1320,15 +1536,16 @@ def main(argv=None) -> int:
         crosscheck = ("recomputed counts " + ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in check["mine"].items())
                       + "; summarizeExtension.py " + ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in check["reported"].items())
                       + (" (match)" if check["mine"] == check["reported"] else " (MISMATCH)"))
+    table_provenance(w)
     write_manifest(w, inp, args, {"crosscheck": crosscheck})
     for m in sorted(inp.missing):
         print(f"warning: missing dataset {m}", file=sys.stderr)
     status = 0
-    if args.update_section:
-        absent = update_section(args.update_section, w.tables)
+    for target in args.update_section:
+        absent = update_section(target, w.tables)
         for name in absent:
-            print(f"error: no table named {name!r} for {args.update_section}", file=sys.stderr)
-        status = 1 if absent else 0
+            print(f"error: no table named {name!r} for {target}", file=sys.stderr)
+        status = 1 if absent else status
     if args.strict and inp.missing:
         status = 1
     print(f"wrote {len(w.figures)} figures and {len(w.tables)} tables to {args.out}")
