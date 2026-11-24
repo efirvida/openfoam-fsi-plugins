@@ -26,9 +26,9 @@ M3 snappy L2 (dt arm) element CSVs,/scratch/leahk/eduardo.donestevez/simulations
 "L2 ASM, Glauert element CSVs",/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2/postProcessing/actuatorLineElements/0,found,"147 elements, blade 1"
 IEA-22 ALM L2 D&S run,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-l2-ds,found,revs 1-23 complete
 IEA-22 olaf metrics,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json,found,
-IEA-22 bem metrics,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json,found,
-IEA-22 spanwise vs olaf-fvw,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/alm-vs-olaf-fvw-rev22-23.csv,found,
-IEA-22 spanwise vs openfast-bem,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/alm-vs-openfast-bem-rev22-23.csv,found,
+IEA-22 bem metrics,turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json,found,
+IEA-22 spanwise vs olaf-fvw,turbinesFoam/validation/iea22mw/analysis/alm-vs-olaf-fvw-rev22-23.csv,found,
+IEA-22 spanwise vs openfast-bem,turbinesFoam/validation/iea22mw/analysis/alm-vs-openfast-bem-rev22-23.csv,found,
 documented-lost runs iea15mw-alm-20rev,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-alm-20rev,lost,coarse D/32 20-revolution ALM (origin of the quoted cp 0.5591 and of the castellated 0.5366); deleted by the 2026-10-09 cleanup (odd/tasks/iea15mw-alm-convergence-series.md)
 documented-lost runs iea15mw-mconv-*,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-mconv-*,lost,"M1-M3 20-revolution convergence attempts, superseded by the 4-rev screening; deleted 2026-10-09 (same note)"
 documented-lost runs iea15mw-scale-*,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-scale-*,lost,HPC scaling study run directories; only the scale-summary CSVs survive (same note)

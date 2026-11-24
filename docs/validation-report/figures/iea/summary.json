@@ -231,19 +231,19 @@
     {
       "dataset": "IEA-22 bem metrics",
       "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json",
+      "path": "turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json",
       "status": "found"
     },
     {
       "dataset": "IEA-22 spanwise vs olaf-fvw",
       "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/alm-vs-olaf-fvw-rev22-23.csv",
+      "path": "turbinesFoam/validation/iea22mw/analysis/alm-vs-olaf-fvw-rev22-23.csv",
       "status": "found"
     },
     {
       "dataset": "IEA-22 spanwise vs openfast-bem",
       "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea22mw/analysis/alm-vs-openfast-bem-rev22-23.csv",
+      "path": "turbinesFoam/validation/iea22mw/analysis/alm-vs-openfast-bem-rev22-23.csv",
       "status": "found"
     },
     {

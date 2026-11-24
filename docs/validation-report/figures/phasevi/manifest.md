@@ -9,6 +9,7 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 | dataset | items |
 |---|---|
 | `analysis-root/aerodyn-verification/s_curve.csv` | 1 |
+| `analysis-root/asm-v14-cpshape/H7-cpshape-cp/chordwise_comparison.csv` | 1 |
 | `analysis-root/asm-v14-cpshape/H7-cpshape-cp/station_metrics.csv` | 2 |
 | `analysis-root/asm-v14-cpshape/H7-cpshape-nc10-cp/station_metrics.csv` | 1 |
 | `analysis-root/asm-v14-cpshape/H7-cpshape-nc10/turbine_comparison.csv` | 1 |
