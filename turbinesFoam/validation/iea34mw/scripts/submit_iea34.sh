@@ -10,8 +10,10 @@
 # already decomposed (CFD) or exists (OLAF) is refused. Partitions are balanced between
 # sequana_cpu and sequana_cpu_bigmem (per-partition job limit 4); move a pending job with
 # `scontrol update JobId=<id> Partition=<partition>`.
+# IEA34_PKG_DIR overrides the package root the refusal checks and relative paths use
+# (default: the directory above this script); the tests point it at a scratch copy.
 set -eu
-cd "$(dirname "$0")/.." || exit
+cd "${IEA34_PKG_DIR:-$(dirname "$0")/..}" || exit
 apply=no
 what=all
 for arg in "$@"; do

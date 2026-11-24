@@ -12,6 +12,7 @@ import csv
 import importlib.util
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -426,8 +427,13 @@ def test_olaf_slurm_script_is_one_task_and_runs_the_package_driver():
     assert "openfast-5.0.0-dp/bin/openfast" in text
 
 
-def test_submit_script_dry_run_prints_balanced_sbatch_lines_and_submits_nothing():
-    result = subprocess.run(["sh", str(SCRIPTS / "submit_iea34.sh")], capture_output=True, text=True, cwd="/")
+def _submit(pkg, *args):
+    env = {**os.environ, "IEA34_PKG_DIR": str(pkg)}
+    return subprocess.run(["sh", str(SCRIPTS / "submit_iea34.sh"), *args], capture_output=True, text=True, cwd="/", env=env)
+
+
+def test_submit_script_dry_run_prints_balanced_sbatch_lines_and_submits_nothing(tmp_path):
+    result = _submit(tmp_path)
     assert result.returncode == 0
     lines = result.stdout.splitlines()
     assert len(lines) == 5 and all(l.startswith("sbatch ") for l in lines)
@@ -441,4 +447,15 @@ def test_submit_script_dry_run_prints_balanced_sbatch_lines_and_submits_nothing(
     assert {re.search(r"RUN_DIR=(\S+)", l).group(1) for l in cfd} == {f"runs-v14/20rev-{m}-{s}" for m in ("alm", "asm") for s in ("ring", "point")}
     olaf = [l for l in lines if "olaf-dp.slurm" in l]
     assert len(olaf) == 1 and "--time=04:00:00" in olaf[0] and "OLAF_RUN_DIR=runs/iea34mw-olaf-dp" in olaf[0]
-    assert subprocess.run(["sh", str(SCRIPTS / "submit_iea34.sh"), "bogus"], capture_output=True).returncode == 2
+    assert _submit(tmp_path, "bogus").returncode == 2
+
+
+def test_submit_script_refuses_existing_processor_and_olaf_dirs(tmp_path):
+    (tmp_path / "runs-v14" / "20rev-asm-point" / "processor0").mkdir(parents=True)
+    (tmp_path / "runs" / "iea34mw-olaf-dp").mkdir(parents=True)
+    result = _submit(tmp_path)
+    assert result.returncode == 1
+    assert "REFUSED runs-v14/20rev-asm-point/processor0 exists" in result.stderr
+    assert "REFUSED runs/iea34mw-olaf-dp exists" in result.stderr
+    assert result.stderr.count("REFUSED") == 2
+    assert len(result.stdout.splitlines()) == 3 and all(l.startswith("sbatch ") for l in result.stdout.splitlines())

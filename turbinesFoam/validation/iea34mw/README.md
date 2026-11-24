@@ -111,6 +111,7 @@ loaded on the three blades, Courant max 0.13). Not a result.
 cd turbinesFoam/validation/iea34mw
 sh scripts/submit_iea34.sh            # dry run: prints the five sbatch lines
 sh scripts/submit_iea34.sh --apply    # submits (refuses a decomposed case / an existing OLAF directory)
+IEA34_PKG_DIR=<dir> sh scripts/submit_iea34.sh   # optional: use <dir> as the package root (tests use a scratch dir)
 ```
 
 The CFD job is `scripts/slurm/v14-20rev.slurm` (96 ranks, `--ntasks` only, `--no-requeue`, production library
