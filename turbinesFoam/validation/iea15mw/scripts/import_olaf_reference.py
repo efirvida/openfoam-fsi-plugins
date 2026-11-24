@@ -284,10 +284,20 @@ def _render(store: Path, block: list[list[str]], newline: str) -> str:
     return header + body
 
 
-def refresh_reference(source_csv: Path, store: Path, dry_run: bool = False) -> int:
-    """Append/refresh the ``olaf-fvw`` block; return the number of rows written."""
+def refresh_reference(
+    source_csv: Path, store: Path, dry_run: bool = False, note: str | None = None
+) -> int:
+    """Append/refresh the ``olaf-fvw`` block; return the number of rows written.
+
+    By default the note is derived from the source run directory (``*.fst`` TMax and
+    ``rotor_summary.csv``) and a run without those inputs is refused. A caller whose
+    note is already derived from its own run record (the IEA-22/3.4 packages, from
+    ``metrics.json`` and ``case.json``) passes it as ``note`` and skips that read.
+    """
     source_rows = read_source(source_csv)
-    block = build_rows(source_rows, NOTE.format(**read_provenance(source_csv)))
+    if note is None:
+        note = NOTE.format(**read_provenance(source_csv))
+    block = build_rows(source_rows, note)
     if dry_run:
         return len(block)
     newline = detect_newline(store)

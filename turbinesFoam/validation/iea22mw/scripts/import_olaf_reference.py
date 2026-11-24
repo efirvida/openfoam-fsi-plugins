@@ -62,8 +62,12 @@ def refresh(case_dir: Path, source: str, store: Path, dry_run: bool = False, all
         raise ValueError(f"{case_dir} is not converged (metrics.json); smoke runs are not references")
     module = _importer()
     module.SOURCE = source
-    module.NOTE = build_note(source, metrics, case)
-    return module.refresh_reference(case_dir / "spanwise.csv", store, dry_run=dry_run)
+    # The note is derived from this case's metrics.json/case.json, so the IEA-15 importer's
+    # own provenance read (``*.fst`` TMax + ``rotor_summary.csv``, its OLAF campaign layout)
+    # is bypassed; store format, idempotence and foreign rows stay shared.
+    return module.refresh_reference(
+        case_dir / "spanwise.csv", store, dry_run=dry_run, note=build_note(source, metrics, case)
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
