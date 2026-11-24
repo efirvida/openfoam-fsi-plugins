@@ -1,4 +1,4 @@
-**Setup of the OpenFAST references, read from their input files (AeroDyn15 / ElastoDyn / InflowFile of reference/bem-15rev and reference/olaf-15rev)**
+**Setup of the OpenFAST references, read from their input files (AeroDyn, ElastoDyn and inflow input files of the BEM and OLAF runs)**
 
 | input | OpenFAST BEM | OLAF |
 |---|---|---|

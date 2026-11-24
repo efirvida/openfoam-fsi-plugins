@@ -1,0 +1,516 @@
+# Appendix C. IEA 15 MW and 22 MW: provenance, data, full tables and radius discussion
+
+Appendix of Section 3 (`03-iea-numerical.md`). Everything that the body of Section 3 moved out to keep the argument short is here: provenance and reproduction (C.1), data read and lost (C.2), the full rotor-level and mesh tables (C.3), the blade, element-mapping and polar tables (C.4), the radius discussion (C.5), the spanwise detail (C.6), the check of the OLAF reference store (C.7) and the IEA-22 band table (C.8). Reference keys are defined in [references.md](references.md).
+
+## C.1 Provenance and reproduction
+
+Every generated table and figure of Section 3 and of this appendix is written by `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (tests: `turbinesFoam/tests/reportIEA/`, 52 tests on synthetic fixtures, no run data). It reads, read-only, the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` OpenFAST outputs and the retained CFD runs, and writes `figures/iea/{*.png,*.md,*.csv,summary.json}`; `summary.json` holds every scalar quoted in the text. Tables and inline numbers sit between paired `BEGIN`/`END` HTML-comment markers (`table:NAME` or `table:NAME|Table 3.4` with the number shown in the caption; `value:PATH|FMT` for numbers) and are refreshed by `--update-section`, which is repeatable and writes either every file or none. In the body a table ends with "Provenance: App. C.1"; in this appendix it ends with the CSV it was built from. Run, from the repository root of the report worktree:
+
+```sh
+python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
+    --data-root <main checkout>/turbinesFoam/validation/iea15mw \
+    --out docs/validation-report/figures/iea/ \
+    --t19-root <tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19 \
+    --iea22-root turbinesFoam/validation/iea22mw \
+    --iea22-runs <tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs \
+    --store turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv \
+    --update-section docs/validation-report/03-iea-numerical.md \
+    --update-section docs/validation-report/appendix-c-iea.md
+```
+
+The spanwise reader, the module-normalised rotor integration, the two-run band comparison and the chord-to-plane frame rotation are those of `scripts/compare_spanwise.py`; the per-revolution reader for resumed runs (histories split over `postProcessing/turbines/<timeName>/`) is `validation/tools/rev_history.py`. The reference store is read from `<data-root>/analysis/spanwise-references.csv` unless `--store FILE` names another file (an absent file is an input error); the figures of Section 3 were generated with `--store` set to the corrected store of this worktree, whose `olaf-fvw` block is the 15-revolution run (C.7); `figures/iea/data_availability.csv` records the file read.
+
+**Library versions.** The "current" library is the one of the report worktree at the time of the fresh 20-revolution D&S runs. "Earlier" runs were made before the root (hub-loss) factor change of 2026-10-09; the ASM D&S run of the superseded library was made before the surface-element tip fix of commit 3ed889b, when the D&S correction was inert on surface elements. The mesh series and the Glauert-tip arms are earlier-library runs.
+
+**Decision records** behind statements of Section 3 (all under `odd/tasks/`): `iea15mw-alm-convergence-series.md` (mesh series, the lost runs and the finest mesh that never ran), `iea15mw-blade-geometry-mapping.md` and the README of `turbinesFoam/validation/iea15mw/` (blade mapping, radius decision, polar conversion), `iea15mw-platform-freeze.md` (the 0.3 % time-step criterion), `validation-model-definition.md` (the provisional $C_P$ band [0.476, 0.546] and the 3 % ASM-over-ALM criterion, both written before the IEA runs), `v13-adoption-asm.md` and `iea15mw-asm-l2-validation.md` (ASM history), `validation-master-plan.md` (root-factor change of 2026-10-09), `iea22-case-readiness.md` (IEA-22 case definition and the open OLAF $c_t$ frame item).
+
+**Pending runs (near-tip correction).** The `--near-tip-correction` option of `turbinesFoam/validation/iea15mw/tools/generate_case.py` (commit 117c60f) renders the near-tip block of the production definition into the IEA case. Two 20-revolution cases, ALM and ASM, are rendered in `turbinesFoam/validation/iea15mw/runs-v14/20rev-{alm,asm}-v14` of this worktree and were submitted as Slurm jobs 11758817 (ALM, `sequana_cpu_bigmem`) and 11758818 (ASM, `sequana_cpu_bigmem_long`), about 12 h each; at the time of writing both are pending and no result exists. When they finish the results are added to Section 3 with this generator.
+
+**Run labels.** The body names runs by descriptive labels only; Table C.1 gives the directory behind each label (data roots: `<data-root>` = `iea15mw` of the main checkout, `<t19-root>` = `runs-t19` of the tip-pitch worktree). Earlier campaign notes use the short run names `m0`–`m3`, `ctrl`, `ds_cont`, `ra`, `asm_g`, `asm_ds_pre`, `t19_alm`, `t19_asm`, `nac_on`, `nac_off` (the keys of `summary.json`) and the mesh levels "L2", "L3", "M4", "M5"; the glossary (App. D) maps them to the labels.
+
+<!-- BEGIN table:label_map|Table C.1 -->
+**Table C.1. Run labels of the report and the run directories they stand for (only runs found on disk); library = version of the turbinesFoam library the run was made with**
+
+| label | model | run directory | data root | tip/root as rendered | library | revs complete | note |
+|---|---|---|---|---|---|---|---|
+| mesh M0 (uniform D/32) | ALM | iea15mw-screen-m0-coarse | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-4 (screening horizon) | mesh of the screening |
+| mesh M1 (uniform D/48) | ALM | iea15mw-screen-m1-medium | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-4 (screening horizon) | mesh of the screening |
+| mesh M2 (uniform D/64) | ALM | iea15mw-screen-m2-fine | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-4 (screening horizon) | mesh of the screening |
+| mesh M3 (snappy refinement) | ALM | iea15mw-screen-m3-l2 | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-4 (screening horizon) | mesh of the screening; same directory as the run 'ALM, Glauert tip, 20 rev' |
+| ALM, Glauert tip, 20 rev | ALM | iea15mw-screen-m3-l2 | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-20 | revs 1-20 at dt; revs 21-25 are the dt/2 continuation; revs 1-4 are also mesh M3 of the screening |
+| ALM, Glauert tip, continuation (revs 21-23) | ALM | iea15mw-l2-ctrl | <data-root>/runs | Glauert tip + Glauert root | current | 21-23 | continuation of the Glauert-tip run from rev 20 with the current library; only revs 21-23 retained |
+| ALM, D&S tip, continuation (revs 21-23) | ALM | iea15mw-l2-ds | <data-root>/runs | D&S tip + Glauert root | current | 21-23 | continuation of the Glauert-tip run from rev 20; only revs 21-23 retained |
+| ALM, Glauert tip + rotational augmentation, 20 rev | ALM | iea15mw-l2-ra | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-20 |  |
+| ASM, Glauert tip, 20 rev | ASM | iea15mw-asm-l2 | <data-root>/runs | Glauert tip + Glauert root | earlier (before the 2026-10-09 hub-loss change) | 1-20 | library inferred: its inboard band ratios equal those of the earlier-library Glauert-tip ALM |
+| ASM, D&S tip, superseded library | ASM | iea15mw-asm-l2-ds | <data-root>/runs | D&S tip + Glauert root | earlier (before the surface-element tip fix) | 1-23 | superseded: D&S inert on surface elements before the fix |
+| ALM, D&S tip, 20 rev | ALM | 20rev-alm | <t19-root> | D&S tip + Glauert root | current | 1-20 |  |
+| ASM, D&S tip, 20 rev | ASM | 20rev-asm | <t19-root> | D&S tip + Glauert root | current | 1-20 |  |
+| ALM, D&S tip, nacelle off (revs 24-26) | ALM | iea15mw-l2-ds-nac-off | <data-root>/runs | D&S tip + Glauert root | current | 24-26 | revs 24-26 of the continuation chain |
+| ALM, D&S tip, nacelle on (revs 24-26) | ALM | iea15mw-l2-ds-nac-on | <data-root>/runs | D&S tip + Glauert root | current | 24-26 | revs 24-26 of the continuation chain |
+
+*Source: `figures/iea/label_map.csv`.*
+<!-- END table:label_map|Table C.1 -->
+
+## C.2 Data availability
+
+<!-- BEGIN table:data_availability|Table C.2 -->
+**Table C.2. Datasets looked for by the generator and their state**
+
+| dataset | path | status | detail |
+|---|---|---|---|
+| OLAF/BEM/WISDEM rotor summary | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/rotor_summary.csv | found |  |
+| spanwise reference store | turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv | found |  |
+| blade geometry table | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/iea15mw_blade.csv | found |  |
+| polars | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/polars | found | 50 files |
+| OpenFAST reference input files | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference | found |  |
+| mesh M0 (uniform D/32) [mesh screening] | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m0-coarse | found | 4 revs read (screen horizon 4) |
+| mesh M1 (uniform D/48) [mesh screening] | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m1-medium | found | 4 revs read (screen horizon 4) |
+| mesh M2 (uniform D/64) [mesh screening] | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m2-fine | found | 4 revs read (screen horizon 4) |
+| mesh M3 (snappy refinement) [mesh screening] | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2 | found | 4 revs read (screen horizon 4) |
+| ALM, Glauert tip, 20 rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2 | found | revs 1-20 complete; revs 1-20 at dt; revs 21-25 are the dt/2 continuation; revs 1-4 are also mesh M3 of the screening |
+| ALM, Glauert tip, continuation (revs 21-23) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ctrl | found | revs 21-23 complete; continuation of the Glauert-tip run from rev 20 with the current library; only revs 21-23 retained |
+| ALM, D&S tip, continuation (revs 21-23) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds | found | revs 21-23 complete; continuation of the Glauert-tip run from rev 20; only revs 21-23 retained |
+| ALM, Glauert tip + rotational augmentation, 20 rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ra | found | revs 1-20 complete |
+| ASM, Glauert tip, 20 rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2 | found | revs 1-20 complete; library inferred: its inboard band ratios equal those of the earlier-library Glauert-tip ALM |
+| ASM, D&S tip, superseded library | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2-ds | found | revs 1-23 complete; superseded: D&S inert on surface elements before the fix |
+| ALM, D&S tip, 20 rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-alm | found | revs 1-20 complete |
+| ASM, D&S tip, 20 rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-asm | found | revs 1-20 complete |
+| ALM, D&S tip, nacelle off (revs 24-26) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds-nac-off | found | revs 24-26 complete; revs 24-26 of the continuation chain |
+| ALM, D&S tip, nacelle on (revs 24-26) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds-nac-on | found | revs 24-26 complete; revs 24-26 of the continuation chain |
+| OLAF 15-rev spanwise table | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/spanwise_olaf.csv | found |  |
+| OpenFAST BEM spanwise table | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/spanwise_bem.csv | found | 10.59 m/s, 7.56 rpm |
+| ALM, D&S tip, 20 rev element CSVs | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-alm/postProcessing/actuatorLineElements/0 | found | 147 elements, blade 1 |
+| ASM, D&S tip, 20 rev element CSVs | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-asm/postProcessing/actuatorLineElements/0 | found | 147 elements, blade 1 |
+| ALM, Glauert tip, 20 rev element CSVs | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2/postProcessing/actuatorLineElements/31.9209 | found | 147 elements, blade 1 |
+| ASM, Glauert tip, 20 rev element CSVs | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2/postProcessing/actuatorLineElements/0 | found | 147 elements, blade 1 |
+| IEA-22 ALM L2 D&S run | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-l2-ds | found | revs 1-23 complete |
+| IEA-22 olaf metrics | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json | found |  |
+| IEA-22 bem metrics | turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json | found |  |
+| IEA-22 spanwise vs olaf-fvw | turbinesFoam/validation/iea22mw/analysis/alm-vs-olaf-fvw-rev22-23.csv | found |  |
+| IEA-22 spanwise vs openfast-bem | turbinesFoam/validation/iea22mw/analysis/alm-vs-openfast-bem-rev22-23.csv | found |  |
+| documented-lost runs iea15mw-alm-20rev | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-alm-20rev | lost | coarse D/32 20-revolution ALM (origin of the quoted C_P 0.5591 and of the castellated 0.5366); deleted by the 2026-10-09 cleanup (odd/tasks/iea15mw-alm-convergence-series.md) |
+| documented-lost runs iea15mw-mconv-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-mconv-* | lost | M1-M3 20-revolution convergence attempts, superseded by the 4-rev screening; deleted 2026-10-09 (same note) |
+| documented-lost runs iea15mw-scale-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-scale-* | lost | HPC scaling study run directories; only the scale-summary CSVs survive (same note) |
+| documented-lost runs iea15mw-decomp-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-decomp-* | lost | decomposition-method study run directories; only decomp-summary.csv survives (same note) |
+
+*Source: `figures/iea/data_availability.csv`.*
+<!-- END table:data_availability|Table C.2 -->
+
+Datasets used (all found on disk at generation time):
+
+| role | dataset |
+|---|---|
+| mesh screening, 4 revolutions | `iea15mw/runs/iea15mw-screen-m{0,1,2}-*` (CSV histories, case dictionaries and logs only; `processor*` and `polyMesh` were removed by the 2026-10-09 cleanup, so these three cases cannot be resumed) |
+| Glauert-tip run (mesh M3), 20 revolutions plus the half-time-step continuation to revolution 25 | `iea15mw/runs/iea15mw-screen-m3-l2` |
+| continuations from revolution 20 (only revolutions 21–23 retained) | `iea15mw/runs/iea15mw-l2-ctrl` (Glauert, current library), `iea15mw-l2-ds` (D&S), `iea15mw-l2-ds-nac-{on,off}` (revolutions 24–26) |
+| Glauert tip + Du–Selig rotational augmentation, 20 revolutions | `iea15mw/runs/iea15mw-l2-ra` |
+| ASM, Glauert tip, 20 revolutions | `iea15mw/runs/iea15mw-asm-l2` |
+| ASM, D&S tip, library before the surface-element tip fix (superseded) | `iea15mw/runs/iea15mw-asm-l2-ds` |
+| ALM and ASM, D&S tip + Glauert root, fresh 20 revolutions, current library | `.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-{alm,asm}` |
+| references | `iea15mw/reference/olaf-15rev/` (OLAF and BEM OpenFAST outputs; 15 revolutions of the OLAF run), `iea15mw/reference/{olaf-15rev,bem-15rev}/*.dat` (set-up), `iea15mw/analysis/spanwise-references.csv` (CCBlade block; the `olaf-fvw` block in the check of C.7) |
+| IEA-22 | `.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/{iea22mw-l2-ds,iea22mw-olaf-dp}`, `iea22mw/analysis/{bem-rated-metrics.json,alm-vs-*-rev22-23.csv}` |
+
+Datasets **lost** (the generator checks that they are absent and lists them as lost; none of their numbers is used except where the text says "quoted in a note"):
+
+- `runs/iea15mw-alm-20rev`: the coarse D/32 20-revolution ALM that produced the earlier "$C_P$ 0.5591" and the castellated "0.5366" points; deleted by the 2026-10-09 cleanup. The mesh series was rebuilt from the 4-revolution screening instead.
+- `runs/iea15mw-mconv-*` (superseded 20-revolution attempts), `runs/iea15mw-scale-*` and `runs/iea15mw-decomp-*` (HPC studies; only `iea15mw-scale-summary*.csv` and `iea15mw-decomp-summary.csv` survive).
+- For the meshes M0–M2 only the CSV histories survive. Element CSVs exist for blade 1 only (147 files per run); blades 2 and 3 were never written.
+- The 2026-11-17 cleanup did not remove any run used here.
+- Never run: the finest mesh (snappy refinement, 0.94 m, "M4") and the half-time-step check on it ("M5") were defined but not launched. No IEA-22 mesh or time-step study exists.
+
+## C.3 Full rotor-level results, mesh and literature tables
+
+Table C.3 lists every retained run with its model, tip and root treatment as parsed from the run's `fvOptions`, the revolutions retained and averaged, the coefficients, the dimensional power, thrust and torque, the drift at the last revolution and the Aitken asymptote; $C_Q$ is the module `ct` column and $C_T$ the module `cd` column, and $P$, $T$, $Q$ follow from the coefficients with ρ = 1.225 kg/m³ and V = 10.659 m/s. Table C.5 gives the difference of each run over each reference as 100 (run − reference)/reference; the OpenFAST BEM column is at 10.59 m/s and 7.56 rpm, not at the CFD operating point.
+
+<!-- BEGIN table:long_runs|Table C.3 -->
+**Table C.3. Rotor-level results of the retained runs (mean of revolutions = mean of the last 2 complete revolutions; delta_n = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last simulated revolution n; asymptote (Aitken) = geometric extrapolation of the last three revolution means; C_Q from the module 'ct' column, C_T from 'cd'; P, T, Q from the coefficients with rho = 1.225, V = 10.659)**
+
+| run | model | tip/root treatment | revs retained | mean of revs | C_P | C_T | C_Q | P [MW] | T [MN] | Q [MN m] | drift δ_n [%/rev] | C_P asymptote (Aitken) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ALM, Glauert tip, 20 rev | ALM | Glauert tip + Glauert root | 1-20 | 19-20 | 0.5365 | 0.7708 | 0.06019 | 18.21 | 2.454 | 23.13 | -0.065 | 0.5344 |
+| ALM, Glauert tip, continuation (revs 21-23) | ALM | Glauert tip + Glauert root | 21-23 | 22-23 | 0.5461 | 0.7853 | 0.06127 | 18.53 | 2.500 | 23.54 | -0.449 | n/a |
+| ALM, D&S tip, continuation (revs 21-23) | ALM | D&S tip + Glauert root | 21-23 | 22-23 | 0.5666 | 0.8246 | 0.06357 | 19.23 | 2.625 | 24.42 | -0.389 | 0.5635 |
+| ALM, Glauert tip + rotational augmentation, 20 rev | ALM | Glauert tip + Glauert root | 1-20 | 19-20 | 0.5405 | 0.7773 | 0.06064 | 18.34 | 2.475 | 23.30 | -0.066 | 0.5383 |
+| ASM, Glauert tip, 20 rev | ASM | Glauert tip + Glauert root | 1-20 | 19-20 | 0.5743 | 0.7877 | 0.06443 | 19.49 | 2.508 | 24.75 | -0.070 | 0.5722 |
+| ASM, D&S tip, superseded library | ASM | D&S tip + Glauert root | 1-23 | 22-23 | 0.6187 | 0.8491 | 0.06941 | 20.99 | 2.703 | 26.67 | -0.051 | 0.6164 |
+| ALM, D&S tip, 20 rev | ALM | D&S tip + Glauert root | 1-20 | 19-20 | 0.5637 | 0.8234 | 0.06324 | 19.13 | 2.621 | 24.30 | -0.071 | 0.5613 |
+| ASM, D&S tip, 20 rev | ASM | D&S tip + Glauert root | 1-20 | 19-20 | 0.6066 | 0.8443 | 0.06806 | 20.58 | 2.688 | 26.15 | -0.077 | 0.6041 |
+| ALM, D&S tip, nacelle off (revs 24-26) | ALM | D&S tip + Glauert root | 24-26 | 25-26 | 0.5629 | 0.8225 | 0.06316 | 19.10 | 2.619 | 24.26 | -0.117 | 0.5611 |
+| ALM, D&S tip, nacelle on (revs 24-26) | ALM | D&S tip + Glauert root | 24-26 | 25-26 | 0.5644 | 0.8234 | 0.06333 | 19.15 | 2.622 | 24.33 | -0.281 | n/a |
+
+*Source: `figures/iea/long_runs.csv`.*
+<!-- END table:long_runs|Table C.3 -->
+
+<!-- BEGIN table:rotor_references|Table C.4 -->
+**Table C.4. Rotor-level numerical references (coefficients as reported; 'from shaft loads' = ElastoDyn RotTorq/RotThrust over 0.5 rho A V^n, R = 120.67532 m; the CFD operating point is 10.659 m/s, 7.518 rpm)**
+
+| reference | V [m/s] | rpm | C_P | C_T | C_P from shaft torque | C_T from shaft thrust | operating point |
+|---|---|---|---|---|---|---|---|
+| WISDEM (published) | 10.659 | 7.518 | 0.4618 | 0.7718 | 0.4619 | 0.7718 | same as CFD |
+| OpenFAST BEM (10.59 m/s / 7.56 rpm) | 10.590 | 7.560 | 0.4816 | 0.8026 | 0.4642 | 0.8745 | different (10.59 m/s, 7.56 rpm) |
+| CCBlade BEM | 10.659 | 7.518 | 0.4910 | 0.7934 | n/a | n/a | same as CFD |
+| OLAF (free vortex wake) | 10.659 | 7.518 | 0.5312 | 0.8288 | 0.5165 | 0.9008 | same as CFD |
+| OLAF, force-integrated | 10.659 | 7.518 | 0.5063 | 0.8135 | n/a | n/a | same as CFD |
+
+*Source: `figures/iea/rotor_references.csv`.*
+<!-- END table:rotor_references|Table C.4 -->
+
+<!-- BEGIN table:rotor_agreement|Table C.5 -->
+**Table C.5. Rotor-level difference of each run over each reference (100 (run - ref)/ref; the OpenFAST BEM reference is at 10.59 m/s / 7.56 rpm, not the CFD operating point)**
+
+| run | C_P vs OLAF (free vortex wake) [%] | C_T vs OLAF (free vortex wake) [%] | C_P vs OLAF, force-integrated [%] | C_T vs OLAF, force-integrated [%] | C_P vs CCBlade BEM [%] | C_T vs CCBlade BEM [%] | C_P vs OpenFAST BEM (10.59 m/s / 7.56 rpm) [%] | C_T vs OpenFAST BEM (10.59 m/s / 7.56 rpm) [%] | C_P vs WISDEM (published) [%] | C_T vs WISDEM (published) [%] |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ALM, Glauert tip, 20 rev | +1.0 | -7.0 | +6.0 | -5.2 | +9.3 | -2.8 | +11.4 | -4.0 | +16.2 | -0.1 |
+| ALM, Glauert tip, continuation (revs 21-23) | +2.8 | -5.3 | +7.9 | -3.5 | +11.2 | -1.0 | +13.4 | -2.2 | +18.2 | +1.7 |
+| ALM, D&S tip, continuation (revs 21-23) | +6.7 | -0.5 | +11.9 | +1.4 | +15.4 | +3.9 | +17.7 | +2.7 | +22.7 | +6.8 |
+| ALM, Glauert tip + rotational augmentation, 20 rev | +1.7 | -6.2 | +6.7 | -4.5 | +10.1 | -2.0 | +12.2 | -3.2 | +17.0 | +0.7 |
+| ASM, Glauert tip, 20 rev | +8.1 | -5.0 | +13.4 | -3.2 | +17.0 | -0.7 | +19.3 | -1.9 | +24.4 | +2.1 |
+| ASM, D&S tip, superseded library | +16.5 | +2.4 | +22.2 | +4.4 | +26.0 | +7.0 | +28.5 | +5.8 | +34.0 | +10.0 |
+| ALM, D&S tip, 20 rev | +6.1 | -0.7 | +11.3 | +1.2 | +14.8 | +3.8 | +17.1 | +2.6 | +22.1 | +6.7 |
+| ASM, D&S tip, 20 rev | +14.2 | +1.9 | +19.8 | +3.8 | +23.5 | +6.4 | +26.0 | +5.2 | +31.4 | +9.4 |
+| ALM, D&S tip, nacelle off (revs 24-26) | +6.0 | -0.8 | +11.2 | +1.1 | +14.7 | +3.7 | +16.9 | +2.5 | +21.9 | +6.6 |
+| ALM, D&S tip, nacelle on (revs 24-26) | +6.3 | -0.7 | +11.5 | +1.2 | +15.0 | +3.8 | +17.2 | +2.6 | +22.2 | +6.7 |
+
+*Source: `figures/iea/rotor_agreement.csv`.*
+<!-- END table:rotor_agreement|Table C.5 -->
+
+<!-- BEGIN table:tilt_adjusted|Table C.6 -->
+**Table C.6. First-order shaft-tilt allowance: the references carry a 6 deg shaft tilt, the CFD cases none; C_P x cos^3(tilt) is the untilted-rotor estimate of the tilted-rotor C_P (not simulated; first order, and the allowance also applies to C_T, alpha and the spanwise loads)**
+
+| run | C_P | C_P x cos^3(tilt) | vs OLAF [%] | vs OLAF force-integrated [%] |
+|---|---|---|---|---|
+| ALM, Glauert tip, 20 rev | 0.5365 | 0.5277 | -0.7 | +4.2 |
+| ALM, Glauert tip, continuation (revs 21-23) | 0.5461 | 0.5371 | +1.1 | +6.1 |
+| ALM, D&S tip, continuation (revs 21-23) | 0.5666 | 0.5574 | +4.9 | +10.1 |
+| ALM, Glauert tip + rotational augmentation, 20 rev | 0.5405 | 0.5316 | +0.1 | +5.0 |
+| ASM, Glauert tip, 20 rev | 0.5743 | 0.5649 | +6.3 | +11.6 |
+| ASM, D&S tip, superseded library | 0.6187 | 0.6086 | +14.6 | +20.2 |
+| ALM, D&S tip, 20 rev | 0.5637 | 0.5545 | +4.4 | +9.5 |
+| ASM, D&S tip, 20 rev | 0.6066 | 0.5967 | +12.3 | +17.8 |
+| ALM, D&S tip, nacelle off (revs 24-26) | 0.5629 | 0.5537 | +4.2 | +9.4 |
+| ALM, D&S tip, nacelle on (revs 24-26) | 0.5644 | 0.5552 | +4.5 | +9.7 |
+
+*Source: `figures/iea/tilt_adjusted.csv`.*
+<!-- END table:tilt_adjusted|Table C.6 -->
+
+<!-- BEGIN table:rev_history_selected|Table C.7 -->
+**Table C.7. Per-revolution rotor coefficients at selected revolutions (drift = change of the revolution-mean C_P from the previous revolution, delta_n = (C_P,n - C_P,n-1)/C_P,n-1)**
+
+| run | rev | C_P | C_T | C_Q | C_P drift [%] |
+|---|---|---|---|---|---|
+| ALM, Glauert tip, 20 rev | 1 | 0.7216 | 0.8586 | 0.08096 | n/a |
+| ALM, Glauert tip, 20 rev | 2 | 0.6288 | 0.8170 | 0.07054 | -12.868 |
+| ALM, Glauert tip, 20 rev | 4 | 0.5778 | 0.7919 | 0.06482 | -2.982 |
+| ALM, Glauert tip, 20 rev | 8 | 0.5493 | 0.7775 | 0.06163 | -0.706 |
+| ALM, Glauert tip, 20 rev | 12 | 0.5417 | 0.7735 | 0.06077 | -0.247 |
+| ALM, Glauert tip, 20 rev | 16 | 0.5381 | 0.7717 | 0.06038 | -0.124 |
+| ALM, Glauert tip, 20 rev | 20 | 0.5363 | 0.7707 | 0.06017 | -0.065 |
+| ASM, Glauert tip, 20 rev | 1 | 0.7655 | 0.8746 | 0.08588 | n/a |
+| ASM, Glauert tip, 20 rev | 2 | 0.6748 | 0.8359 | 0.07571 | -11.844 |
+| ASM, Glauert tip, 20 rev | 4 | 0.6201 | 0.8102 | 0.06957 | -2.995 |
+| ASM, Glauert tip, 20 rev | 8 | 0.5889 | 0.7950 | 0.06608 | -0.729 |
+| ASM, Glauert tip, 20 rev | 12 | 0.5803 | 0.7907 | 0.06510 | -0.263 |
+| ASM, Glauert tip, 20 rev | 16 | 0.5762 | 0.7887 | 0.06465 | -0.134 |
+| ASM, Glauert tip, 20 rev | 20 | 0.5741 | 0.7876 | 0.06441 | -0.070 |
+| ALM, D&S tip, 20 rev | 1 | 0.7794 | 0.9343 | 0.08744 | n/a |
+| ALM, D&S tip, 20 rev | 2 | 0.6714 | 0.8820 | 0.07532 | -13.862 |
+| ALM, D&S tip, 20 rev | 4 | 0.6116 | 0.8501 | 0.06862 | -3.283 |
+| ALM, D&S tip, 20 rev | 8 | 0.5785 | 0.8317 | 0.06490 | -0.774 |
+| ALM, D&S tip, 20 rev | 12 | 0.5696 | 0.8267 | 0.06391 | -0.272 |
+| ALM, D&S tip, 20 rev | 16 | 0.5656 | 0.8244 | 0.06345 | -0.136 |
+| ALM, D&S tip, 20 rev | 20 | 0.5635 | 0.8232 | 0.06322 | -0.071 |
+| ASM, D&S tip, 20 rev | 1 | 0.8316 | 0.9556 | 0.09330 | n/a |
+| ASM, D&S tip, 20 rev | 2 | 0.7246 | 0.9059 | 0.08129 | -12.877 |
+| ASM, D&S tip, 20 rev | 4 | 0.6600 | 0.8729 | 0.07405 | -3.299 |
+| ASM, D&S tip, 20 rev | 8 | 0.6236 | 0.8535 | 0.06996 | -0.802 |
+| ASM, D&S tip, 20 rev | 12 | 0.6135 | 0.8480 | 0.06883 | -0.289 |
+| ASM, D&S tip, 20 rev | 16 | 0.6088 | 0.8455 | 0.06830 | -0.147 |
+| ASM, D&S tip, 20 rev | 20 | 0.6064 | 0.8441 | 0.06803 | -0.077 |
+
+*Source: `figures/iea/rev_history_selected.csv`.*
+<!-- END table:rev_history_selected|Table C.7 -->
+
+The ASM D&S run of the superseded library (cp 0.6187) is listed for completeness only: before the fix the D&S correction was inert on surface elements.
+
+Mesh screening: the full table with the per-revolution values, and the three-parameter fit of $C_P$(h) = $C_{P,\infty}$ + C h^p to the four revolution-4 values (one degree of freedom; the exponent is that of the coupled space–time refinement, the asymptote is a fit asymptote of the transient revolution-4 level and is not comparable with the production $C_P$ or with the Aitken asymptote of the 20-revolution runs):
+
+<!-- BEGIN table:mesh_series|Table C.8 -->
+**Table C.8. Mesh screening at a common 4-revolution horizon (screening, not a convergence study: transient revolutions, mixed mesh topology, an earlier library; h = dt Omega R / 0.95, dt = median step of the run)**
+
+| mesh | cells | h [m] | dt [s] | steps/rev | C_P rev 1 | C_P rev 2 | C_P rev 3 | C_P rev 4 | C_Q rev 4 | C_T rev 4 | drift δ_4 [%/rev] |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| mesh M0 (uniform D/32) | 2,363,760 | 7.500 | 0.07500 | 106 | 0.7582 | 0.6554 | 0.6192 | 0.6005 | 0.06738 | 0.7965 | -3.02 |
+| mesh M1 (uniform D/48) | 6,508,528 | 4.980 | 0.04980 | 160 | 0.7391 | 0.6373 | 0.6031 | 0.5850 | 0.06563 | 0.7922 | -3.00 |
+| mesh M2 (uniform D/64) | 13,284,230 | 3.750 | 0.03750 | 213 | 0.7312 | 0.6310 | 0.5973 | 0.5795 | 0.06501 | 0.7909 | -2.99 |
+| mesh M3 (snappy refinement) | 3,449,054 | 1.870 | 0.01870 | 427 | 0.7216 | 0.6288 | 0.5955 | 0.5778 | 0.06482 | 0.7919 | -2.98 |
+
+*Source: `figures/iea/mesh_series.csv`.*
+<!-- END table:mesh_series|Table C.8 -->
+
+<!-- BEGIN table:mesh_fit|Table C.9 -->
+**Table C.9. Three-parameter fit C_P(h) = C_P,inf + C h^p to the four rev-4 values (1 degree of freedom; screening, not a convergence study; dt follows h, so p is the exponent of the coupled space-time refinement and C_P,inf a fit asymptote of the transient rev-4 level)**
+
+| quantity | value |
+|---|---|
+| p (coupled space-time) | 2.814 |
+| C_P fit asymptote (rev 4) | 0.5770 |
+| C | 8.152e-05 |
+| rms [C_P] | 5.47e-04 |
+| degrees of freedom | 1 |
+| remainder of the finest mesh over the fit asymptote [%] | +0.14 |
+| successive steps [%] | -2.59 / -0.95 / -0.29 |
+
+*Source: `figures/iea/mesh_fit.csv`.*
+<!-- END table:mesh_fit|Table C.9 -->
+
+**Fig. C.1. Time-step arms on mesh M3.** The reference arm and the half-time-step arm; the reference arm is the mean of its revolution 20, the other arm the mean of revolutions 24–25.
+
+![Time-step arms on mesh M3](figures/iea/fig04_timestep.png)
+
+Independent turbinesFoam result on the same rotor from the literature, at a slightly different point (10.59 m/s, TSR 9, with tower and floating platform): [Miroux2024] report $C_P$ <!-- BEGIN value:literature/miroux_of/cp|.3f -->0.527<!-- END value:literature/miroux_of/cp|.3f -->, $C_T$ <!-- BEGIN value:literature/miroux_of/ct|.3f -->0.804<!-- END value:literature/miroux_of/ct|.3f --> and a thrust of <!-- BEGIN value:literature/miroux_of/thrust_MN|.2f -->2.50<!-- END value:literature/miroux_of/thrust_MN|.2f --> MN (OpenFAST in the same table: <!-- BEGIN value:literature/miroux_fast/cp|.3f -->0.491<!-- END value:literature/miroux_fast/cp|.3f -->, <!-- BEGIN value:literature/miroux_fast/ct|.3f -->0.806<!-- END value:literature/miroux_fast/ct|.3f -->, <!-- BEGIN value:literature/miroux_fast/thrust_MN|.2f -->2.55<!-- END value:literature/miroux_fast/thrust_MN|.2f --> MN).
+
+<!-- BEGIN table:literature_context|Table C.10 -->
+**Table C.10. Independent literature values on the same rotor (different wind speed, tower and floating platform; the ALM of this section is at 10.659 m/s, TSR 8.913)**
+
+| source | V [m/s] | TSR | C_P | C_T | thrust [MN] | ALM, D&S tip: C_P over it [%] | C_T over it [%] | where |
+|---|---|---|---|---|---|---|---|---|
+| [Miroux2024] OpenFOAM ALM (turbinesFoam), uniform wind, tower, VolturnUS-S | 10.59 | 9 | 0.527 | 0.804 | 2.50 | +7.0 | +2.4 | turbinesFoam/articles/Msc_thesis_Mathis_Miroux_final_draft.pdf, Table 4.5 |
+| [Miroux2024] OpenFAST, same table | 10.59 | 9.04 | 0.491 | 0.806 | 2.55 | +14.8 | +2.2 | same table |
+
+*Source: `figures/iea/literature_context.csv`.*
+<!-- END table:literature_context|Table C.10 -->
+
+## C.4 Blade, element mapping and polars
+
+The blade table (`data/iea15mw_blade.csv`) has <!-- BEGIN value:blade/stations|d -->50<!-- END value:blade/stations|d --> stations from the AeroDyn blade file, cross-checked against the WindIO outer shape (maximum chord difference 1.14e-4 m, maximum twist difference 7.6e-6°; README P0 of the case directory). The chord peaks at <!-- BEGIN value:blade/chord_max_m|.3f -->5.765<!-- END value:blade/chord_max_m|.3f --> m at r/R = <!-- BEGIN value:blade/r_over_R_chord_max|.3f -->0.230<!-- END value:blade/r_over_R_chord_max|.3f -->; the twist runs from <!-- BEGIN value:blade/twist_root_deg|.2f -->15.59<!-- END value:blade/twist_root_deg|.2f -->° at the root to <!-- BEGIN value:blade/twist_tip_deg|.2f -->-1.24<!-- END value:blade/twist_tip_deg|.2f -->° at the tip.
+
+**Fig. C.2. Chord, twist and chord mount of the 50-station blade table.**
+
+![Chord, twist and chord mount of the 50-station blade table](figures/iea/fig01_blade_geometry.png)
+
+<!-- BEGIN table:blade_stations|Table C.11 -->
+**Table C.11. Blade geometry at selected stations (AeroDyn blade table)**
+
+| station | r/R | radius [m] | chord [m] | twist [deg] | chordMount | BlAFID | prebend BlCrvAC [m] |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.033 | 3.97 | 5.200 | 15.59 | 0.500 | 1 | -0.006 |
+| 6 | 0.151 | 18.30 | 5.540 | 12.42 | 0.355 | 7 | 0.116 |
+| 12 | 0.270 | 32.62 | 5.703 | 7.19 | 0.250 | 13 | 0.197 |
+| 25 | 0.526 | 63.66 | 4.102 | 1.56 | 0.250 | 26 | -0.093 |
+| 37 | 0.763 | 92.32 | 2.973 | -1.32 | 0.250 | 38 | -1.569 |
+| 43 | 0.882 | 106.64 | 2.384 | -2.16 | 0.250 | 44 | -2.666 |
+| 49 | 1.000 | 120.97 | 0.500 | -1.24 | 0.250 | 50 | -3.999 |
+
+*Source: `figures/iea/blade_stations.csv`.*
+<!-- END table:blade_stations|Table C.11 -->
+
+The mapping to the actuator-line elements follows the README of the case directory and `odd/tasks/iea15mw-blade-geometry-mapping.md`:
+
+- `radius = HubRad + BlSpn` with `coneAngle 4` (precone is carried by the cone angle, not by flattening the rotor);
+- `pitch = −(BlTwist + collective)`. The sign was derived from the element frame (positive element pitch raises the angle of attack) and confirmed with the AeroDyn angle of attack at the rated point: the wrong sign would give an angle of attack of 14.3° instead of 8.9° at r/R = 0.53;
+- `chordMount` is the section aerodynamic centre (0.25 for the FFA-W3 sections, 0.316 for the SNL-FFA-W3-500 blend, 0.5 at the circular root; 37 of 50 stations exactly 0.25), **not** the structural pitch axis, because the polar pitching moment is referenced to the quarter chord;
+- prebend (`BlCrvAC`, up to −4.0 m at the tip), sweep (`BlSwpAC`, up to 0.44 m) and the curve angle (`BlCrvAng`, to −5.77°) are carried per element: the rendered `elementData` rows of `runs-t19/20rev-alm/system/fvOptions` hold seven values per element (axial offset, radius, azimuth, chord, chordMount, pitch, curve angle);
+- `nElements = 147` (3 per blade-table segment, about 0.80 m spacing), because the solver requires a multiple of the 49 segments.
+
+Each of the 50 stations has its own polar (`data/polars/polar_NN.dat`, converted from the AeroDyn AirfoilInfo tables by `scripts/buildPolars.py`, `Cm` passed through without a sign change). All files carry the nominal Reynolds number $3\times10^6$ in their header; the rated-point Reynolds number is of order $10^7$, so `liftReCorrExp 0` is written in every polar file to disable the lift rescaling of `profileData::updateRe` (it would shift the zero-lift angle by 1.65° and inflate $C_l$ by about 12.5 % at the rated point). Only the drag half of the Reynolds correction stays active. The root stations (circular sections) have a polar with $C_l$ = 0. This is an open limit shared with the references (the same tables feed OpenFAST).
+
+**Fig. C.3. $C_l$ and $C_d$ of selected station polars.**
+
+![Cl and Cd of selected station polars](figures/iea/fig02_polars.png)
+
+<!-- BEGIN table:polar_summary|Table C.12 -->
+**Table C.12. profileData polars at selected stations**
+
+| station | Re (nominal) | rows | Cl max | alpha at Cl max [deg] | Cd min |
+|---|---|---|---|---|---|
+| station 00 | 3.00e+06 | 200 | 0.000 | -180.0 | 0.3500 |
+| station 12 | 3.00e+06 | 200 | 1.998 | 16.1 | 0.0147 |
+| station 25 | 3.00e+06 | 200 | 1.928 | 14.2 | 0.0101 |
+| station 37 | 3.00e+06 | 200 | 1.823 | 14.8 | 0.0067 |
+| station 49 | 3.00e+06 | 200 | 1.804 | 14.2 | 0.0066 |
+
+*Source: `figures/iea/polar_summary.csv`.*
+<!-- END table:polar_summary|Table C.12 -->
+
+## C.5 Radius discussion
+
+Three radii circulate for the IEA 15-240-RWT: a rotor diameter of 240 m in the report, 241.35 m in the published ontology and tabular data, and 242.24 m in a modified copy. The case uses **R = 120.67532 m**, the projected tip radius: OpenFAST `TipRad` = 120.97 m with `PreCone` = −4° gives 2 × 120.97 × cos 4° = 241.35 m, the published diameter, and the hub radius is 3.97 m. This is the P0 decision of the case README, which also records why 242.24 m has no primary support. All coefficients of Section 3 are normalised with $A = \pi R^2$ for this R.
+
+## C.6 Spanwise detail
+
+Table C.13 gives, for blade 1 of each run, the band means of the angle of attack, $c_n$ and $c_t$ (rotor-plane pair) and the ratios to CCBlade and to OLAF; Table C.14 the station-wise statistics on 0.3 ≤ r/R ≤ 0.9 with the reference interpolated onto the run stations; Table C.15 the ASM over the ALM by band.
+
+<!-- BEGIN table:spanwise_bands|Table C.13 -->
+**Table C.13. Spanwise band means of blade 1 over the averaging window (mean of the last revolutions); ratios are run / reference (run c_n, c_t = rotor-plane pair; CCBlade = plane pair; OLAF 15-rev rotated from the chord frame by compare_spanwise.plane_components)**
+
+| run | band r/R | stations | alpha [deg] | c_n | c_t | d alpha vs CCBlade [deg] | c_n / CCBlade | c_t / CCBlade | d alpha vs OLAF [deg] | c_n / OLAF | c_t / OLAF |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ALM, D&S tip, 20 rev | 0.1-0.3 | 31 | 14.87 | 1.4752 | 0.5286 | +0.70 | 1.034 | 1.102 | +0.31 | 0.949 | 0.935 |
+| ALM, D&S tip, 20 rev | 0.3-0.5 | 30 | 7.59 | 1.3821 | 0.2669 | +0.42 | 1.036 | 1.083 | -0.06 | 0.997 | 0.998 |
+| ALM, D&S tip, 20 rev | 0.5-0.7 | 30 | 6.96 | 1.2278 | 0.1576 | +0.35 | 1.034 | 1.105 | +0.07 | 1.006 | 1.036 |
+| ALM, D&S tip, 20 rev | 0.7-0.9 | 31 | 7.43 | 1.2461 | 0.1193 | +0.39 | 1.038 | 1.130 | +0.39 | 1.033 | 1.144 |
+| ALM, D&S tip, 20 rev | 0.9-1 | 15 | 6.86 | 1.1838 | 0.0981 | +1.13 | 1.133 | 1.467 | +0.64 | 1.063 | 1.273 |
+| ALM, D&S tip, 20 rev | 0.3-0.9 | 91 | 7.33 | 1.2849 | 0.1806 | +0.39 | 1.036 | 1.095 | +0.14 | 1.011 | 1.035 |
+| ASM, D&S tip, 20 rev | 0.1-0.3 | 31 | 15.63 | 1.4608 | 0.5233 | +1.47 | 1.024 | 1.091 | +1.07 | 0.940 | 0.926 |
+| ASM, D&S tip, 20 rev | 0.3-0.5 | 30 | 7.75 | 1.4015 | 0.2747 | +0.59 | 1.050 | 1.115 | +0.11 | 1.011 | 1.028 |
+| ASM, D&S tip, 20 rev | 0.5-0.7 | 30 | 7.32 | 1.2680 | 0.1709 | +0.71 | 1.068 | 1.198 | +0.43 | 1.039 | 1.124 |
+| ASM, D&S tip, 20 rev | 0.7-0.9 | 31 | 7.84 | 1.2893 | 0.1328 | +0.81 | 1.074 | 1.258 | +0.80 | 1.069 | 1.274 |
+| ASM, D&S tip, 20 rev | 0.9-1 | 15 | 7.04 | 1.2029 | 0.1034 | +1.31 | 1.151 | 1.547 | +0.82 | 1.080 | 1.343 |
+| ASM, D&S tip, 20 rev | 0.3-0.9 | 91 | 7.64 | 1.3193 | 0.1921 | +0.71 | 1.063 | 1.166 | +0.45 | 1.038 | 1.101 |
+| ALM, Glauert tip, 20 rev | 0.1-0.3 | 31 | 15.41 | 1.1071 | 0.3515 | +1.25 | 0.776 | 0.733 | +0.85 | 0.712 | 0.622 |
+| ALM, Glauert tip, 20 rev | 0.3-0.5 | 30 | 7.64 | 1.3675 | 0.2649 | +0.47 | 1.025 | 1.075 | -0.00 | 0.986 | 0.991 |
+| ALM, Glauert tip, 20 rev | 0.5-0.7 | 30 | 6.95 | 1.2262 | 0.1572 | +0.35 | 1.033 | 1.102 | +0.06 | 1.005 | 1.034 |
+| ALM, Glauert tip, 20 rev | 0.7-0.9 | 31 | 7.50 | 1.2225 | 0.1184 | +0.46 | 1.018 | 1.122 | +0.46 | 1.014 | 1.136 |
+| ALM, Glauert tip, 20 rev | 0.9-1 | 15 | 7.64 | 0.8315 | 0.0761 | +1.92 | 0.795 | 1.139 | +1.43 | 0.747 | 0.988 |
+| ALM, Glauert tip, 20 rev | 0.3-0.9 | 91 | 7.36 | 1.2715 | 0.1795 | +0.43 | 1.025 | 1.089 | +0.17 | 1.000 | 1.028 |
+| ASM, Glauert tip, 20 rev | 0.1-0.3 | 31 | 16.36 | 1.1005 | 0.3514 | +2.20 | 0.771 | 0.733 | +1.80 | 0.708 | 0.622 |
+| ASM, Glauert tip, 20 rev | 0.3-0.5 | 30 | 7.79 | 1.3849 | 0.2719 | +0.63 | 1.038 | 1.104 | +0.15 | 0.999 | 1.017 |
+| ASM, Glauert tip, 20 rev | 0.5-0.7 | 30 | 7.31 | 1.2656 | 0.1702 | +0.70 | 1.066 | 1.193 | +0.41 | 1.037 | 1.119 |
+| ASM, Glauert tip, 20 rev | 0.7-0.9 | 31 | 7.89 | 1.2568 | 0.1305 | +0.86 | 1.047 | 1.236 | +0.86 | 1.042 | 1.252 |
+| ASM, Glauert tip, 20 rev | 0.9-1 | 15 | 7.82 | 0.8351 | 0.0790 | +2.09 | 0.799 | 1.181 | +1.61 | 0.750 | 1.025 |
+| ASM, Glauert tip, 20 rev | 0.3-0.9 | 91 | 7.67 | 1.3019 | 0.1902 | +0.73 | 1.049 | 1.154 | +0.48 | 1.024 | 1.090 |
+
+*Source: `figures/iea/spanwise_bands.csv`.*
+<!-- END table:spanwise_bands|Table C.13 -->
+
+<!-- BEGIN table:spanwise_stats|Table C.14 -->
+**Table C.14. Station-wise agreement on 0.3 <= r/R <= 0.9 (reference interpolated onto the run stations; relative difference 100 (run - ref)/ref)**
+
+| run | reference | quantity | stations | mean [%] | RMS [%] | max |dev| [%] | r/R at max | mean alpha diff [deg] |
+|---|---|---|---|---|---|---|---|---|
+| ALM, D&S tip, 20 rev | CCBlade BEM | alpha [deg] | 91 | +5.7 | 5.7 | 7.1 | 0.385 | +0.393 |
+| ALM, D&S tip, 20 rev | CCBlade BEM | c_n | 91 | +3.7 | 3.8 | 5.0 | 0.326 |  |
+| ALM, D&S tip, 20 rev | CCBlade BEM | c_t | 91 | +11.4 | 11.6 | 14.9 | 0.826 |  |
+| ALM, D&S tip, 20 rev | OLAF (15 rev) | alpha [deg] | 91 | +2.1 | 3.6 | 8.9 | 0.899 | +0.149 |
+| ALM, D&S tip, 20 rev | OLAF (15 rev) | c_n | 91 | +1.4 | 2.2 | 5.4 | 0.899 |  |
+| ALM, D&S tip, 20 rev | OLAF (15 rev) | c_t | 91 | +7.5 | 10.5 | 24.9 | 0.899 |  |
+| ASM, D&S tip, 20 rev | CCBlade BEM | alpha [deg] | 91 | +10.3 | 10.4 | 13.1 | 0.701 | +0.709 |
+| ASM, D&S tip, 20 rev | CCBlade BEM | c_n | 91 | +6.5 | 6.6 | 8.4 | 0.728 |  |
+| ASM, D&S tip, 20 rev | CCBlade BEM | c_t | 91 | +20.1 | 20.9 | 28.9 | 0.826 |  |
+| ASM, D&S tip, 20 rev | OLAF (15 rev) | alpha [deg] | 91 | +6.6 | 7.9 | 14.0 | 0.879 | +0.465 |
+| ASM, D&S tip, 20 rev | OLAF (15 rev) | c_n | 91 | +4.2 | 4.9 | 8.5 | 0.879 |  |
+| ASM, D&S tip, 20 rev | OLAF (15 rev) | c_t | 91 | +16.0 | 19.6 | 37.6 | 0.879 |  |
+| ALM, Glauert tip, 20 rev | CCBlade BEM | alpha [deg] | 91 | +6.2 | 6.3 | 10.5 | 0.306 | +0.431 |
+| ALM, Glauert tip, 20 rev | CCBlade BEM | c_n | 91 | +2.7 | 3.1 | 4.8 | 0.517 |  |
+| ALM, Glauert tip, 20 rev | CCBlade BEM | c_t | 91 | +10.8 | 11.0 | 14.7 | 0.820 |  |
+| ALM, Glauert tip, 20 rev | OLAF (15 rev) | alpha [deg] | 91 | +2.7 | 4.4 | 12.8 | 0.899 | +0.187 |
+| ALM, Glauert tip, 20 rev | OLAF (15 rev) | c_n | 91 | +0.4 | 1.5 | 3.8 | 0.313 |  |
+| ALM, Glauert tip, 20 rev | OLAF (15 rev) | c_t | 91 | +7.0 | 9.9 | 20.9 | 0.873 |  |
+| ASM, Glauert tip, 20 rev | CCBlade BEM | alpha [deg] | 91 | +10.6 | 10.7 | 13.1 | 0.899 | +0.734 |
+| ASM, Glauert tip, 20 rev | CCBlade BEM | c_n | 91 | +5.2 | 5.6 | 7.8 | 0.728 |  |
+| ASM, Glauert tip, 20 rev | CCBlade BEM | c_t | 91 | +18.8 | 19.7 | 27.2 | 0.814 |  |
+| ASM, Glauert tip, 20 rev | OLAF (15 rev) | alpha [deg] | 91 | +7.0 | 8.3 | 17.0 | 0.899 | +0.491 |
+| ASM, Glauert tip, 20 rev | OLAF (15 rev) | c_n | 91 | +2.8 | 3.7 | 5.7 | 0.787 |  |
+| ASM, Glauert tip, 20 rev | OLAF (15 rev) | c_t | 91 | +14.8 | 18.1 | 32.1 | 0.840 |  |
+
+*Source: `figures/iea/spanwise_stats.csv`.*
+<!-- END table:spanwise_stats|Table C.14 -->
+
+<!-- BEGIN table:asm_vs_alm_bands|Table C.15 -->
+**Table C.15. ASM over ALM by r/R band (compare_spanwise.compare_profiles; alpha difference B - A, c_n and c_t ratios B / A)**
+
+| pair | band r/R | stations | alpha ALM [deg] | alpha ASM [deg] | d alpha [deg] | c_n ASM/ALM | c_t ASM/ALM |
+|---|---|---|---|---|---|---|---|
+| D&S + Glauert root | 0.1-0.3 | 31 | 14.87 | 15.63 | +0.76 | 0.990 | 0.990 |
+| D&S + Glauert root | 0.3-0.5 | 30 | 7.59 | 7.75 | +0.17 | 1.014 | 1.029 |
+| D&S + Glauert root | 0.5-0.7 | 30 | 6.96 | 7.32 | +0.36 | 1.033 | 1.084 |
+| D&S + Glauert root | 0.7-0.9 | 31 | 7.43 | 7.84 | +0.42 | 1.035 | 1.113 |
+| D&S + Glauert root | 0.9-1 | 15 | 6.86 | 7.04 | +0.18 | 1.016 | 1.055 |
+| D&S + Glauert root | 0.1-1 | 137 | 8.98 | 9.38 | +0.40 | 1.016 | 1.028 |
+| Glauert tip + root | 0.1-0.3 | 31 | 15.41 | 16.36 | +0.95 | 0.994 | 1.000 |
+| Glauert tip + root | 0.3-0.5 | 30 | 7.64 | 7.79 | +0.16 | 1.013 | 1.027 |
+| Glauert tip + root | 0.5-0.7 | 30 | 6.95 | 7.31 | +0.35 | 1.032 | 1.083 |
+| Glauert tip + root | 0.7-0.9 | 31 | 7.50 | 7.89 | +0.40 | 1.028 | 1.102 |
+| Glauert tip + root | 0.9-1 | 15 | 7.64 | 7.82 | +0.18 | 1.004 | 1.037 |
+| Glauert tip + root | 0.1-1 | 137 | 9.22 | 9.65 | +0.44 | 1.016 | 1.036 |
+
+*Source: `figures/iea/asm_vs_alm_bands.csv`.*
+<!-- END table:asm_vs_alm_bands|Table C.15 -->
+
+<!-- BEGIN table:torque_distribution|Table C.16 -->
+**Table C.16. Power coefficient contribution per r/R band (integral of 3 Ft r dr x Omega / (0.5 rho A V^3)); OLAF uses its AeroDyn node forces rotated into the rotor plane, trapezoid rule**
+
+| run | integrated C_P | band 0-0.3 | band 0.3-0.5 | band 0.5-0.7 | band 0.7-0.9 | band 0.9-1 |
+|---|---|---|---|---|---|---|
+| ALM, D&S tip, 20 rev | 0.5614 | 0.0404 | 0.0956 | 0.1426 | 0.1954 | 0.0875 |
+| ASM, D&S tip, 20 rev | 0.6043 | 0.0398 | 0.0985 | 0.1550 | 0.2183 | 0.0927 |
+| ALM, Glauert tip, 20 rev | 0.5345 | 0.0325 | 0.0950 | 0.1423 | 0.1940 | 0.0707 |
+| ASM, Glauert tip, 20 rev | 0.5723 | 0.0323 | 0.0977 | 0.1545 | 0.2142 | 0.0735 |
+| OLAF (force-integrated) | 0.5063 | 0.0401 | 0.0954 | 0.1383 | 0.1652 | 0.0673 |
+
+*Source: `figures/iea/torque_distribution.csv`.*
+<!-- END table:torque_distribution|Table C.16 -->
+
+The projection width against the local chord (the quantity behind the ε/c numbers of §3.2.3):
+
+<!-- BEGIN table:epsilon_ratio|Table C.17 -->
+**Table C.17. Projection width of the IEA runs against the local chord: epsilon = 2 m_f h (m_f = meshFactor as rendered, h = finest cell = dt Omega R / 0.95, assuming every element lies in the finest refinement region); the ALM velocity-sampling ring is concentric with the element and has the radius velocitySampleRadius x epsilon**
+
+| station | r/R | chord [m] | epsilon [m] | epsilon/c | chord/h |
+|---|---|---|---|---|---|
+| 0 | 0.033 | 5.200 | 3.74 | 0.72 | 2.78 |
+| 6 | 0.151 | 5.540 | 3.74 | 0.68 | 2.96 |
+| 12 | 0.270 | 5.703 | 3.74 | 0.66 | 3.05 |
+| 25 | 0.526 | 4.102 | 3.74 | 0.91 | 2.19 |
+| 37 | 0.763 | 2.973 | 3.74 | 1.26 | 1.59 |
+| 43 | 0.882 | 2.384 | 3.74 | 1.57 | 1.27 |
+| 49 | 1.000 | 0.500 | 3.74 | 7.48 | 0.27 |
+
+*Source: `figures/iea/epsilon_ratio.csv`.*
+<!-- END table:epsilon_ratio|Table C.17 -->
+
+**Fig. C.4. Rotor-plane normal coefficient $c_n$ along the blade.**
+
+![Normal coefficient c_n along the blade](figures/iea/fig07_spanwise_cn.png)
+
+**Fig. C.5. Rotor-plane tangential coefficient $c_t$ along the blade.**
+
+![Tangential coefficient c_t along the blade](figures/iea/fig08_spanwise_ct.png)
+
+**Fig. C.6. Angle of attack along the blade.**
+
+![Angle of attack along the blade](figures/iea/fig09_spanwise_alpha.png)
+
+## C.7 Check of the OLAF reference store
+
+The `olaf-fvw` block of `analysis/spanwise-references.csv` stated "converged 15-revolution run" but had been imported (`import_olaf_reference.py`, default source `reference/olaf-rated/`) from a 32 s (4-revolution) run (`reference/olaf-rated/*.fst`: `TMax 32.0`), whose rotor $C_P$ is 0.5897 (`reference/olaf-rated/rotor_summary.csv`) against 0.5312 for the 120 s run (`reference/olaf-15rev/`, `TMax 120.0`). On 2026-11-24 the block was re-imported from `reference/olaf-15rev/spanwise_olaf.csv` (150 rows, 50 stations × `alpha_deg`/`cn`/`ct`; no other block of the store changed). The note on every row now states the true source, derived by the importer from the run directory and not typed: run `TMax 120 s` (15.04 revolutions at 7.518 rpm), spanwise means over the last 23.943 s (3.00 revolutions). The defective block overstated the loading: against the converged profile its band means on r/R 0.3–0.9 differed by −6.2 % in angle of attack, −4.0 % in the chord-normal and −10.6 % in the chord-tangential coefficient (T8 record). Table C.18 is kept as a provenance check: it compares the store with the `olaf-15rev` table that every OLAF spanwise comparison of Section 3 reads, and must show zero difference.
+
+<!-- BEGIN table:olaf_store_vs_15rev|Table C.18 -->
+**Table C.18. Provenance check: 'olaf-fvw' block of the reference store against the 15-revolution OLAF table (reference/olaf-15rev) it is imported from; band means**
+
+| band r/R | store alpha [deg] | store cx | store cy | 15rev alpha [deg] | 15rev cx | 15rev cy | alpha diff [%] | cx diff [%] | cy diff [%] |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.1-0.3 | 14.560 | 1.554 | 0.565 | 14.560 | 1.554 | 0.565 | +0.0 | +0.0 | +0.0 |
+| 0.3-0.5 | 7.643 | 1.387 | 0.267 | 7.643 | 1.387 | 0.267 | +0.0 | +0.0 | +0.0 |
+| 0.5-0.7 | 6.892 | 1.220 | 0.152 | 6.892 | 1.220 | 0.152 | +0.0 | +0.0 | +0.0 |
+| 0.7-0.9 | 7.038 | 1.206 | 0.104 | 7.038 | 1.206 | 0.104 | +0.0 | +0.0 | +0.0 |
+| 0.9-1 | 6.215 | 1.114 | 0.077 | 6.215 | 1.114 | 0.077 | +0.0 | +0.0 | +0.0 |
+| 0.3-0.9 | 7.191 | 1.271 | 0.175 | 7.191 | 1.271 | 0.175 | +0.0 | +0.0 | +0.0 |
+
+*Source: `figures/iea/olaf_store_vs_15rev.csv`.*
+<!-- END table:olaf_store_vs_15rev|Table C.18 -->
+
+Spanwise ratios quoted in earlier campaign notes against `olaf-fvw` (for example "$c_n$ 0.96–1.06", "$c_t$ not comparable") were computed against the defective block and should not be reused; the ratios of Section 3 and every later run of `compare_spanwise.py --references` or `band_ratio_vs_reference.py --source olaf-fvw` on a checkout holding the corrected store use the converged profile. The corrected store is a commit of the report branch (`docs/validation-report`); the main checkout, on `feat/phasevi-paper-yaw-pilot`, holds the earlier block until that branch picks the commit up, so the generator is run with `--store` pointing at the corrected file (C.1).
+
+## C.8 IEA-22 band table
+
+<!-- BEGIN table:iea22_bands|Table C.19 -->
+**Table C.19. IEA-22 ALM against OpenFAST by r/R band (mean of revs 22-23; c_n ratio keeps the historical chord-frame definition of the committed CSV)**
+
+| reference | band r/R | stations | d alpha [deg] | c_n ratio |
+|---|---|---|---|---|
+| OLAF | 0.1-0.3 | 36 | +0.44 | 0.942 |
+| OLAF | 0.3-0.5 | 36 | +0.19 | 1.006 |
+| OLAF | 0.5-0.8 | 54 | +0.18 | 1.016 |
+| OLAF | 0.8-0.95 | 26 | +0.31 | 1.029 |
+| OLAF | 0.95-1 | 9 | +0.05 | 1.006 |
+| BEM | 0.1-0.3 | 36 | +0.29 | 0.925 |
+| BEM | 0.3-0.5 | 36 | +0.16 | 1.003 |
+| BEM | 0.5-0.8 | 54 | +0.22 | 1.025 |
+| BEM | 0.8-0.95 | 26 | +0.53 | 1.063 |
+| BEM | 0.95-1 | 9 | +1.35 | 1.202 |
+
+*Source: `figures/iea/iea22_bands.csv`.*
+<!-- END table:iea22_bands|Table C.19 -->
+
+The $c_n$ ratio is the ALM rotor-plane normal coefficient over the AeroDyn chord-normal coefficient and keeps the historical chord-frame definition of the committed CSV, hence it is about cos θ away from the frame-consistent ratio. The committed $c_t$ ratios were not used because of the open OLAF $c_t$ frame item of the IEA-22 case record.

@@ -75,7 +75,7 @@
     {
       "dataset": "spanwise reference store",
       "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
+      "path": "turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
       "status": "found"
     },
     {
@@ -97,85 +97,85 @@
       "status": "found"
     },
     {
-      "dataset": "M0 coarse D/32 [mesh screening]",
+      "dataset": "mesh M0 (uniform D/32) [mesh screening]",
       "detail": "4 revs read (screen horizon 4)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m0-coarse",
       "status": "found"
     },
     {
-      "dataset": "M1 medium D/48 [mesh screening]",
+      "dataset": "mesh M1 (uniform D/48) [mesh screening]",
       "detail": "4 revs read (screen horizon 4)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m1-medium",
       "status": "found"
     },
     {
-      "dataset": "M2 fine D/64 [mesh screening]",
+      "dataset": "mesh M2 (uniform D/64) [mesh screening]",
       "detail": "4 revs read (screen horizon 4)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m2-fine",
       "status": "found"
     },
     {
-      "dataset": "M3 snappy L2 (dt arm) [mesh screening]",
+      "dataset": "mesh M3 (snappy refinement) [mesh screening]",
       "detail": "4 revs read (screen horizon 4)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2",
       "status": "found"
     },
     {
-      "dataset": "M3 snappy L2 (dt arm)",
-      "detail": "revs 1-20 complete; revs 1-20 at dt; revs 21-25 are the dt/2 continuation",
+      "dataset": "ALM, Glauert tip, 20 rev",
+      "detail": "revs 1-20 complete; revs 1-20 at dt; revs 21-25 are the dt/2 continuation; revs 1-4 are also mesh M3 of the screening",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2",
       "status": "found"
     },
     {
-      "dataset": "L2 Glauert, current library",
-      "detail": "revs 21-23 complete; continuation of M3 from rev 20; only revs 21-23 retained",
+      "dataset": "ALM, Glauert tip, continuation (revs 21-23)",
+      "detail": "revs 21-23 complete; continuation of the Glauert-tip run from rev 20 with the current library; only revs 21-23 retained",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ctrl",
       "status": "found"
     },
     {
-      "dataset": "L2 D&S continuation",
-      "detail": "revs 21-23 complete; continuation of M3 from rev 20; only revs 21-23 retained",
+      "dataset": "ALM, D&S tip, continuation (revs 21-23)",
+      "detail": "revs 21-23 complete; continuation of the Glauert-tip run from rev 20; only revs 21-23 retained",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds",
       "status": "found"
     },
     {
-      "dataset": "L2 Glauert + Du-Selig RA",
+      "dataset": "ALM, Glauert tip + rotational augmentation, 20 rev",
       "detail": "revs 1-20 complete",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ra",
       "status": "found"
     },
     {
-      "dataset": "L2 ASM, Glauert",
-      "detail": "revs 1-20 complete",
+      "dataset": "ASM, Glauert tip, 20 rev",
+      "detail": "revs 1-20 complete; library inferred: its inboard band ratios equal those of the earlier-library Glauert-tip ALM",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2",
       "status": "found"
     },
     {
-      "dataset": "L2 ASM, D&S (pre-fix library)",
+      "dataset": "ASM, D&S tip, superseded library",
       "detail": "revs 1-23 complete; superseded: D&S inert on surface elements before the fix",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2-ds",
       "status": "found"
     },
     {
-      "dataset": "ALM, D&S + Glauert root (20 rev)",
+      "dataset": "ALM, D&S tip, 20 rev",
       "detail": "revs 1-20 complete",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-alm",
       "status": "found"
     },
     {
-      "dataset": "ASM, D&S + Glauert root (20 rev)",
+      "dataset": "ASM, D&S tip, 20 rev",
       "detail": "revs 1-20 complete",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-asm",
       "status": "found"
     },
     {
-      "dataset": "L2 D&S nacelle off",
+      "dataset": "ALM, D&S tip, nacelle off (revs 24-26)",
       "detail": "revs 24-26 complete; revs 24-26 of the continuation chain",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds-nac-off",
       "status": "found"
     },
     {
-      "dataset": "L2 D&S nacelle on",
+      "dataset": "ALM, D&S tip, nacelle on (revs 24-26)",
       "detail": "revs 24-26 complete; revs 24-26 of the continuation chain",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-l2-ds-nac-on",
       "status": "found"
@@ -193,25 +193,25 @@
       "status": "found"
     },
     {
-      "dataset": "ALM, D&S + Glauert root (20 rev) element CSVs",
+      "dataset": "ALM, D&S tip, 20 rev element CSVs",
       "detail": "147 elements, blade 1",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-alm/postProcessing/actuatorLineElements/0",
       "status": "found"
     },
     {
-      "dataset": "ASM, D&S + Glauert root (20 rev) element CSVs",
+      "dataset": "ASM, D&S tip, 20 rev element CSVs",
       "detail": "147 elements, blade 1",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-asm/postProcessing/actuatorLineElements/0",
       "status": "found"
     },
     {
-      "dataset": "M3 snappy L2 (dt arm) element CSVs",
+      "dataset": "ALM, Glauert tip, 20 rev element CSVs",
       "detail": "147 elements, blade 1",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-screen-m3-l2/postProcessing/actuatorLineElements/31.9209",
       "status": "found"
     },
     {
-      "dataset": "L2 ASM, Glauert element CSVs",
+      "dataset": "ASM, Glauert tip, 20 rev element CSVs",
       "detail": "147 elements, blade 1",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-asm-l2/postProcessing/actuatorLineElements/0",
       "status": "found"
@@ -248,7 +248,7 @@
     },
     {
       "dataset": "documented-lost runs iea15mw-alm-20rev",
-      "detail": "coarse D/32 20-revolution ALM (origin of the quoted cp 0.5591 and of the castellated 0.5366); deleted by the 2026-10-09 cleanup (odd/tasks/iea15mw-alm-convergence-series.md)",
+      "detail": "coarse D/32 20-revolution ALM (origin of the quoted C_P 0.5591 and of the castellated 0.5366); deleted by the 2026-10-09 cleanup (odd/tasks/iea15mw-alm-convergence-series.md)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-alm-20rev",
       "status": "lost"
     },
@@ -278,13 +278,55 @@
     "twist_root_deg": 15.59455302,
     "twist_tip_deg": -1.242387706
   },
+  "configuration": {
+    "iea": {
+      "chord_over_h": {
+        "0": 2.780583516499912,
+        "12": 3.049604176581338,
+        "25": 2.1932634188628684,
+        "37": 1.5897412209468542,
+        "43": 1.2747463379266755,
+        "49": 0.2673637996634531,
+        "6": 2.9624078666430593
+      },
+      "chord_over_h_max": 3.082617357013049,
+      "dt_rule": 0.95,
+      "dt_s": 0.01869999999999994,
+      "dynamic_stall": "off",
+      "epsilon_m": 3.7402221290195614,
+      "epsilon_over_chord": {
+        "0": 0.7192734863499156,
+        "12": 0.6558228164030246,
+        "25": 0.9118831704387479,
+        "37": 1.2580663907103036,
+        "43": 1.5689395925254594,
+        "49": 7.480444258039123,
+        "6": 0.6751264815760699
+      },
+      "glauert_root": "on",
+      "glauert_tip": "off",
+      "h_m": 1.8701110645097807,
+      "mesh_factor": 1.0,
+      "near_tip": false,
+      "quarter_chord_max_m": 1.44120920675,
+      "rotational_augmentation": "off",
+      "run": "t19_alm",
+      "sampling_points": 16,
+      "sampling_radius_m": 12.342733025764552,
+      "sampling_radius_over_epsilon": 3.3,
+      "steps_per_rev": 427,
+      "tip_correction": "DagSorensen"
+    }
+  },
   "iea22": {
     "alm": {
       "asymptote": 0.4964385384400914,
+      "asymptote_gap_pct": -0.06697072958166851,
       "cp": 0.4967712297570115,
       "cq": 0.05427288878424529,
       "ct": 0.6576500570895989,
-      "drift_pct_per_rev": -0.021909565585459388,
+      "drift_pct_per_rev": -0.01584060093558017,
+      "drift_rev": 23,
       "revs": [
         22,
         23
@@ -420,160 +462,210 @@
       "Q_MNm": 26.66653862910272,
       "T_MN": 2.703206930976346,
       "asymptote": 0.6163853089324286,
+      "asymptote_gap_pct": -0.3684355938686787,
       "cp": 0.6186646898565574,
       "cq": 0.06941005355674473,
       "ct": 0.8490895264652225,
-      "drift_pct_per_rev": -0.06391410406436533,
-      "label": "L2 ASM, D&S (pre-fix library)",
+      "drift_pct_per_rev": -0.05136885515444404,
+      "drift_rev": 23,
+      "dt_s": 0.01869999999999994,
+      "label": "ASM, D&S tip, superseded library",
       "model": "ASM",
       "revs": [
         22,
         23
-      ]
+      ],
+      "revs_complete": "1-23",
+      "steps_per_rev": 427
     },
     "asm_g": {
       "P_MW": 19.48910174189018,
       "Q_MNm": 24.75488252855537,
       "T_MN": 2.5078469080802264,
       "asymptote": 0.5722211863985939,
+      "asymptote_gap_pct": -0.36443652360086054,
       "cp": 0.5743141970930259,
       "cq": 0.06443422395371334,
       "ct": 0.7877260594548782,
-      "drift_pct_per_rev": -0.09184216910618893,
-      "label": "L2 ASM, Glauert",
+      "drift_pct_per_rev": -0.07029774778841863,
+      "drift_rev": 20,
+      "dt_s": 0.01869999999999994,
+      "label": "ASM, Glauert tip, 20 rev",
       "model": "ASM",
       "revs": [
         19,
         20
-      ]
+      ],
+      "revs_complete": "1-20",
+      "steps_per_rev": 427
     },
     "ctrl": {
       "P_MW": 18.530594864237212,
       "Q_MNm": 23.53739567502661,
       "T_MN": 2.4999901901476975,
       "asymptote": null,
+      "asymptote_gap_pct": null,
       "cp": 0.5460684567229508,
       "cq": 0.06126524019907494,
       "ct": 0.7852582288080796,
-      "drift_pct_per_rev": 0.6856738654371467,
-      "label": "L2 Glauert, current library",
+      "drift_pct_per_rev": -0.4488124671530256,
+      "drift_rev": 23,
+      "dt_s": null,
+      "label": "ALM, Glauert tip, continuation (revs 21-23)",
       "model": "ALM",
       "revs": [
         22,
         23
-      ]
+      ],
+      "revs_complete": "21-23",
+      "steps_per_rev": null
     },
     "ds_cont": {
       "P_MW": 19.22889275048006,
       "Q_MNm": 24.424367397651995,
       "T_MN": 2.625284650218425,
       "asymptote": 0.5634840615072135,
+      "asymptote_gap_pct": -0.5580505159246281,
       "cp": 0.5666462337380562,
       "cq": 0.06357392958793912,
       "ct": 0.8246137855548008,
-      "drift_pct_per_rev": -0.5947041617596442,
-      "label": "L2 D&S continuation",
+      "drift_pct_per_rev": -0.3890820549008255,
+      "drift_rev": 23,
+      "dt_s": null,
+      "label": "ALM, D&S tip, continuation (revs 21-23)",
       "model": "ALM",
       "revs": [
         22,
         23
-      ]
+      ],
+      "revs_complete": "21-23",
+      "steps_per_rev": null
     },
     "m3": {
       "P_MW": 18.206202827777997,
       "Q_MNm": 23.12535581488414,
       "T_MN": 2.4540620174501004,
       "asymptote": 0.5344286225504987,
+      "asymptote_gap_pct": -0.3877835435397515,
       "cp": 0.5365091166143195,
       "cq": 0.060192745971091796,
       "ct": 0.7708319819823766,
-      "drift_pct_per_rev": -0.08413456544674104,
-      "label": "M3 snappy L2 (dt arm)",
+      "drift_pct_per_rev": -0.06503154071992766,
+      "drift_rev": 20,
+      "dt_s": 0.01869999999999994,
+      "label": "ALM, Glauert tip, 20 rev",
       "model": "ALM",
       "revs": [
         19,
         20
-      ]
+      ],
+      "revs_complete": "1-20",
+      "steps_per_rev": 427
     },
     "nac_off": {
       "P_MW": 19.102990589550256,
       "Q_MNm": 24.264447600042388,
       "T_MN": 2.6186180945939035,
       "asymptote": 0.5611051794116635,
+      "asymptote_gap_pct": -0.32524279451610016,
       "cp": 0.5629360884771663,
       "cq": 0.06315767602495316,
       "ct": 0.8225197902733021,
-      "drift_pct_per_rev": -0.14325044798351577,
-      "label": "L2 D&S nacelle off",
+      "drift_pct_per_rev": -0.11748076094569618,
+      "drift_rev": 26,
+      "dt_s": null,
+      "label": "ALM, D&S tip, nacelle off (revs 24-26)",
       "model": "ALM",
       "revs": [
         25,
         26
-      ]
+      ],
+      "revs_complete": "24-26",
+      "steps_per_rev": null
     },
     "nac_on": {
       "P_MW": 19.153887596971316,
       "Q_MNm": 24.329096523194835,
       "T_MN": 2.621555442897382,
       "asymptote": null,
+      "asymptote_gap_pct": null,
       "cp": 0.5644359459020281,
       "cq": 0.06332595002859531,
       "ct": 0.8234424246641378,
-      "drift_pct_per_rev": -0.18021856501612293,
-      "label": "L2 D&S nacelle on",
+      "drift_pct_per_rev": -0.28126022821735913,
+      "drift_rev": 26,
+      "dt_s": null,
+      "label": "ALM, D&S tip, nacelle on (revs 24-26)",
       "model": "ALM",
       "revs": [
         25,
         26
-      ]
+      ],
+      "revs_complete": "24-26",
+      "steps_per_rev": null
     },
     "ra": {
       "P_MW": 18.34047132635501,
       "Q_MNm": 23.29590245954295,
       "T_MN": 2.4745600151837936,
       "asymptote": 0.5382875755603932,
+      "asymptote_gap_pct": -0.40302819242925964,
       "cp": 0.5404658051254887,
       "cq": 0.06063666004274307,
       "ct": 0.7772704958045134,
-      "drift_pct_per_rev": -0.0855705208889206,
-      "label": "L2 Glauert + Du-Selig RA",
+      "drift_pct_per_rev": -0.06638794526223968,
+      "drift_rev": 20,
+      "dt_s": 0.01869999999999994,
+      "label": "ALM, Glauert tip + rotational augmentation, 20 rev",
       "model": "ALM",
       "revs": [
         19,
         20
-      ]
+      ],
+      "revs_complete": "1-20",
+      "steps_per_rev": 427
     },
     "t19_alm": {
       "P_MW": 19.128968180559006,
       "Q_MNm": 24.297444103683564,
       "T_MN": 2.621280883348552,
       "asymptote": 0.5612866487111874,
+      "asymptote_gap_pct": -0.4284110316295775,
       "cp": 0.5637016085878511,
       "cq": 0.06324356227801264,
       "ct": 0.8233561842677288,
-      "drift_pct_per_rev": -0.09204820854571087,
-      "label": "ALM, D&S + Glauert root (20 rev)",
+      "drift_pct_per_rev": -0.07116390647058046,
+      "drift_rev": 20,
+      "dt_s": 0.01869999999999994,
+      "label": "ALM, D&S tip, 20 rev",
       "model": "ALM",
       "revs": [
         19,
         20
-      ]
+      ],
+      "revs_complete": "1-20",
+      "steps_per_rev": 427
     },
     "t19_asm": {
       "P_MW": 20.584378603466448,
       "Q_MNm": 26.146093391078477,
       "T_MN": 2.6878538556886,
       "asymptote": 0.6041441626043581,
+      "asymptote_gap_pct": -0.4032669455303093,
       "cp": 0.6065903409441655,
       "cq": 0.06805539210828845,
       "ct": 0.8442670560592485,
-      "drift_pct_per_rev": -0.10059588206110251,
-      "label": "ASM, D&S + Glauert root (20 rev)",
+      "drift_pct_per_rev": -0.07697724942775946,
+      "drift_rev": 20,
+      "dt_s": 0.01869999999999994,
+      "label": "ASM, D&S tip, 20 rev",
       "model": "ASM",
       "revs": [
         19,
         20
-      ]
+      ],
+      "revs_complete": "1-20",
+      "steps_per_rev": 427
     }
   },
   "mesh": {
@@ -592,6 +684,7 @@
     "fit": {
       "C": 8.15188558889512e-05,
       "cp_inf": 0.5769627366140169,
+      "dof": 1,
       "p": 2.8140000000000023,
       "remainder_pct": 0.1423406205049806,
       "rms": 0.0005465572625605609
@@ -607,6 +700,10 @@
       -0.947658333240763,
       -0.29055880308500914
     ]
+  },
+  "model_definition_band": {
+    "hi": 0.546,
+    "lo": 0.476
   },
   "operating_point": {
     "area": 45749.54624153288,
@@ -640,6 +737,44 @@
       "cp_pct": 7.608410496424959,
       "cq_pct": 7.608410495796342,
       "ct_pct": 2.539711511381578
+    }
+  },
+  "reference_interval": {
+    "cp": {
+      "olaf": {
+        "hi": 0.5312,
+        "hi_reference": "OLAF (free vortex wake)",
+        "hi_source": "reported",
+        "lo": 0.5063045023626603,
+        "lo_reference": "OLAF, force-integrated",
+        "lo_source": "force-integrated"
+      },
+      "spread": {
+        "hi": 0.5312,
+        "hi_reference": "OLAF (free vortex wake)",
+        "hi_source": "reported",
+        "lo": 0.4618,
+        "lo_reference": "WISDEM (published)",
+        "lo_source": "reported"
+      }
+    },
+    "ct": {
+      "olaf": {
+        "hi": 0.9008216209434636,
+        "hi_reference": "OLAF (free vortex wake)",
+        "hi_source": "from shaft loads",
+        "lo": 0.8135284377094361,
+        "lo_reference": "OLAF, force-integrated",
+        "lo_source": "force-integrated"
+      },
+      "spread": {
+        "hi": 0.9008216209434636,
+        "hi_reference": "OLAF (free vortex wake)",
+        "hi_source": "from shaft loads",
+        "lo": 0.7717548155928825,
+        "lo_reference": "WISDEM (published)",
+        "lo_source": "from shaft loads"
+      }
     }
   },
   "reference_setup": {
@@ -695,6 +830,7 @@
         "3"
       ]
     },
+    "tilt_abs_deg": 6.0,
     "tilt_deg": -6.0
   },
   "references": {
@@ -707,6 +843,7 @@
       "ct_from_thrust": 0.8745259732021813,
       "label": "OpenFAST BEM (10.59 m/s / 7.56 rpm)",
       "rpm": 7.56,
+      "same_operating_point": false,
       "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/rotor_summary.csv",
       "thrust_N": 2748258.1,
       "torque_Nm": 19512328.0,
@@ -717,7 +854,8 @@
       "ct": 0.79341,
       "label": "CCBlade BEM",
       "rpm": 7.518,
-      "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
+      "same_operating_point": true,
+      "source": "turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
       "v": 10.659
     },
     "olaf": {
@@ -729,6 +867,7 @@
       "ct_from_thrust": 0.9008216209434636,
       "label": "OLAF (free vortex wake)",
       "rpm": 7.518,
+      "same_operating_point": true,
       "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/rotor_summary.csv",
       "thrust_N": 2867904.0,
       "torque_Nm": 22262693.1,
@@ -739,6 +878,7 @@
       "ct": 0.8135284377094361,
       "label": "OLAF, force-integrated",
       "rpm": 7.518,
+      "same_operating_point": true,
       "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/spanwise_olaf.csv",
       "v": 10.659
     },
@@ -751,6 +891,7 @@
       "ct_from_thrust": 0.7717548155928825,
       "label": "WISDEM (published)",
       "rpm": 7.518,
+      "same_operating_point": true,
       "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/rotor_summary.csv",
       "thrust_N": 2457000.0,
       "torque_Nm": 19910000.0,
@@ -977,6 +1118,48 @@
         "cp_pct": 31.35347356954646,
         "ct_pct": 9.389356835870485
       }
+    }
+  },
+  "rotor_interval": {
+    "asm_g": {
+      "cp_position": "above",
+      "cp_vs_olaf_bottom_pct": 13.43256763726169,
+      "cp_vs_olaf_top_pct": 8.11637746480156,
+      "cp_vs_spread_bottom_pct": 24.364269617372436,
+      "cp_vs_spread_top_pct": 8.11637746480156,
+      "ct_position": "below",
+      "ct_vs_olaf_bottom_pct": -3.1716627297266773,
+      "ct_vs_olaf_top_pct": -12.554712149352756
+    },
+    "m3": {
+      "cp_position": "above",
+      "cp_vs_olaf_bottom_pct": 5.965701294519396,
+      "cp_vs_olaf_top_pct": 0.9994571939607572,
+      "cp_vs_spread_bottom_pct": 16.17780784199211,
+      "cp_vs_spread_top_pct": 0.9994571939607572,
+      "ct_position": "below",
+      "ct_vs_olaf_bottom_pct": -5.2483052525213845,
+      "ct_vs_olaf_top_pct": -14.43011978608419
+    },
+    "t19_alm": {
+      "cp_position": "above",
+      "cp_vs_olaf_bottom_pct": 11.336479521187009,
+      "cp_vs_olaf_top_pct": 6.118525713074382,
+      "cp_vs_spread_bottom_pct": 22.06617769334152,
+      "cp_vs_spread_top_pct": 6.118525713074382,
+      "ct_position": "inside",
+      "ct_vs_olaf_bottom_pct": 1.2080397073719626,
+      "ct_vs_olaf_top_pct": -8.59942022645975
+    },
+    "t19_asm": {
+      "cp_position": "above",
+      "cp_vs_olaf_bottom_pct": 19.807415915427026,
+      "cp_vs_olaf_top_pct": 14.192458762079353,
+      "cp_vs_spread_bottom_pct": 31.35347356954646,
+      "cp_vs_spread_top_pct": 14.192458762079353,
+      "ct_position": "inside",
+      "ct_vs_olaf_bottom_pct": 3.7784319422637265,
+      "ct_vs_olaf_top_pct": -6.278109180481647
     }
   },
   "spanwise_bands": {

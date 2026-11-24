@@ -1,6 +1,6 @@
-**Controlled pairs at the rotor level (B over A; plateau revolutions of B / A)**
+**Controlled pairs at the rotor level (B over A; mean of the revolutions of B / A)**
 
-| pair | plateau revs B / A | cp B | cp A | cp [%] | C_T [%] | C_Q [%] |
+| pair | mean of revs B / A | C_P B | C_P A | C_P [%] | C_T [%] | C_Q [%] |
 |---|---|---|---|---|---|---|
 | ASM over ALM, Glauert tip + root | 19-20 / 19-20 | 0.5743 | 0.5365 | +7.05 | +2.19 | +7.05 |
 | ASM over ALM, D&S tip + Glauert root | 19-20 / 19-20 | 0.6066 | 0.5637 | +7.61 | +2.54 | +7.61 |

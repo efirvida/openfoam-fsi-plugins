@@ -1,4 +1,4 @@
-**IEA-22 ALM against OpenFAST by r/R band (plateau revs 22-23; c_n ratio keeps the historical chord-frame definition of the committed CSV)**
+**IEA-22 ALM against OpenFAST by r/R band (mean of revs 22-23; c_n ratio keeps the historical chord-frame definition of the committed CSV)**
 
 | reference | band r/R | stations | d alpha [deg] | c_n ratio |
 |---|---|---|---|---|
