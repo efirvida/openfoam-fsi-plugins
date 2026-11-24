@@ -75,7 +75,7 @@
     {
       "dataset": "spanwise reference store",
       "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
+      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
       "status": "found"
     },
     {
@@ -717,7 +717,7 @@
       "ct": 0.79341,
       "label": "CCBlade BEM",
       "rpm": 7.518,
-      "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
+      "source": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv",
       "v": 10.659
     },
     "olaf": {

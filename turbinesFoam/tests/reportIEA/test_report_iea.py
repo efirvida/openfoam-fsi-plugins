@@ -108,6 +108,21 @@ def simple_run(run: Path, cps, stub=True, rows=8, span_time="0", scale=1.0):
     write(run / "system" / "fvOptions", fv_options(tip_effects="off", d_and_s=True))
 
 
+def store_text(olaf="agrees", cp_rotor=0.4910) -> str:
+    """Reference store; ``olaf='agrees'`` imports the olaf-15rev table, ``'stale'`` doubles its loads."""
+    store = ["source,quantity,r_over_R_or_radius_m,value,unit,note\r\n"]
+    for i, rr in enumerate(STATIONS):
+        for q, v in (("alpha_deg", ALPHA[i] - 0.5), ("cn", CN[i] / 1.04), ("ct", CT[i] / 1.1)):
+            store.append(f"ccblade-bem,{q},{rr},{v},-,note\r\n")
+    for i, rr in enumerate(STATIONS):
+        # the fixture's spanwise_olaf.csv holds Alpha=ALPHA, Cn=1.2, Ct=0.1 at every station
+        scale = 1.0 if olaf == "agrees" else 2.0
+        for q, v in (("alpha_deg", ALPHA[i]), ("cn", 1.2 * scale), ("ct", 0.1 * scale)):
+            store.append(f"olaf-fvw,{q},{rr},{v},-,note\r\n")
+    store += [f"ccblade-bem,cp_rotor,,{cp_rotor},-,x\r\n", "ccblade-bem,ct_rotor,,0.7934,-,x\r\n"]
+    return "".join(store)
+
+
 def build_data_root(base: Path) -> dict:
     root = base / "iea15mw"
     write(root / "data" / "iea15mw_blade.csv",
@@ -119,13 +134,7 @@ def build_data_root(base: Path) -> dict:
         write(root / "data" / "polars" / f"polar_{i:02d}.dat",
               "// synthetic\nRe 3e+06;\ndata\n(\n    (-10 -0.5 0.02 0)\n    (0 0.1 0.01 0)\n"
               f"    (10 {1.0 + 0.1 * i} 0.03 0)\n    (20 0.8 0.2 0)\n);\n")
-    store = ["source,quantity,r_over_R_or_radius_m,value,unit,note\r\n"]
-    for src, cn_scale in (("ccblade-bem", 1.0), ("olaf-fvw", 2.0)):
-        for i, rr in enumerate(STATIONS):
-            for q, v in (("alpha_deg", ALPHA[i] - 0.5), ("cn", CN[i] / 1.04 * cn_scale), ("ct", CT[i] / 1.1 * cn_scale)):
-                store.append(f"{src},{q},{rr},{v},-,note\r\n")
-    store += ["ccblade-bem,cp_rotor,,0.4910,-,x\r\n", "ccblade-bem,ct_rotor,,0.7934,-,x\r\n"]
-    write(root / "analysis" / "spanwise-references.csv", "".join(store))
+    write(root / "analysis" / "spanwise-references.csv", store_text())
 
     ref = root / "reference" / "olaf-15rev"
     write(ref / "rotor_summary.csv",
@@ -400,12 +409,53 @@ def test_tilt_adjustment_is_cos_cubed_of_the_reference_tilt(built):
     assert float(alm["vs OLAF [%]"]) == pytest.approx(100 * (cp * cos3 - 0.5312) / 0.5312, abs=0.05)
 
 
-def test_olaf_store_provenance_table_flags_the_stale_block(built):
+def test_olaf_store_provenance_table_shows_agreement(built):
     rows = table(built["out"], "olaf_store_vs_15rev")
-    pooled = [r for r in rows if r["band r/R"] == "0.3-0.9"][0]
-    # store block is 2x the 15-rev c_n by construction of the fixture -> cx differs strongly
+    assert [r["band r/R"] for r in rows][-1] == "0.3-0.9"
+    for row in rows:
+        # the committed block is imported from olaf-15rev: every band mean agrees
+        assert float(row["store alpha [deg]"]) == pytest.approx(float(row["15rev alpha [deg]"]), abs=1e-3)
+        assert float(row["store cx"]) == pytest.approx(float(row["15rev cx"]), abs=1e-3)
+        assert float(row["store cy"]) == pytest.approx(float(row["15rev cy"]), abs=1e-3)
+        for key in ("alpha diff [%]", "cx diff [%]", "cy diff [%]"):
+            assert abs(float(row[key])) < 0.1, (row["band r/R"], key)
+    caption = (built["out"] / "olaf_store_vs_15rev.md").read_text(encoding="utf-8")
+    assert "olaf-rated" not in caption
+    assert "reference/olaf-15rev" in caption and "provenance" in caption.lower()
+
+
+def test_store_option_replaces_the_data_root_store(built):
+    stale = built["base"] / "alt-store" / "stale-references.csv"
+    write(stale, store_text(olaf="stale", cp_rotor=0.4999))
+    out = built["base"] / "out_store"
+    result = run_tool(built["paths"], out, "--store", str(stale))
+    assert result.returncode == 0, result.stderr
+    pooled = [r for r in table(out, "olaf_store_vs_15rev") if r["band r/R"] == "0.3-0.9"][0]
+    # the option's store (2x loads) is the one read, not <data-root>/analysis/spanwise-references.csv
     assert float(pooled["store cx"]) > float(pooled["15rev cx"]) * 1.5
     assert float(pooled["cx diff [%]"]) < -30.0
+    availability = {r["dataset"]: r for r in table(out, "data_availability")}
+    assert availability["spanwise reference store"]["path"] == str(stale)
+    assert availability["spanwise reference store"]["status"] == "found"
+    cp = [r for r in table(out, "rotor_references") if r["reference"].startswith("CCBlade")]
+    assert cp and float(cp[0]["Cp"]) == pytest.approx(0.4999, abs=1e-6)
+
+
+def test_default_store_is_the_data_root_analysis_copy(built):
+    availability = {r["dataset"]: r for r in table(built["out"], "data_availability")}
+    default = built["paths"]["root"] / "analysis" / "spanwise-references.csv"
+    assert availability["spanwise reference store"]["path"] == str(default)
+    cp = [r for r in table(built["out"], "rotor_references") if r["reference"].startswith("CCBlade")]
+    assert float(cp[0]["Cp"]) == pytest.approx(0.4910, abs=1e-6)
+
+
+def test_store_option_with_an_absent_file_is_an_input_error(built):
+    out = built["base"] / "out_nostore"
+    result = run_tool(built["paths"], out, "--store", str(built["base"] / "absent.csv"))
+    assert result.returncode == 2
+    assert "--store" in result.stderr and "absent.csv" in result.stderr and "is not a file" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert not out.exists()
 
 
 def test_integrated_power_of_the_alm_profile(built):

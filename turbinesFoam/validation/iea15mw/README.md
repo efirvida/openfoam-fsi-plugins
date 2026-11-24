@@ -535,6 +535,20 @@ The rotation was validated on IEA-22, where the raw OLAF/BEM spanwise forces are
 disk: `sum(Fy r)` reproduces the OpenFAST torque within 1.3 % (see
 `../iea22mw/README.md`).
 
+**The `olaf-fvw` block** of `analysis/spanwise-references.csv` (OpenFAST OLAF
+free-vortex-wake `alpha_deg`/`cn`/`ct`, chord frame, no tip loss) is written by
+`scripts/import_olaf_reference.py` from the gitignored
+`reference/olaf-15rev/spanwise_olaf.csv` (the 120 s, 15-revolution run; spanwise
+means over its last 3 revolutions). The provenance note on every row is derived
+from the source directory (its name, the `TMax` of its `*.fst`, and the wind
+speed, rpm and averaging window of the `OLAF` row of its `rotor_summary.csv`), and
+the tool refuses a directory without those files (exit 5), so the label cannot
+disagree with the file read. Until 2026-11-24 the block had been imported from
+`reference/olaf-rated/` (4 revolutions, Cp 0.5897) under a note that claimed the
+15-revolution run; it was re-imported from `olaf-15rev` that day. Ratios against
+`olaf-fvw` computed before then (for example by `compare_spanwise.py --references`
+or `band_ratio_vs_reference.py`) should be recomputed.
+
 The committed CSVs are frozen while the runs are live, so a redraw now differs
 from the committed PNG wherever the runs have advanced past the snapshot
 window; the reference curves are byte-for-byte the same conversion.

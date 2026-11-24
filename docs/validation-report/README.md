@@ -144,10 +144,12 @@ tower-induced torque ripple, any mesh finer than L2 on IEA-15, and a time-step s
     0.5312/0.8288 against 0.5165/0.9008 from the shaft loads in the CFD normalisation (thrust +8.7 %); the references carry a
     6 deg shaft tilt, tower influence and `UA_Mod 3`, the CFD cases do not (03, 3.3.5, 3.8 items 1-2). The tilt allowance is a
     first-order estimate (cos³ = 0.9837), no tilted CFD case was run.
-11. **OLAF reference-store provenance issue.** The committed `olaf-fvw` block of `analysis/spanwise-references.csv` states a
-    "converged 15-revolution run" but was imported from a 32 s (4-revolution) run (cp 0.5897 against 0.5312 for the 120 s run);
-    spanwise ratios quoted in earlier campaign notes against it should not be reused. All OLAF spanwise comparisons of section 03
-    read `reference/olaf-15rev` instead; the store block still has to be re-imported (03, 3.3.5, 3.10 item 1).
+11. **OLAF reference-store provenance (corrected 2026-11-24).** The committed `olaf-fvw` block of `analysis/spanwise-references.csv`
+    stated a "converged 15-revolution run" but had been imported from a 32 s (4-revolution) run (cp 0.5897 against 0.5312 for the
+    120 s run). The block was re-imported from `reference/olaf-15rev` with a provenance note derived from the source run, and the
+    importer now derives that note instead of typing it. Spanwise ratios quoted in earlier campaign notes against the old block
+    should not be reused; the main checkout (branch `feat/phasevi-paper-yaw-pilot`) keeps the old block until it picks up the
+    correcting commit (03, 3.3.5, 3.10 item 1).
 12. **Tip treatment on IEA-15.** The Glauert tip loss lowers `c_n` in the outermost band to 0.75 of OLAF, the D&S correction
     restores it to 1.06 and puts the tip `c_t` at 1.27 of OLAF; the v1.4 near-tip correction was not run on the IEA rotor (03,
     3.8 item 4).
@@ -175,8 +177,8 @@ tower-induced torque ripple, any mesh finer than L2 on IEA-15, and a time-step s
 
 ### Open items listed by the sections
 
-- Re-import the `olaf-fvw` block from `reference/olaf-15rev/` and re-run the comparisons that used it; resolve the OpenFAST
-  normalisation and re-run OLAF without tilt and tower for a like-for-like reference (03, 3.10 items 1-2).
+- Re-run the campaign comparisons that quoted the earlier `olaf-fvw` block (the store was corrected on 2026-11-24); resolve the
+  OpenFAST normalisation and re-run OLAF without tilt and tower for a like-for-like reference (03, 3.10 items 1-2).
 - Run the v1.4 near-tip correction on the IEA rotor (ALM, then ASM); a finer mesh (L3) with its own dt/2 check; an IEA-22 mesh
   and time-step study; reconcile the sampling definition rendered in the IEA runs (ring of 3.3 m radius, 16 points) with the
   point sampling of the Model Definition (03, 3.10 items 3-5).
@@ -204,7 +206,7 @@ tower-induced torque ripple, any mesh finer than L2 on IEA-15, and a time-step s
    for an outboard tangential excess and a cp above the reference range; the references carry an uncertainty of about 5 % in cp
    themselves, and the comparison is not a physical validation (03, 3.1, 3.8, 3.9).
 5. **The negative findings above are part of the result**, not exceptions to it: the stall failure, the root station, the cost of
-   `F_Cl` in stall, the IEA cp offset, the ASM offset and the reference-store provenance issue define where a publication would
+   `F_Cl` in stall, the IEA cp offset, the ASM offset and the OLAF reference-store provenance defect (found and corrected) define where a publication would
    have to bring new evidence (finer meshes, a v1.4 IEA run, a rotational-augmentation study, a like-for-like OLAF reference).
 
 ## Reproducing the figures and tables
@@ -243,8 +245,13 @@ python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
     --t19-root <tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19 \
     --iea22-root turbinesFoam/validation/iea22mw \
     --iea22-runs <tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs \
+    --store turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv \
     --update-section docs/validation-report/03-iea-numerical.md
 ```
+
+`--store` is the tracked, corrected reference store of the report worktree; without it the store is read from the data root,
+whose copy on the main checkout (branch `feat/phasevi-paper-yaw-pilot`) still holds the earlier `olaf-fvw` block until that branch
+picks up the correcting commit.
 
 `--iea22-root` is the tracked `turbinesFoam/validation/iea22mw` of the report worktree (it holds `analysis/`). `summary.json`
 holds every scalar quoted in section 03; `figures/iea/data_availability.csv` lists the datasets found and those documented as

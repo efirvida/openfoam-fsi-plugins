@@ -206,6 +206,32 @@ The `chordwiseCpSides` test driver gained `-alpha` (negative angles).
 
 ### Bug fixes
 
+#### OLAF reference block of the spanwise store re-imported from the converged 15-revolution run
+
+**Files:** `turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv`,
+`turbinesFoam/validation/iea15mw/scripts/import_olaf_reference.py`, `turbinesFoam/validation/iea15mw/scripts/report_iea.py`,
+`turbinesFoam/tests/test_import_olaf_reference.py`, `turbinesFoam/tests/importOlafReference/`,
+`turbinesFoam/tests/reportIEA/test_report_iea.py`, `turbinesFoam/validation/iea15mw/README.md`,
+`docs/validation-report/{README,03-iea-numerical}.md`, `docs/validation-report/figures/iea/`.
+
+**Problem:** the `olaf-fvw` block of `analysis/spanwise-references.csv` carried the note "converged 15-revolution run" but had
+been imported from `reference/olaf-rated/` (TMax 32 s, 4 revolutions, rotor Cp 0.5897), not from `reference/olaf-15rev/` (TMax
+120 s, 15 revolutions, Cp 0.5312). The importer's note was a fixed string and its default source was the wrong directory, so
+nothing tied the label to the file read. Band means on r/R 0.3-0.9 of the stored block were +6.6 % (alpha), +4.2 % (c_x) and
++10.9 % (c_y) above the converged run; any ratio against `olaf-fvw` taken from the store inherited that offset.
+
+**Fix:** the block was re-imported from `reference/olaf-15rev/spanwise_olaf.csv` (150 rows; every other source is byte-identical,
+CRLF kept). `import_olaf_reference.py` now defaults to `olaf-15rev` and derives the note from the source directory (name, `TMax`
+of its `*.fst` and revolutions at the rated rpm, wind speed, rpm and averaging window of the `OLAF` row of `rotor_summary.csv`);
+a run directory without those files exits 5 (`EXIT_PROVENANCE_MISSING`) instead of being labelled by guesswork.
+`report_iea.py` gains `--store FILE` (default `<data-root>/analysis/spanwise-references.csv`; an absent file exits 2) and the
+`olaf_store_vs_15rev` table is now a provenance check that must show zero difference; section 03 of the validation report was
+regenerated and its prose, and the limitation in the report README, now state that the store was corrected (2026-11-24). Run
+`import_olaf_reference.py` again from `olaf-15rev` to refresh. Consumers whose output changes against the corrected block:
+`compare_spanwise.py --references` and `band_ratio_vs_reference.py --source olaf-fvw` (the `olaf-fvw` columns only); the plots
+and the CCBlade block are unaffected. The main checkout's copy of the store, on `feat/phasevi-paper-yaw-pilot`, still holds the
+old block until that branch picks up this commit.
+
 #### Blade-surface `chord_fraction` registered against the element quarter-chord axis (T20)
 
 **Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.C`,

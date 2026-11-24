@@ -12,7 +12,7 @@ Scope note: only the ALM and ASM element types are reported; the ASM-with-blade-
 
 ## 3.2 Reproducibility, data used and data lost
 
-The generator is `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (tests: `turbinesFoam/tests/reportIEA/`, 32 tests on synthetic fixtures, no run data). It reads, read-only, the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` OpenFAST outputs, the retained CFD runs, and writes `figures/iea/{*.png,*.md,*.csv,summary.json}`. `summary.json` holds every scalar quoted in the text. Run:
+The generator is `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (tests: `turbinesFoam/tests/reportIEA/`, 35 tests on synthetic fixtures, no run data). It reads, read-only, the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` OpenFAST outputs, the retained CFD runs, and writes `figures/iea/{*.png,*.md,*.csv,summary.json}`. `summary.json` holds every scalar quoted in the text. Run:
 
 ```sh
 python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
@@ -21,6 +21,8 @@ python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
     --iea22-root turbinesFoam/validation/iea22mw --iea22-runs <worktree>/turbinesFoam/validation/iea22mw/runs \
     --update-section docs/validation-report/03-iea-numerical.md
 ```
+
+The reference store is read from `<data-root>/analysis/spanwise-references.csv` unless `--store FILE` names another file (an absent file is an input error); the figures of this section were generated with `--store` set to the corrected store of this worktree, because the main checkout still holds the earlier `olaf-fvw` block (3.3.5), and `figures/iea/data_availability.csv` records the file read.
 
 The spanwise reader, the module-normalised rotor integration, the two-run band comparison and the chord-to-plane frame rotation are those of `scripts/compare_spanwise.py`; the per-revolution reader for resumed runs (histories split over `postProcessing/turbines/<timeName>/`) is `validation/tools/rev_history.py`.
 
@@ -35,7 +37,7 @@ Datasets used (all found on disk at generation time; the full list with paths is
 | ASM, 20 revolutions, Glauert | `iea15mw/runs/iea15mw-asm-l2` |
 | ASM, D&S, library **before** the surface-element tip fix (superseded) | `iea15mw/runs/iea15mw-asm-l2-ds` |
 | ALM and ASM, D&S tip + Glauert root, fresh 20 revolutions, current library | `.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-{alm,asm}` |
-| references | `iea15mw/reference/olaf-15rev/` (OLAF and BEM OpenFAST outputs, 15 revolutions of the OLAF run), `iea15mw/reference/{olaf-15rev,bem-15rev}/*.dat` (setup), `iea15mw/analysis/spanwise-references.csv` (CCBlade block) |
+| references | `iea15mw/reference/olaf-15rev/` (OLAF and BEM OpenFAST outputs, 15 revolutions of the OLAF run), `iea15mw/reference/{olaf-15rev,bem-15rev}/*.dat` (setup), `iea15mw/analysis/spanwise-references.csv` (CCBlade block; the `olaf-fvw` block only in the provenance check of 3.3.5) |
 | IEA-22 | `.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/{iea22mw-l2-ds,iea22mw-olaf-dp}`, `iea22mw/analysis/{bem-rated-metrics.json,alm-vs-*-rev22-23.csv}` |
 
 Datasets **lost** (the generator checks that they are absent and lists them as lost; none of their numbers is used except where the text says "quoted in a note"):
@@ -189,24 +191,24 @@ A rotor tilted by 6 deg to a uniform wind sees the axial component V cos 6 deg: 
 
 The WISDEM row is self-consistent (reported and re-derived values agree to 4 digits). The two OpenFAST rows are not: for the OLAF run the reported `RtFldCp` / `RtFldCt` are <!-- BEGIN value:references/olaf/cp|.4f -->0.5312<!-- END value:references/olaf/cp|.4f --> / <!-- BEGIN value:references/olaf/ct|.4f -->0.8288<!-- END value:references/olaf/ct|.4f -->, whereas the shaft loads give <!-- BEGIN value:references/olaf/cp_from_torque|.4f -->0.5165<!-- END value:references/olaf/cp_from_torque|.4f --> / <!-- BEGIN value:references/olaf/ct_from_thrust|.4f -->0.9008<!-- END value:references/olaf/ct_from_thrust|.4f --> when normalised in the CFD way. The thrust difference (<!-- BEGIN value:references/olaf/ct_derived_pct|+.1f -->+8.7<!-- END value:references/olaf/ct_derived_pct|+.1f --> %) is in the direction expected if the ElastoDyn shaft thrust includes the rotor weight component along the tilted shaft (hypothesis, not verified here); the cp difference (<!-- BEGIN value:references/olaf/cp_derived_pct|+.1f -->-2.8<!-- END value:references/olaf/cp_derived_pct|+.1f --> %) is unexplained. Integrating the OLAF node forces over the blade (rotated into the rotor plane, trapezoid rule, `compare_spanwise.plane_components`) gives a third value, cp <!-- BEGIN value:references/olaf_int/cp|.4f -->0.5063<!-- END value:references/olaf_int/cp|.4f --> and C_T <!-- BEGIN value:references/olaf_int/ct|.4f -->0.8135<!-- END value:references/olaf_int/ct|.4f -->. **The OLAF reference cp therefore carries a normalisation uncertainty of about 5 % (0.506 to 0.531) that this study did not resolve**; every cp comparison below is given against the reported value (the campaign convention) and, where it matters, against the force-integrated value.
 
-A second finding concerns the committed reference store. The `olaf-fvw` block of `analysis/spanwise-references.csv` states "converged 15-revolution run" but was imported (`import_olaf_reference.py`, default source `reference/olaf-rated/`) from a 32 s (4-revolution) run (`reference/olaf-rated/*.fst`: `TMax 32.0`), whose rotor Cp is 0.5897 (`reference/olaf-rated/rotor_summary.csv`) against 0.5312 for the 120 s run (`reference/olaf-15rev/`, `TMax 120.0`). The converged 15-revolution table is in `reference/olaf-15rev/`. All OLAF spanwise comparisons in this section read `olaf-15rev`. The difference between the two tables:
+A second finding concerned the committed reference store, and has been corrected. The `olaf-fvw` block of `analysis/spanwise-references.csv` stated "converged 15-revolution run" but had been imported (`import_olaf_reference.py`, default source `reference/olaf-rated/`) from a 32 s (4-revolution) run (`reference/olaf-rated/*.fst`: `TMax 32.0`), whose rotor Cp is 0.5897 (`reference/olaf-rated/rotor_summary.csv`) against 0.5312 for the 120 s run (`reference/olaf-15rev/`, `TMax 120.0`). On 2026-11-24 the block was re-imported from `reference/olaf-15rev/spanwise_olaf.csv` (150 rows, 50 stations x `alpha_deg`/`cn`/`ct`; no other block of the store changed). The note on every row now states the true source, derived by the importer from the run directory and not typed: run `TMax 120 s` (15.04 revolutions at 7.518 rpm), spanwise means over the last 23.943 s (3.00 revolutions). The table below is kept as a provenance check: it compares the store with the `olaf-15rev` table that every OLAF spanwise comparison in this section reads, and must show zero difference. The first generation of this table, against the defective block, gave on r/R 0.3-0.9 differences of -6.2 % in alpha, -4.0 % in c_x and -9.8 % in c_y (the converged run is lower: the defective block overstated the loading):
 
 <!-- BEGIN table:olaf_store_vs_15rev -->
-**Committed 'olaf-fvw' store block (imported from reference/olaf-rated) against the converged 15-revolution OLAF table (reference/olaf-15rev); band means**
+**Provenance check: 'olaf-fvw' block of the reference store against the 15-revolution OLAF table (reference/olaf-15rev) it is imported from; band means**
 
 | band r/R | store alpha [deg] | store cx | store cy | 15rev alpha [deg] | 15rev cx | 15rev cy | alpha diff [%] | cx diff [%] | cy diff [%] |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.1-0.3 | 15.662 | 1.586 | 0.598 | 14.560 | 1.554 | 0.565 | -7.0 | -2.0 | -5.4 |
-| 0.3-0.5 | 8.242 | 1.454 | 0.297 | 7.643 | 1.387 | 0.267 | -7.3 | -4.6 | -9.8 |
-| 0.5-0.7 | 7.344 | 1.271 | 0.169 | 6.892 | 1.220 | 0.152 | -6.2 | -4.0 | -9.8 |
-| 0.7-0.9 | 7.409 | 1.245 | 0.115 | 7.038 | 1.206 | 0.104 | -5.0 | -3.2 | -9.6 |
-| 0.9-1 | 6.522 | 1.148 | 0.085 | 6.215 | 1.114 | 0.077 | -4.7 | -2.9 | -9.5 |
-| 0.3-0.9 | 7.665 | 1.324 | 0.194 | 7.191 | 1.271 | 0.175 | -6.2 | -4.0 | -9.8 |
+| 0.1-0.3 | 14.560 | 1.554 | 0.565 | 14.560 | 1.554 | 0.565 | +0.0 | +0.0 | +0.0 |
+| 0.3-0.5 | 7.643 | 1.387 | 0.267 | 7.643 | 1.387 | 0.267 | +0.0 | +0.0 | +0.0 |
+| 0.5-0.7 | 6.892 | 1.220 | 0.152 | 6.892 | 1.220 | 0.152 | +0.0 | +0.0 | +0.0 |
+| 0.7-0.9 | 7.038 | 1.206 | 0.104 | 7.038 | 1.206 | 0.104 | +0.0 | +0.0 | +0.0 |
+| 0.9-1 | 6.215 | 1.114 | 0.077 | 6.215 | 1.114 | 0.077 | +0.0 | +0.0 | +0.0 |
+| 0.3-0.9 | 7.191 | 1.271 | 0.175 | 7.191 | 1.271 | 0.175 | +0.0 | +0.0 | +0.0 |
 
 *Source: `figures/iea/olaf_store_vs_15rev.csv`.*
 <!-- END table:olaf_store_vs_15rev -->
 
-Spanwise ratios quoted in earlier campaign notes against `olaf-fvw` (for example "c_n 0.96-1.06", "c_t not comparable") used the unconverged profile and should not be reused; the store block should be re-imported from `olaf-15rev` (outside the edit surface of this report).
+Spanwise ratios quoted in earlier campaign notes against `olaf-fvw` (for example "c_n 0.96-1.06", "c_t not comparable") were computed against the defective block and should not be reused; ratios of this section (and every later run of `compare_spanwise.py --references` or `band_ratio_vs_reference.py --source olaf-fvw` on a checkout holding the corrected store) use the converged profile. The corrected store is a commit of the report branch (`docs/validation-report`); the main checkout, on `feat/phasevi-paper-yaw-pilot`, holds the earlier block until that branch picks the commit up, so the generator is run with `--store` pointing at the corrected file (3.2).
 
 ## 3.4 Convergence
 
@@ -625,7 +627,7 @@ Reading: turbinesFoam ALM is a valid *thrust and normal-load* solver for an IEA-
 
 ## 3.10 Open items and publication gaps
 
-1. Re-import the `olaf-fvw` block from `reference/olaf-15rev/` and re-run every campaign comparison that used it.
+1. Re-run the campaign comparisons that quoted the earlier `olaf-fvw` block (the store itself was corrected on 2026-11-24, 3.3.5); the ratios of this section already use the converged profile.
 2. Resolve the OpenFAST normalisation (RtFldCp/RtFldCt against shaft loads) and re-run OLAF without tilt and tower to give a like-for-like reference; this would turn §3.8 item 2 from an estimate into a measurement.
 3. Run the v1.4 near-tip correction on the IEA rotor (ALM, then ASM) and compare the tip band with OLAF.
 4. A finer mesh (L3) with its own dt/2 check, and an IEA-22 mesh and time-step study.

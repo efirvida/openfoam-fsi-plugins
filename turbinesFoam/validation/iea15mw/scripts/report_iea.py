@@ -13,13 +13,18 @@ Usage:
     report_iea.py --data-root turbinesFoam/validation/iea15mw \
         --out docs/validation-report/figures/iea/
     report_iea.py --data-root DIR --out DIR --t19-root DIR --iea22-root DIR
+    report_iea.py --data-root DIR --out DIR --store FILE
 
 Inputs under ``--data-root`` (read-only; the generator never writes there):
 
     data/iea15mw_blade.csv, data/polars/polar_NN.dat      geometry and polars
-    analysis/spanwise-references.csv                      CCBlade / OLAF store
+    analysis/spanwise-references.csv                      CCBlade / OLAF store (or ``--store``)
     reference/olaf-15rev/{rotor_summary,spanwise_olaf,spanwise_bem}.csv
     runs/<run>/{system,postProcessing}                    CFD runs (catalogue below)
+
+``--store`` (default ``<data-root>/analysis/spanwise-references.csv``) names the
+reference store explicitly, for a data root whose copy of the store is not the
+tracked one under review; a file that does not exist is an input error (exit 2).
 
 ``--t19-root`` (default ``<data-root>/runs-t19``) holds the fresh 20-revolution
 ALM/ASM pair; ``--iea22-root`` (default ``<data-root>/../iea22mw``) holds the
@@ -159,6 +164,8 @@ class Context:
                            else self.data_root.parent / "iea22mw")
         self.iea22_runs = (Path(args.iea22_runs) if args.iea22_runs
                            else self.iea22_root / "runs")
+        self.store = (Path(args.store) if args.store
+                      else self.data_root / "analysis" / "spanwise-references.csv")
         self.revs = args.revs
         self.summary: dict = {}
         self.availability: list[dict] = []
@@ -370,7 +377,7 @@ def load_references(ctx: Context):
     else:
         ctx.note("OLAF/BEM/WISDEM rotor summary", summary, "missing",
                  "reference/ is untracked; regenerate with make_olaf_reference.py")
-    store = ctx.data_root / "analysis" / "spanwise-references.csv"
+    store = ctx.store
     if store.is_file():
         rows = read_csv(store)
         cpr = [float(r["value"]) for r in rows
@@ -916,7 +923,7 @@ REFERENCE_COLUMNS = {"ccblade": ("CCBlade BEM", ("cn", "ct")), "olaf": ("OLAF (1
 
 def step_spanwise(ctx: Context):
     ref_arr = {}
-    store_path = ctx.data_root / "analysis" / "spanwise-references.csv"
+    store_path = ctx.store
     if store_path.is_file():
         refs = cs.load_reference_profiles(store_path, ("ccblade-bem", "olaf-fvw"))
         ref_arr["ccblade"] = {k: np.array([p.get(k, np.nan) for p in refs["ccblade-bem"]])
@@ -937,7 +944,7 @@ def step_spanwise(ctx: Context):
         ctx.note("OpenFAST BEM spanwise table", bem_path, "missing")
     ctx.cache["span_refs"] = ref_arr
 
-    # provenance of the committed olaf-fvw block against the converged 15-rev run
+    # provenance check: the olaf-fvw block of the store against the 15-rev table it must be imported from
     if "olaf" in ref_arr and "olaf_store" in ref_arr:
         rows = []
         for lo, hi in BANDS + (POOLED,):
@@ -949,8 +956,8 @@ def step_spanwise(ctx: Context):
                              for q in ("alpha_deg", "cx", "cy")])
             rows.append((f"{lo:g}-{hi:g}", *[fmt(v, 3) for v in vals[0]], *[fmt(v, 3) for v in vals[1]],
                          *[fmt(pct(b, a), 1, True) for a, b in zip(vals[0], vals[1])]))
-        ctx.table("olaf_store_vs_15rev", "Committed 'olaf-fvw' store block (imported from reference/olaf-rated) "
-                  "against the converged 15-revolution OLAF table (reference/olaf-15rev); band means",
+        ctx.table("olaf_store_vs_15rev", "Provenance check: 'olaf-fvw' block of the reference store against the "
+                  "15-revolution OLAF table (reference/olaf-15rev) it is imported from; band means",
                   ("band r/R", "store alpha [deg]", "store cx", "store cy", "15rev alpha [deg]", "15rev cx",
                    "15rev cy", "alpha diff [%]", "cx diff [%]", "cy diff [%]"), rows)
 
@@ -1426,6 +1433,8 @@ def build_parser():
                         help="validation/iea22mw (default <data-root>/../iea22mw)")
     parser.add_argument("--iea22-runs", type=Path, default=None,
                         help="IEA-22 runs directory (default <iea22-root>/runs)")
+    parser.add_argument("--store", type=Path, default=None,
+                        help="reference store CSV (default <data-root>/analysis/spanwise-references.csv)")
     parser.add_argument("--update-section", type=Path, default=None,
                         help="Markdown file whose table:NAME / value:PATH|FMT blocks are refreshed in place")
     parser.add_argument("--revs", type=int, default=2, help="plateau / spanwise window in revolutions")
@@ -1447,6 +1456,9 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if not args.data_root.is_dir():
         print(f"error: --data-root {args.data_root} is not a directory", file=sys.stderr)
+        return 2
+    if args.store is not None and not args.store.is_file():
+        print(f"error: --store {args.store} is not a file", file=sys.stderr)
         return 2
     if args.update_section is not None and not args.update_section.is_file():
         print(f"error: --update-section: section file {args.update_section} does not exist", file=sys.stderr)

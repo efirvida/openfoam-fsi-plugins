@@ -1,6 +1,6 @@
 dataset,path,status,detail
 OLAF/BEM/WISDEM rotor summary,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference/olaf-15rev/rotor_summary.csv,found,
-spanwise reference store,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv,found,
+spanwise reference store,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/report/turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv,found,
 blade geometry table,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/iea15mw_blade.csv,found,
 polars,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/polars,found,50 files
 OpenFAST reference input files,/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/reference,found,

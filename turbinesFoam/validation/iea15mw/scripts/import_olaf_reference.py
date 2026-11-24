@@ -26,6 +26,15 @@ on knowing which.
 The induction and ``Vrel`` columns are deliberately **not** imported: the store
 stays minimal, and the source CSV keeps them.
 
+The provenance note written on every row is **derived from the source run**, never
+typed: the run directory name, the ``TMax`` of its ``*.fst`` input (and the number
+of revolutions it makes at the rated rotor speed), and the wind speed, rotor speed
+and averaging window of the ``OLAF`` row of its ``rotor_summary.csv`` (the window
+``make_olaf_reference.py`` used for the spanwise means). A run directory without
+those two files is refused with a distinct exit code rather than labelled by
+guesswork -- an earlier version of this tool hard-coded "converged 15-revolution
+run" while reading the 4-revolution ``reference/olaf-rated``.
+
 Idempotent: running twice does not duplicate rows, and every row of any other
 source is preserved byte for byte. The script is a small importer, not a general
 store writer, and fails loudly with a distinct exit code when the source CSV is
@@ -43,7 +52,7 @@ from pathlib import Path
 #: Campaign root (``turbinesFoam/validation/iea15mw``); the defaults below are
 #: resolved against it so the script can be run from anywhere.
 CASE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE_CSV = CASE_ROOT / "reference" / "olaf-rated" / "spanwise_olaf.csv"
+DEFAULT_SOURCE_CSV = CASE_ROOT / "reference" / "olaf-15rev" / "spanwise_olaf.csv"
 DEFAULT_STORE = CASE_ROOT / "analysis" / "spanwise-references.csv"
 
 #: Source tag written into the store for every imported row.
@@ -69,17 +78,21 @@ QUANTITIES = (
 #: Source columns this importer needs; absent ones fail loudly.
 REQUIRED_COLUMNS = ("node", "r_over_R", "Alpha", "Cn", "Ct")
 
-#: Provenance note repeated on every imported row.
+#: Provenance note template repeated on every imported row; the run facts are
+#: filled in from the source directory by ``read_provenance``.
 NOTE = (
     "OpenFAST v5.0.0 OLAF free-vortex-wake, no Prandtl/Glauert tip loss; "
-    "IEA-15-240-RWT-Monopile rated point V=10.659 m/s, 7.518 rpm; converged "
-    "15-revolution run; derived from reference/olaf-rated/spanwise_olaf.csv "
-    "(job 11605824); Cn/Ct are AeroDyn normal/tangential-to-chord coefficients"
+    "IEA-15-240-RWT-Monopile rated point V={wind} m/s, {rpm} rpm; "
+    "run TMax {tmax} s ({revs:.2f} revolutions), spanwise means over the last "
+    "{window} s ({window_revs:.2f} revolutions); derived from "
+    "reference/{directory}/{name}; Cn/Ct are AeroDyn normal/tangential-to-chord "
+    "coefficients"
 )
 
 EXIT_SOURCE_MISSING = 2
 EXIT_COLUMN_MISSING = 3
 EXIT_STORE_HEADER = 4
+EXIT_PROVENANCE_MISSING = 5
 
 
 class OlafImportError(Exception):
@@ -120,7 +133,80 @@ def read_source(source_csv: Path) -> list[dict[str, str]]:
         return list(reader)
 
 
-def build_rows(source_rows: list[dict[str, str]]) -> list[list[str]]:
+def _tmax_seconds(run_dir: Path) -> float:
+    """``TMax`` (s) of the single ``*.fst`` OpenFAST input in ``run_dir``."""
+    fsts = sorted(run_dir.glob("*.fst"))
+    if len(fsts) != 1:
+        raise OlafImportError(
+            EXIT_PROVENANCE_MISSING,
+            f"cannot record provenance: expected exactly one *.fst input with "
+            f"TMax in {run_dir}, found {len(fsts)}",
+        )
+    for line in fsts[0].read_text(encoding="utf-8", errors="replace").splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[1] == "TMax":
+            try:
+                return float(fields[0])
+            except ValueError:
+                break
+    raise OlafImportError(
+        EXIT_PROVENANCE_MISSING,
+        f"cannot record provenance: no numeric TMax line in {fsts[0]}",
+    )
+
+
+def read_provenance(source_csv: Path) -> dict[str, object]:
+    """Run facts of the directory holding ``source_csv`` (never typed by hand).
+
+    Reads ``TMax`` from the ``*.fst`` input and wind speed, rotor speed and
+    averaging window from the ``OLAF`` row of ``rotor_summary.csv``; raises
+    ``OlafImportError`` (``EXIT_PROVENANCE_MISSING``) when either is unavailable.
+    """
+    run_dir = source_csv.parent
+    tmax = _tmax_seconds(run_dir)
+    summary = run_dir / "rotor_summary.csv"
+    if not summary.exists():
+        raise OlafImportError(
+            EXIT_PROVENANCE_MISSING,
+            f"cannot record provenance: {summary} not found",
+        )
+    with summary.open(encoding="utf-8", newline="") as stream:
+        rows = [
+            row
+            for row in csv.DictReader(stream)
+            if (row.get("case") or "").startswith("OLAF")
+        ]
+    if not rows:
+        raise OlafImportError(
+            EXIT_PROVENANCE_MISSING,
+            f"cannot record provenance: no OLAF row in {summary}",
+        )
+    row = rows[0]
+    try:
+        rpm = float(row["rpm"])
+        window = float(row["window_s"])
+        wind = float(row["V"])
+    except (KeyError, TypeError, ValueError):
+        raise OlafImportError(
+            EXIT_PROVENANCE_MISSING,
+            f"cannot record provenance: the OLAF row of {summary} has no "
+            "numeric V, rpm and window_s",
+        ) from None
+    return {
+        "wind": _format_value(wind),
+        "rpm": _format_value(rpm),
+        "tmax": _format_value(tmax),
+        "revs": tmax * rpm / 60.0,
+        "window": _format_value(window),
+        "window_revs": window * rpm / 60.0,
+        "directory": run_dir.name,
+        "name": source_csv.name,
+    }
+
+
+def build_rows(
+    source_rows: list[dict[str, str]], note: str
+) -> list[list[str]]:
     """Map source stations to ``source,quantity,x,value,unit,note`` rows."""
     rows: list[list[str]] = []
     for source_row in source_rows:
@@ -133,7 +219,7 @@ def build_rows(source_rows: list[dict[str, str]]) -> list[list[str]]:
                     x,
                     _format_value(float(source_row[column])),
                     unit,
-                    NOTE,
+                    note,
                 ]
             )
     return rows
@@ -200,7 +286,8 @@ def _render(store: Path, block: list[list[str]], newline: str) -> str:
 
 def refresh_reference(source_csv: Path, store: Path, dry_run: bool = False) -> int:
     """Append/refresh the ``olaf-fvw`` block; return the number of rows written."""
-    block = build_rows(read_source(source_csv))
+    source_rows = read_source(source_csv)
+    block = build_rows(source_rows, NOTE.format(**read_provenance(source_csv)))
     if dry_run:
         return len(block)
     newline = detect_newline(store)
