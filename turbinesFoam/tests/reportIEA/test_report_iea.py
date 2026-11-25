@@ -94,6 +94,9 @@ def fv_options(tip_effects, d_and_s):
            if d_and_s else "")
     return ("turbine\n{\n    axialFlowTurbineALSourceCoeffs\n    {\n        elementType actuatorLineElement;\n"
             "        nElements 5;\n        velocitySampleRadius 3.3;\n        nVelocitySamples 16;\n"
+            "        axis (0 1 0);\n        verticalDirection (0 0 1);\n        freeStreamVelocity (0 10.659 0);\n"
+            "        tower\n        {\n            includeInTotalDrag false;\n            nElements 4;\n"
+            "            elementProfiles (tower);\n        }\n"
             "        projection\n        {\n            GaussianCoeffs\n            {\n"
             "                meshFactor 1;\n            }\n        }\n        dynamicStall\n        {\n            active off;\n        }\n"
             "        endEffects\n        {\n            active on;\n            endEffectsModel Glauert;\n"
@@ -108,6 +111,15 @@ def simple_run(run: Path, cps, stub=True, rows=8, span_time="0", scale=1.0):
     times = history(run / "postProcessing" / "turbines" / span_time, spec)
     elements(run / "postProcessing" / "actuatorLineElements" / span_time, times, scale)
     write(run / "system" / "fvOptions", fv_options(tip_effects="off", d_and_s=True))
+    case_dicts(run)
+
+
+def case_dicts(run: Path):
+    """Solver, turbulence and inlet dictionaries with the layout of the generated cases."""
+    write(run / "system" / "controlDict", "application pimpleFoam;\nstartFrom startTime;\n")
+    write(run / "constant" / "turbulenceProperties", "simulationType RAS;\nRAS\n{\n    RASModel kOmegaSST;\n}\n")
+    write(run / "0.org" / "U", "boundaryField\n{\n    inlet\n    {\n        type fixedValue;\n"
+          "        value uniform (0 10.659 0);\n    }\n}\n")
 
 
 def store_text(olaf="agrees", cp_rotor=0.4910) -> str:
@@ -181,6 +193,7 @@ def build_data_root(base: Path) -> dict:
     elements(m3 / "postProcessing" / "actuatorLineElements" / "31.9209", t1, 0.9)
     elements(m3 / "postProcessing" / "actuatorLineElements" / "0", t0, 0.9)
     write(m3 / "system" / "fvOptions", fv_options(tip_effects="on", d_and_s=False))
+    case_dicts(m3)
     simple_run(runs / "iea15mw-asm-l2", [0.7, 0.62, 0.6, 0.58, 0.58], scale=1.05)
     t19 = base / "runs-t19"
     simple_run(t19 / "20rev-alm", [0.70, 0.62, 0.58, 0.57, 0.565, 0.56])
@@ -970,3 +983,69 @@ def test_near_tip_block_in_the_rendered_case_is_reported(tmp_path):
     rows = {r["item"]: r["IEA configuration (this section)"] for r in table(out, "iea_configuration")}
     assert rows["near-tip correction F_Cl"] == "F_Cl on"
     assert json.loads((out / "summary.json").read_text())["configuration"]["iea"]["near_tip"] is True
+
+
+def configuration(out: Path) -> dict:
+    return {r["item"]: r["IEA configuration (this section)"] for r in table(out, "iea_configuration")}
+
+
+def test_solver_and_inflow_are_read_from_the_rendered_case(built):
+    assert configuration(built["out"])["solver and inflow"] == (
+        "pimpleFoam, URANS, kOmegaSST; uniform steady inflow, no shear, no tilt, no yaw; "
+        "tower as an actuator line (excluded from the rotor thrust), no nacelle")
+
+
+def test_yaw_tilt_and_nacelle_follow_the_rendered_case(tmp_path):
+    paths = build_data_root(tmp_path)
+    fv = paths["t19"] / "20rev-alm" / "system" / "fvOptions"
+    yaw = math.radians(10.0)
+    text = fv.read_text().replace("freeStreamVelocity (0 10.659 0);",
+                                  f"freeStreamVelocity ({10.659 * math.sin(yaw)} {10.659 * math.cos(yaw)} 0);")
+    text = text.replace("axis (0 1 0);", f"axis (0 {math.cos(math.radians(6.0))} {math.sin(math.radians(6.0))});")
+    fv.write_text(text + "nacelle\n{\n    active on;\n}\n", encoding="utf-8")
+    out = tmp_path / "out"
+    assert run_tool(paths, out).returncode == 0
+    assert configuration(out)["solver and inflow"] == (
+        "pimpleFoam, URANS, kOmegaSST; uniform steady inflow, no shear, rotor tilt 6.0 deg, yaw 10.0 deg; "
+        "tower as an actuator line (excluded from the rotor thrust), nacelle on")
+
+
+def test_switched_off_lists_the_models_off_in_the_headline_run(built):
+    assert configuration(built["out"])["switched off"] == "dynamic stall; rotational augmentation; added mass"
+
+
+def test_switched_off_names_the_runs_that_switch_a_model_on(tmp_path):
+    paths = build_data_root(tmp_path)
+    fv = paths["t19"] / "20rev-asm" / "system" / "fvOptions"
+    fv.write_text(fv.read_text().replace("        dynamicStall\n", "        rotationalAugmentation\n        {\n"
+                                         "            active on;\n        }\n        dynamicStall\n"), encoding="utf-8")
+    out = tmp_path / "out"
+    assert run_tool(paths, out).returncode == 0
+    assert configuration(out)["switched off"] == (
+        'dynamic stall; rotational augmentation (on only in the run "ASM, D&S tip, 20 rev"); added mass')
+
+
+def test_epsilon_over_chord_stations_follow_the_blade_file(built):
+    eps = 2 * (PERIOD / 8) * OMEGA * R / 0.95             # m_f = 1, the t19 fixture's 8 rows per revolution
+    width = configuration(built["out"])["projection width"]
+    # synthetic blade: r/R 0.1..0.8, chord 5 - 0.4 i; the r/R 0.88 station coincides with the tip and is skipped
+    assert width.endswith(f"; epsilon/c = {eps / 5.0:.2f} at the maximum chord (r/R 0.10), {eps / 3.4:.2f} at "
+                          f"mid-span (r/R 0.50), {eps / 2.2:.1f} at the tip chord")
+    config = json.loads((built["out"] / "summary.json").read_text())["configuration"]["iea"]
+    assert config["epsilon_over_chord_at"] == pytest.approx(
+        {"max_chord": eps / 5.0, "mid_span": eps / 3.4, "r088": eps / 2.2, "tip": eps / 2.2})
+    assert config["chord_over_h_at"]["max_chord"] == pytest.approx(5.0 / (eps / 2))
+    assert config["r_over_R_at"] == pytest.approx({"max_chord": 0.1, "mid_span": 0.5, "r088": 0.8, "tip": 0.8})
+
+
+def test_timestep_caption_names_the_revolutions_of_each_arm(tmp_path):
+    paths = build_data_root(tmp_path)
+    m3 = paths["root"] / "runs" / "iea15mw-screen-m3-l2"
+    n = 160
+    history(m3 / "postProcessing" / "turbines" / "159.6232",
+            [(r, 2 * n, 0.49 + 0.02 * 0.5 ** (r - 20), 0.78, 0.06) for r in range(21, 25)])
+    out = tmp_path / "out"
+    assert run_tool(paths, out).returncode == 0
+    caption = (out / "timestep_check.md").read_text(encoding="utf-8").splitlines()[0]
+    assert "the dt arm is the mean of its revolution 20 alone while the dt/2 arm is the mean of revolutions 23-24" in caption
+    assert {r["arm"]: r["revolutions"] for r in table(out, "timestep_check")}["dt/2 = 0.00935 s"] == "23-24"

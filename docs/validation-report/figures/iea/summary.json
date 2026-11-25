@@ -289,6 +289,12 @@
         "49": 0.2673637996634531,
         "6": 2.9624078666430593
       },
+      "chord_over_h_at": {
+        "max_chord": 3.082617357013049,
+        "mid_span": 2.250069964215215,
+        "r088": 1.2747463379266755,
+        "tip": 0.2673637996634531
+      },
       "chord_over_h_max": 3.082617357013049,
       "dt_rule": 0.95,
       "dt_s": 0.01869999999999994,
@@ -303,12 +309,50 @@
         "49": 7.480444258039123,
         "6": 0.6751264815760699
       },
+      "epsilon_over_chord_at": {
+        "max_chord": 0.6487993053857102,
+        "mid_span": 0.8888612495645507,
+        "r088": 1.5689395925254594,
+        "tip": 7.480444258039123
+      },
+      "epsilon_over_chord_stations": [
+        {
+          "epsilon_over_chord": 0.6487993053857102,
+          "index": 10,
+          "r_over_R": 0.2302020091,
+          "station": "maximum chord"
+        },
+        {
+          "epsilon_over_chord": 0.8888612495645507,
+          "index": 24,
+          "r_over_R": 0.5065395462,
+          "station": "mid-span"
+        },
+        {
+          "epsilon_over_chord": 1.5689395925254594,
+          "index": 43,
+          "r_over_R": 0.8815690609,
+          "station": "r/R 0.88"
+        },
+        {
+          "epsilon_over_chord": 7.480444258039123,
+          "index": 49,
+          "r_over_R": 0.9999994339,
+          "station": "tip chord"
+        }
+      ],
       "glauert_root": "on",
       "glauert_tip": "off",
       "h_m": 1.8701110645097807,
       "mesh_factor": 1.0,
       "near_tip": false,
       "quarter_chord_max_m": 1.44120920675,
+      "r_over_R_at": {
+        "max_chord": 0.2302020091,
+        "mid_span": 0.5065395462,
+        "r088": 0.8815690609,
+        "tip": 0.9999994339
+      },
       "rotational_augmentation": "off",
       "run": "t19_alm",
       "sampling_points": 16,

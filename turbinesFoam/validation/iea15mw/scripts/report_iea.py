@@ -260,15 +260,45 @@ def keyword(text: str, name: str):
     return match.group(1) if match else None
 
 
+def vector(text: str, name: str):
+    match = re.search(rf"^\s*{re.escape(name)}\s+\(([^)]*)\)\s*;", text, re.MULTILINE)
+    if not match:
+        return None
+    try:
+        values = [float(v) for v in match.group(1).split()]
+    except ValueError:
+        return None
+    return values if len(values) == 3 else None
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def parse_case_dicts(run_dir: Path) -> dict:
+    """Solver, turbulence model and inlet condition the run was rendered with."""
+    turbulence = read_text(run_dir / "constant" / "turbulenceProperties") or read_text(
+        run_dir / "constant" / "momentumTransport")
+    simulation = keyword(turbulence, "simulationType")
+    model = keyword(block(turbulence, simulation), f"{simulation}Model") if simulation in ("RAS", "LES") else None
+    velocity = read_text(run_dir / "0.org" / "U") or read_text(run_dir / "0" / "U")
+    inlet = block(velocity, "inlet")
+    return {"application": keyword(read_text(run_dir / "system" / "controlDict"), "application"),
+            "simulationType": simulation, "turbulenceModel": model,
+            "inletType": keyword(inlet, "type"),
+            "inletUniform": bool(re.search(r"^\s*value\s+uniform\b", inlet, re.MULTILINE))}
+
+
 def parse_config(run_dir: Path) -> dict:
-    """Model switches the run was actually rendered with (read from its fvOptions)."""
+    """Model switches the run was actually rendered with (read from its fvOptions and case dictionaries)."""
     path = run_dir / "system" / "fvOptions"
     if not path.is_file():
         return {}
     text = path.read_text(encoding="utf-8", errors="replace")
     end = block(text, "endEffects")
     tip = block(text, "tipCorrection")
-    return {
+    tower = block(text, "tower")
+    return parse_case_dicts(run_dir) | {
         "elementType": keyword(text, "elementType"),
         "nElements": keyword(text, "nElements"),
         "nChordwise": keyword(text, "nChordwise"),
@@ -283,7 +313,64 @@ def parse_config(run_dir: Path) -> dict:
         "rotationalAugmentation": keyword(block(text, "rotationalAugmentation"),
                                           "active"),
         "dynamicStall": keyword(block(text, "dynamicStall"), "active"),
+        "addedMass": keyword(text, "addedMass"),
+        "tower": keyword(tower, "nElements") is not None,
+        "towerInTotalDrag": keyword(tower, "includeInTotalDrag"),
+        "nacelle": bool(block(text, "nacelle")),
+        "axis": vector(text, "axis"),
+        "verticalDirection": vector(text, "verticalDirection"),
+        "freeStreamVelocity": vector(text, "freeStreamVelocity"),
     }
+
+
+SWITCH_ON = ("on", "true", "yes", "1")
+
+
+def angle_deg(a, b) -> float:
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(x * x for x in b))
+    return math.degrees(math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(a, b)) / norm))))
+
+
+def solver_inflow_label(cfg: dict) -> str:
+    """'solver and inflow' cell of the configuration table, from the parsed case dictionaries."""
+    regime = {"RAS": "URANS", "LES": "LES", "laminar": "laminar"}.get(cfg.get("simulationType"), "n/a")
+    solver = ", ".join(x for x in (cfg.get("application") or "n/a", regime, cfg.get("turbulenceModel")) if x)
+    if cfg.get("inletType") == "fixedValue" and cfg.get("inletUniform"):
+        inflow = ["uniform steady inflow", "no shear"]
+    else:
+        inflow = [f"inlet {cfg.get('inletType') or 'n/a'}"]
+    axis, up, wind = cfg.get("axis"), cfg.get("verticalDirection"), cfg.get("freeStreamVelocity")
+    if axis and up and wind:
+        tilt = 90.0 - angle_deg(axis, up)
+        inflow.append(f"rotor tilt {abs(tilt):.1f} deg" if abs(tilt) > 0.05 else "no tilt")
+        dot = sum(x * y for x, y in zip(up, up))
+        flat = [[v - sum(p * q for p, q in zip(vec, up)) / dot * u for v, u in zip(vec, up)] for vec in (axis, wind)]
+        yaw = angle_deg(*flat)
+        inflow.append(f"yaw {yaw:.1f} deg" if yaw > 0.05 else "no yaw")
+    else:
+        inflow.append("tilt and yaw n/a")
+    parts = [solver, ", ".join(inflow)]
+    bodies = []
+    if cfg.get("tower"):
+        excluded = " (excluded from the rotor thrust)" if cfg.get("towerInTotalDrag") in ("false", "off", "no") else ""
+        bodies.append(f"tower as an actuator line{excluded}")
+    else:
+        bodies.append("no tower")
+    bodies.append("nacelle on" if cfg.get("nacelle") else "no nacelle")
+    return "; ".join(parts + [", ".join(bodies)])
+
+
+def switched_off_label(headline: dict, others) -> str:
+    """Unsteady-aerofoil models off in the headline run; ``others`` is ((label, cfg), ...) of the other runs."""
+    models = (("dynamic stall", "dynamicStall"), ("rotational augmentation", "rotationalAugmentation"),
+              ("added mass", "addedMass"))
+    cells = []
+    for name, key in models:
+        if str(headline.get(key)).lower() in SWITCH_ON:
+            continue
+        on = [label for label, cfg in others if str(cfg.get(key)).lower() in SWITCH_ON]
+        cells.append(name + (" (on only in " + ", ".join(f'the run "{x}"' for x in on) + ")" if on else ""))
+    return "; ".join(cells) or "none"
 
 
 def tip_label(cfg: dict) -> str:
@@ -818,8 +905,8 @@ def step_timestep(ctx: Context):
     asym = pct(b["asymptote"], a["asymptote"]) if a["asymptote"] and b["asymptote"] else None
     rows.append(("difference dt/2 over dt [%]", "", fmt(direct, 2, True), "", fmt(asym, 2, True)))
     ctx.table("timestep_check", "Time-step check on mesh M3 (ALM, Glauert tip; screening: one mesh, one pair "
-              "of time steps, the dt arm is the mean of its revolution 20 alone while the dt/2 arm is the "
-              "mean of revolutions 24-25)",
+              f"of time steps, the dt arm is the mean of its revolution {a['revs'][1]} alone while the dt/2 arm is "
+              f"the mean of revolutions {b['revs'][0]}-{b['revs'][1]})",
               ("arm", "revolutions", "C_P, mean of revs", "drift δ_n [%/rev]", "C_P asymptote (Aitken)"), rows)
     ctx.summary["timestep"] = {"cp_dt": a["cp"], "cp_half": b["cp"], "direct_pct": direct,
                                "asymptote_dt": a["asymptote"], "asymptote_half": b["asymptote"],
@@ -1108,6 +1195,19 @@ def step_configuration(ctx: Context):
                        7 * len(rows) // 8, len(rows) - 1})
         summary["quarter_chord_max_m"] = max(chord) / 4.0
         summary["epsilon_over_chord"] = {str(i): epsilon / chord[i] for i in keep}
+        radius = [float(r["r_over_R"]) for r in rows]
+        tip = len(rows) - 1
+        nearest = lambda target: min(range(len(rows)), key=lambda i: abs(radius[i] - target))  # noqa: E731
+        stations = [("maximum chord", chord.index(max(chord))), ("mid-span", nearest(0.5)),
+                    ("r/R 0.88", nearest(0.88)), ("tip chord", tip)]
+        summary["epsilon_over_chord_stations"] = [
+            {"station": name, "index": i, "r_over_R": radius[i], "epsilon_over_chord": epsilon / chord[i]}
+            for name, i in stations if name == "tip chord" or i != tip]
+        # station-keyed values for the report prose (the index-keyed dicts above depend on the blade file)
+        named = dict(zip(("max_chord", "mid_span", "r088", "tip"), (i for _, i in stations)))
+        summary["epsilon_over_chord_at"] = {k: epsilon / chord[i] for k, i in named.items()}
+        summary["chord_over_h_at"] = {k: chord[i] / h for k, i in named.items()}
+        summary["r_over_R_at"] = {k: radius[i] for k, i in named.items()}
         summary["chord_over_h"] = {str(i): chord[i] / h for i in keep}
         summary["chord_over_h_max"] = max(chord) / h
         ctx.table("epsilon_ratio", "Projection width of the IEA runs against the local chord: epsilon = 2 m_f h "
@@ -1139,10 +1239,16 @@ def configuration_table(ctx: Context, store, summary):
         width = (f"epsilon = 2 m_f h with m_f = {summary['mesh_factor']:g} and h = {summary['h_m']:.2f} m the finest "
                  f"cell: {summary['epsilon_m']:.2f} m for ALM and ASM; the chord branch c/4 (at most "
                  f"{summary['quarter_chord_max_m']:.2f} m) is smaller everywhere")
-        ratios = summary.get("epsilon_over_chord", {})
-        if {"12", "25", "43", "49"} <= set(ratios):
-            width += (f"; epsilon/c = {ratios['12']:.2f} at the maximum chord, {ratios['25']:.2f} at mid-span, "
-                      f"{ratios['43']:.2f} at r/R 0.88, {ratios['49']:.1f} at the tip chord")
+        ratios = []
+        for s in summary.get("epsilon_over_chord_stations", []):
+            value = f"{s['epsilon_over_chord']:.1f}" if s["station"] == "tip chord" else f"{s['epsilon_over_chord']:.2f}"
+            where = (f"at r/R {s['r_over_R']:.2f}" if s["station"] == "r/R 0.88" else
+                     f"at the {s['station']}" if s["station"] in ("maximum chord", "tip chord") else f"at {s['station']}")
+            if s["station"] in ("maximum chord", "mid-span"):
+                where += f" (r/R {s['r_over_R']:.2f})"
+            ratios.append(f"{value} {where}")
+        if ratios:
+            width += "; epsilon/c = " + ", ".join(ratios)
     step = "n/a"
     if summary.get("dt_s"):
         step = (f"fixed dt = {summary['dt_s']:.4f} s from the platform rule dt = {summary['dt_rule']:.2f} x finest "
@@ -1156,6 +1262,8 @@ def configuration_table(ctx: Context, store, summary):
         first, final = store["t19_alm"]["revs"]
         total = store["t19_alm"]["revs_complete"].split("-")[1]
         averaging = f"mean of the last {final - first + 1} revolutions (revs {first}-{final} of {total})"
+    headline = store[summary["run"]]["config"]
+    others = [(RUNS[k].label, v["config"]) for k, v in store.items() if k != summary["run"] and k in RUNS]
     ref = PHASE_VI_DEFINITION
     rows = [("velocity sampling", sampling, ref["velocity sampling"]),
             ("tip and root treatment", "; ".join(arms) or "n/a", ref["tip and root treatment"]),
@@ -1163,12 +1271,9 @@ def configuration_table(ctx: Context, store, summary):
             ("projection width", width, ref["projection width"]),
             ("time step", step, ref["time step"]),
             ("mesh", mesh, ref["mesh"]),
-            ("solver and inflow", "pimpleFoam, URANS, kOmegaSST; uniform steady inflow, no shear, no tilt, no yaw; "
-             "tower as an actuator line (excluded from the rotor thrust), no nacelle in the headline runs",
-             ref["solver and inflow"]),
+            ("solver and inflow", solver_inflow_label(headline), ref["solver and inflow"]),
             ("averaging", averaging, ref["averaging"]),
-            ("switched off", "dynamic stall; rotational augmentation (on only in one sensitivity run)",
-             ref["switched off"])]
+            ("switched off", switched_off_label(headline, others), ref["switched off"])]
     ctx.table("iea_configuration", "The IEA configuration against the production definition. IEA column: read "
               "from the rendered case dictionaries and the time step of the runs; Phase VI column: quoted from "
               "§1.2 and §2.3 of the report",

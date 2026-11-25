@@ -45,7 +45,7 @@ The regime of each Phase VI wind speed is the flow state (attached 5–7 m/s, tr
 | **Projection width** | the only study (early definition, 4 revolutions, not converged) moves the power error by 7.6 pp between $\epsilon/h$ = 1 and 8, as much as the model differences interpreted in §2.8.2; it is the main numerical uncertainty | §2.8.1, Table 2.17 |
 | **Averaging window** | changing the window from revolutions 4–12 to 12–20 moves the power error by 0.3–1.7 pp; the largest per-revolution spread of $C_P$ in the production window is 0.13 % (criterion 1 %); no time histories remain to re-examine the discard of 12 revolutions | §2.3.3, Tables 2.6, 2.8 |
 | **IEA: screening, not convergence** | four meshes at revolution 4 that are not one family, $C_P$ steps −2.59, −0.95, −0.29 % mesh to mesh; one time-step pair on one mesh (−0.35 % direct, −0.19 % in the Aitken asymptote, against a 0.3 % criterion); drift −0.071 %/rev at revolution 20, level 0.4 % above its asymptote (0.5637 against 0.5613); no mesh finer than M3 | §3.3, Tables 3.5, 3.6 |
-| **IEA configuration differs from the production definition** | ring sampling (16 points, radius 12.3 m = 3.3 $\epsilon$), no near-tip correction, $\epsilon/c$ = 0.66 at the maximum chord and 7.5 at the tip chord, chord of 3.1 cells at most and 1.3 cells at r/R 0.88 | §3.2.3, Table 3.2 |
+| **IEA configuration differs from the production definition** | ring sampling (16 points, radius 12.3 m = 3.3 $\epsilon$), no near-tip correction, $\epsilon/c$ = 0.65 at the maximum chord and 7.5 at the tip chord, chord of 3.1 cells at most and 1.3 cells at r/R 0.88 | §3.2.3, Table 3.2 |
 | **IEA-22** | one mesh, one run, no tip variants, no time-step study | §3.7 |
 
 ### 4.2.3 Evidence and references
