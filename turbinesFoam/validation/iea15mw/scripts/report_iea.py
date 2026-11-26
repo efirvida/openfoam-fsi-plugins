@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Figures and tables of the IEA 15-240-RWT / IEA 22-280-RWT report section.
+"""Figures and tables of the IEA 15-240-RWT / IEA 22-280-RWT / IEA 3.4-130-RWT report section.
 
 Builds, from retained run outputs and committed reference stores, every figure
 (PNG) and table (Markdown + CSV) quoted in
@@ -15,6 +15,7 @@ Usage:
         --out docs/validation-report/figures/iea/
     report_iea.py --data-root DIR --out DIR --t19-root DIR --iea22-root DIR
     report_iea.py --data-root DIR --out DIR --store FILE
+    report_iea.py --data-root DIR --out DIR --iea22-root DIR --iea34-root DIR --v14-iea15 DIR
 
 Inputs under ``--data-root`` (read-only; the generator never writes there):
 
@@ -32,6 +33,19 @@ ALM/ASM pair; ``--iea22-root`` (default ``<data-root>/../iea22mw``) holds the
 IEA-22 analysis files and, under ``--iea22-runs`` (default ``<iea22-root>/runs``),
 the ALM run and the OpenFAST metrics.  A dataset that is not on disk is reported
 in ``data_availability.md`` and skipped; no number is ever substituted.
+
+Multi-geometry check (validation report T17, S10): the v1.4 cases of the three rotors, ALM and ASM, ring and point
+velocity sampling, 20 revolutions each, are read from ``--v14-iea15`` (default ``<data-root>/runs-v14``;
+``20rev-{alm,asm}-v14`` and ``20rev-{alm,asm}-point-v14``), ``--v14-iea22`` (default ``<iea22-root>/runs-v14``) and
+``--v14-iea34`` (default ``<iea34-root>/runs-v14``; ``--iea34-root`` defaults to ``<data-root>/../iea34mw``,
+``--iea34-runs`` to ``<iea34-root>/runs``, where the OLAF reference ``iea34mw-olaf-dp/metrics.json`` is read);
+the last two are ``20rev-{alm,asm}-{ring,point}``.  Each rotor is compared with its own numerical references at its
+operating point (OpenFAST BEM and OLAF, CCBlade, WISDEM; the 15 MW ones are those of ``--data-root``).  The step
+writes ``multigeom_{rotor,references,contrasts,convergence,cases}`` and Fig. ``fig13_multigeom_rev_history`` /
+``fig14_multigeom_rotor``, and the ``multigeom`` key of ``summary.json``.  A case that has not reached 20 revolutions
+is *pending* and a case that is not on disk is *missing*: neither carries a number, and a plain rerun after the case
+finishes fills it in.  With none of the three v1.4 directories on disk the step does not run and every other output
+is unchanged.  An explicit ``--v14-*`` that is not a directory is an input error (exit 2).
 
 Output: ``<out>/*.png``, ``<out>/*.md``, ``<out>/*.csv`` and ``<out>/summary.json``
 (every scalar quoted by the report).  The asm-mesh arm is out of scope and is
@@ -202,6 +216,13 @@ class Context:
                            else self.data_root.parent / "iea22mw")
         self.iea22_runs = (Path(args.iea22_runs) if args.iea22_runs
                            else self.iea22_root / "runs")
+        self.iea34_root = (Path(args.iea34_root) if args.iea34_root
+                           else self.data_root.parent / "iea34mw")
+        self.iea34_runs = (Path(args.iea34_runs) if args.iea34_runs
+                           else self.iea34_root / "runs")
+        self.v14 = {"iea15": Path(args.v14_iea15) if args.v14_iea15 else self.data_root / "runs-v14",
+                    "iea22": Path(args.v14_iea22) if args.v14_iea22 else self.iea22_root / "runs-v14",
+                    "iea34": Path(args.v14_iea34) if args.v14_iea34 else self.iea34_root / "runs-v14"}
         self.store = (Path(args.store) if args.store
                       else self.data_root / "analysis" / "spanwise-references.csv")
         self.revs = args.revs
@@ -1233,7 +1254,7 @@ def configuration_table(ctx: Context, store, summary):
         sampling += "; ASM: chord strips (the ring is not used)"
     arms = [f"{name}: {tip_label(store[key]['config'])}" for name, key in
             (("D&S arms", "t19_alm"), ("Glauert arms", "m3")) if key in store]
-    near = "F_Cl on" if summary["near_tip"] else "none (runs with it pending)"
+    near = "F_Cl on" if summary["near_tip"] else "none (the production-definition cases of Section 3.7.2 have it)"
     width = "n/a"
     if "epsilon_m" in summary:
         width = (f"epsilon = 2 m_f h with m_f = {summary['mesh_factor']:g} and h = {summary['h_m']:.2f} m the finest "
@@ -1785,6 +1806,384 @@ def step_iea22(ctx: Context):
     ctx.summary["iea22"] = summary
 
 
+# ------------------------------------------------------- step: v1.4 multi-geometry (T17, S10)
+#: A v1.4 case is 20 revolutions from a fresh start (L13); a case whose last row is short of this angle by
+#: more than ``MG_ANGLE_TOL`` is still running (or was cut) and is *pending*, never a result.
+MG_REVS = 20
+MG_ANGLE_TOL = 1e-3
+MG_MODELS = ("alm", "asm")
+MG_SAMPLING = ("ring", "point")
+#: quantity (summary name, label in tables)
+MG_QUANTITIES = (("cp", "C_P"), ("ct", "C_T"))
+
+
+@dataclass(frozen=True)
+class Geometry:
+    tag: str
+    label: str
+    dirs: dict            # sampling -> run-directory template ({m} = alm / asm)
+
+
+#: The three rotors of the multi-geometry check, in table order.  The 15 MW pair was run first and keeps its names.
+GEOMETRIES = (
+    Geometry("iea34", "IEA 3.4 MW", {"ring": "20rev-{m}-ring", "point": "20rev-{m}-point"}),
+    Geometry("iea15", "IEA 15 MW", {"ring": "20rev-{m}-v14", "point": "20rev-{m}-point-v14"}),
+    Geometry("iea22", "IEA 22 MW", {"ring": "20rev-{m}-ring", "point": "20rev-{m}-point"}),
+)
+MG_CONTRASTS = (
+    ("alm_point_over_ring", "ALM: point over ring", ("alm", "point"), ("alm", "ring")),
+    ("asm_point_over_ring", "ASM: point over ring", ("asm", "point"), ("asm", "ring")),
+    ("asm_over_alm_ring", "ASM over ALM, ring sampling", ("asm", "ring"), ("alm", "ring")),
+    ("asm_over_alm_point", "ASM over ALM, point sampling", ("asm", "point"), ("alm", "point")),
+)
+MG_CLASSES = (("olaf", "OLAF"), ("bem", "BEM"))
+MG_CLASS_NAMES = {"olaf": "OLAF", "bem": "BEM-class"}
+
+
+def case_name(model, sampling):
+    return f"{model}_{sampling}"
+
+
+def case_label(rot: Geometry, model, sampling):
+    return f"{rot.label}, {model.upper()}, {sampling} sampling"
+
+
+def rotor_params(run_dir: Path):
+    """R, V, TSR and the rotor speed a case was rendered with (from its fvOptions; None if unreadable)."""
+    text = read_text(run_dir / "system" / "fvOptions")
+    vec = vector(text, "freeStreamVelocity")
+    try:
+        radius, tsr = float(keyword(text, "rotorRadius")), float(keyword(text, "tipSpeedRatio"))
+    except (TypeError, ValueError):
+        return None
+    if not vec or radius <= 0.0:
+        return None
+    speed = math.sqrt(sum(x * x for x in vec))
+    if speed <= 0.0:
+        return None
+    return {"R": radius, "V": speed, "tsr": tsr, "rpm": tsr * speed / radius * 30.0 / math.pi}
+
+
+def read_mg_case(ctx: Context, rot: Geometry, model, sampling):
+    """One case: status ``complete`` / ``pending`` / ``missing`` and, when complete, its rotor-level result."""
+    name = rot.dirs[sampling].format(m=model)
+    path = ctx.v14[rot.tag] / name
+    label = case_label(rot, model, sampling)
+    case = {"status": "missing", "dir": name, "label": label}
+    if not (path / "postProcessing" / "turbines").is_dir():
+        ctx.note(label, path, "missing", "directory or postProcessing/turbines not on disk")
+        return case, None
+    case["rotor"] = rotor_params(path)
+    try:
+        table, rows = rev_table(path)
+    except FileNotFoundError:
+        table, rows = [], []
+    max_angle = max((r["angle_deg"] for r in rows), default=0.0)
+    case["revs_done"] = int(max_angle / 360.0 + 1e-9)
+    plat = plateau(table, ctx.revs)
+    if max_angle < 360.0 * MG_REVS * (1.0 - MG_ANGLE_TOL) or plat is None:
+        case["status"] = "pending"
+        ctx.note(label, path, "pending", f"{case['revs_done']} of {MG_REVS} revolutions complete")
+        return case, None
+    done = [e["rev"] for e in table if not e["partial"]]
+    rotor = case["rotor"]
+    case["status"] = "complete"
+    case["revs_done"] = done[-1]
+    case["revs_complete"] = f"{done[0]}-{done[-1]}"
+    case |= {k: v for k, v in plat.items() if k != "revs"} | {"revs": list(plat["revs"])}
+    dt = step_dt(rows)
+    case["dt_s"] = dt
+    if rotor:
+        q_dyn = 0.5 * RHO * math.pi * rotor["R"] ** 2 * rotor["V"] ** 2
+        case["P_MW"], case["T_MN"] = plat["cp"] * q_dyn * rotor["V"] / 1e6, plat["ct"] * q_dyn / 1e6
+        case["steps_per_rev"] = round(60.0 / rotor["rpm"] / dt) if dt else None
+    ctx.note(label, path, "found", f"revs {case['revs_complete']} complete")
+    return case, [(e["rev"], e["cp"]) for e in table if not e["partial"]]
+
+
+def mg_metrics_entries(ctx: Context, rot: Geometry, path: Path, klass, label):
+    """Reference entries of an OpenFAST ``metrics.json`` (BEM or OLAF): AeroDyn-reported and loads-based."""
+    if not path.is_file():
+        ctx.note(f"{rot.label} {label} metrics", path, "missing")
+        return []
+    ctx.note(f"{rot.label} {label} metrics", path, "found")
+    metrics = json.loads(path.read_text(encoding="utf-8"))
+    base = {"klass": klass, "label": label, "v": metrics.get("U"), "rpm": metrics.get("rpm")}
+    out = []
+    if metrics.get("cp_ad") is not None and math.isfinite(metrics["cp_ad"]):
+        out.append(base | {"provenance": "reported", "cp": metrics["cp_ad"], "ct": metrics["ct_ad"]})
+    out.append(base | {"provenance": "from rotor loads", "cp": metrics["cp"], "ct": metrics["ct"]})
+    return out
+
+
+def mg_reference_entries(ctx: Context, rot: Geometry):
+    """Every numerical reference value of a rotor, with its provenance (no constant is typed here)."""
+    entries = []
+    if rot.tag == "iea15":
+        refs = ctx.cache.get("refs", {})
+        for name in INTERVAL_ORDER:
+            ref = refs.get(name)
+            if not ref:
+                continue
+            klass = "olaf" if name in ("olaf", "olaf_int") else "bem"
+            base = {"klass": klass, "label": ref["label"], "v": ref["v"], "rpm": ref["rpm"],
+                    "flag": ref.get("same_operating_point")}
+            entries.append(base | {"provenance": "force-integrated" if name == "olaf_int" else "reported",
+                                   "cp": ref["cp"], "ct": ref["ct"]})
+            if ref.get("cp_from_torque") is not None:
+                entries.append(base | {"provenance": "from shaft loads", "cp": ref["cp_from_torque"],
+                                       "ct": ref["ct_from_thrust"]})
+        return entries
+    if rot.tag == "iea22":
+        root, runs = ctx.iea22_root, ctx.iea22_runs
+        olaf_path = runs / "iea22mw-olaf-dp" / "metrics.json"
+    else:
+        root, runs = ctx.iea34_root, ctx.iea34_runs
+        olaf_path = runs / "iea34mw-olaf-dp" / "metrics.json"
+    entries += mg_metrics_entries(ctx, rot, olaf_path, "olaf", "OLAF (free vortex wake)")
+    entries += mg_metrics_entries(ctx, rot, root / "analysis" / "bem-rated-metrics.json", "bem", "OpenFAST BEM")
+    if rot.tag == "iea34":
+        ccblade = root / "analysis" / "ccblade-rated.json"
+        if ccblade.is_file():
+            ctx.note(f"{rot.label} CCBlade table", ccblade, "found")
+            data = json.loads(ccblade.read_text(encoding="utf-8"))
+            base = {"klass": "bem", "label": "CCBlade BEM", "v": data.get("wind_speed_ms"),
+                    "rpm": data.get("rotor_speed_rpm")}
+            for field, provenance in (("published", "published (its own area)"), ("on_package_area", "on pi R^2")):
+                if field in data:
+                    entries.append(base | {"provenance": provenance, "cp": data[field]["cp"], "ct": data[field]["ct"]})
+        else:
+            ctx.note(f"{rot.label} CCBlade table", ccblade, "missing")
+    return entries
+
+
+def mg_same_point(entry, rotor):
+    """True when the reference is at the CFD operating point (None: it cannot be told)."""
+    if rotor and entry.get("v") is not None and entry.get("rpm") is not None:
+        return abs(entry["v"] - rotor["V"]) < 1e-3 and abs(entry["rpm"] - rotor["rpm"]) < 1e-3
+    return entry.get("flag")
+
+
+def mg_interval(entries, klass, qty):
+    """Lowest and highest value of the used references of one class (None if there is none)."""
+    used = [e for e in entries if e["klass"] == klass and e["used"]]
+    if not used:
+        return None
+    lo, hi = min(used, key=lambda e: e[qty]), max(used, key=lambda e: e[qty])
+    return {"lo": lo[qty], "hi": hi[qty], "lo_reference": f"{lo['label']}, {lo['provenance']}",
+            "hi_reference": f"{hi['label']}, {hi['provenance']}"}
+
+
+def mg_deviation(case, intervals, entry):
+    """Percent over the top and the bottom of each reference interval and the position; returns the table cells."""
+    texts = {}
+    for klass, tag in MG_CLASSES:
+        for qty, name in MG_QUANTITIES:
+            interval = intervals.get(klass, {}).get(qty)
+            if interval is None:
+                texts[f"{name} vs {tag} [%]"] = "n/a"
+                continue
+            value = case[qty]
+            entry[f"{qty}_vs_{klass}_top_pct"] = pct(value, interval["hi"])
+            entry[f"{qty}_vs_{klass}_bottom_pct"] = pct(value, interval["lo"])
+            if qty == "cp":
+                entry[f"cp_position_{klass}"] = interval_position(value, interval["lo"], interval["hi"])
+                if klass == "olaf":
+                    entry["cp_position"] = entry["cp_position_olaf"]
+            texts[f"{name} vs {tag} [%]"] = interval_text(value, interval["lo"], interval["hi"])
+    return texts
+
+
+def step_multigeom(ctx: Context):
+    """The v1.4 multi-geometry check: IEA 3.4 / 15 / 22 MW, ALM and ASM, ring and point sampling, 20 revolutions.
+
+    Rotor-level only (the v1.4 cases write no element files).  Each rotor is compared with its own numerical
+    references; a reference is an interval (reported, loads-based and force-integrated values do not close), as
+    in the 15 MW comparison.  A case that has not finished is *pending* and a case that is not on disk is
+    *missing*: neither carries a number, and a plain rerun after the case finishes fills it in.
+    """
+    if not any(path.is_dir() for path in ctx.v14.values()):
+        return                                           # no v1.4 data root at all: nothing to report
+    ident = ("turbine", "model", "sampling")
+    rotor_rows, ref_rows, conv_rows, case_rows, contrast_rows = [], [], [], [], []
+    summary: dict = {"required_revs": MG_REVS, "window_revs": ctx.revs}
+    series, intervals_by_rot = {}, {}
+    counts = {"complete": 0, "pending": 0, "missing": 0}
+    pending = []
+    cos3 = ctx.summary.get("reference_setup", {}).get("cos3_tilt")
+    olaf_reported = ctx.cache.get("refs", {}).get("olaf")
+    for rot in GEOMETRIES:
+        cases, rotor = {}, None
+        for model in MG_MODELS:
+            for sampling in MG_SAMPLING:
+                case, rev_series = read_mg_case(ctx, rot, model, sampling)
+                cases[(model, sampling)] = case
+                rotor = rotor or case.get("rotor")
+                series[(rot.tag, model, sampling)] = rev_series
+        entries = mg_reference_entries(ctx, rot)
+        for e in entries:
+            e["same"] = mg_same_point(e, rotor)
+            e["used"] = bool(e["same"])
+        intervals = {klass: {qty: mg_interval(entries, klass, qty) for qty, _ in MG_QUANTITIES}
+                     for klass, _ in MG_CLASSES}
+        intervals_by_rot[rot.tag] = intervals
+        for e in entries:
+            point = ("same as CFD" if e["same"] else
+                     "not comparable" if e["same"] is None else f"{e['v']:g} m/s / {e['rpm']:g} rpm (not the CFD point)")
+            ref_rows.append((rot.label, e["label"], e["provenance"], fmt(e["v"], 3), fmt(e["rpm"], 3),
+                             fmt(e["cp"]), fmt(e["ct"]), MG_CLASS_NAMES[e["klass"]], point,
+                             "yes" if e["used"] else "no"))
+        entry_rot = {"rotor": rotor,
+                     "references": {klass: {qty: iv for qty, iv in by.items() if iv}
+                                    for klass, by in intervals.items()},
+                     "cases": {}}
+        for model in MG_MODELS:
+            for sampling in MG_SAMPLING:
+                case = cases[(model, sampling)]
+                name = case_name(model, sampling)
+                base = (rot.label, model.upper(), sampling)
+                counts[case["status"]] += 1
+                progress = f"{case.get('revs_done', 0)} of {MG_REVS}"
+                case_rows.append(base + (case["dir"], case["status"],
+                                         case.get("revs_complete", progress if case["status"] == "pending" else "n/a")))
+                entry = {k: v for k, v in case.items() if k not in ("rotor", "label")}
+                entry_rot["cases"][name] = entry
+                if case["status"] != "complete":
+                    text = "pending" if case["status"] == "pending" else "not on disk"
+                    if case["status"] == "pending":
+                        pending.append(f"{rot.tag}/{name}")
+                    rotor_rows.append(base + (text,) * 8)
+                    conv_rows.append(base + ((f"pending ({progress} rev)" if case["status"] == "pending" else text),)
+                                     + (text,) * 6)
+                    continue
+                texts = mg_deviation(case, intervals, entry)
+                if rot.tag == "iea15" and cos3 and olaf_reported:
+                    entry["cp_tilt_adjusted_vs_olaf_pct"] = pct(case["cp"] * cos3, olaf_reported["cp"])
+                earlier = ctx.cache.get("long", {}).get(f"t19_{model}") if (rot.tag, sampling) == ("iea15", "ring") else None
+                if earlier:                                  # the ring pair of the IEA configuration, before the near-tip option
+                    entry["cp_vs_t19_pct"] = pct(case["cp"], earlier["cp"])
+                    entry["ct_vs_t19_pct"] = pct(case["ct"], earlier["ct"])
+                rotor_rows.append(base + (fmt(case["cp"]), fmt(case.get("P_MW"), 2), fmt(case["ct"]),
+                                          fmt(case.get("T_MN"), 3), texts["C_P vs OLAF [%]"],
+                                          texts["C_T vs OLAF [%]"], texts["C_P vs BEM [%]"], texts["C_T vs BEM [%]"]))
+                conv_rows.append(base + (case["revs_complete"], f"{case['revs'][0]}-{case['revs'][1]}",
+                                         fmt(case["drift_pct_per_rev"], 3, True), fmt(case["asymptote"]),
+                                         fmt(case["asymptote_gap_pct"], 2, True) if case["asymptote"] else "n/a",
+                                         fmt(case["dt_s"], 5), case.get("steps_per_rev", "n/a")))
+        contrasts = {}
+        for cname, title, (m_num, s_num), (m_den, s_den) in MG_CONTRASTS:
+            num, den = cases[(m_num, s_num)], cases[(m_den, s_den)]
+            states = {num["status"], den["status"]}
+            if states == {"complete"}:
+                values = {f"{qty}_pct": pct(num[qty], den[qty]) for qty, _ in MG_QUANTITIES}
+                contrasts[cname] = values
+                contrast_rows.append((rot.label, title, fmt(values["cp_pct"], 2, True), fmt(values["ct_pct"], 2, True)))
+            else:
+                text = "pending" if "pending" in states else "not on disk"
+                contrast_rows.append((rot.label, title, text, text))
+        entry_rot["contrasts"] = contrasts
+        summary[rot.tag] = entry_rot
+    summary.update(n_cases=sum(counts.values()), n_complete=counts["complete"], n_pending=counts["pending"],
+                   n_missing=counts["missing"], pending=pending)
+    ctx.summary["multigeom"] = summary
+    ctx.table("multigeom_rotor",
+              f"Rotor-level results of the production-definition cases on the three IEA rotors: mean of the last {ctx.revs:g} complete "
+              f"revolutions of {MG_REVS}; P and T from the coefficients with rho = {RHO} and each rotor's own R and V; "
+              "'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the interval of the numerical "
+              "references at the CFD operating point (App. C.9), with the position of the run against it; the "
+              "BEM class is OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at "
+              "another operating point); the 15 MW references carry a shaft tilt that the CFD cases do not; "
+              "pending = the case has not finished, not on disk = the case is not there",
+              ident + ("C_P", "P [MW]", "C_T", "T [MN]", "C_P vs OLAF [%]", "C_T vs OLAF [%]",
+                       "C_P vs BEM [%]", "C_T vs BEM [%]"), rotor_rows)
+    ctx.table("multigeom_references",
+              "Numerical reference values of the three rotors with their provenance: 'reported' = the code's own "
+              "coefficient (AeroDyn RtAeroCp / RtAeroCt, or the published CCBlade and WISDEM values), 'from rotor "
+              "loads' = OpenFAST rotor power and thrust over 0.5 rho pi R^2 V^n (3.4 and 22 MW), 'from shaft loads' "
+              "= ElastoDyn torque and thrust over the same normalisation (15 MW), 'force-integrated' = the OLAF "
+              "blade forces integrated; only values at the CFD operating point enter the intervals",
+              ("turbine", "reference", "provenance", "V [m/s]", "rpm", "C_P", "C_T", "class", "operating point",
+               "used in interval"), ref_rows)
+    ctx.table("multigeom_contrasts",
+              "Contrasts between the production-definition cases of each rotor (100 (first - second)/second of the 20-revolution "
+              "coefficients); the ASM does not read the velocity-sampling setting, so its ring and point cases "
+              "are the same run", ("turbine", "contrast", "C_P [%]", "C_T [%]"), contrast_rows)
+    ctx.table("multigeom_convergence",
+              "Iterative convergence and time step of the production-definition cases: drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at "
+              "the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; "
+              "dt and steps per revolution from the first four revolutions",
+              ident + ("revs complete", "window", "drift [%/rev]", "C_P asymptote (Aitken)",
+                       "asymptote vs mean [%]", "dt [s]", "steps/rev"), conv_rows)
+    ctx.table("multigeom_cases", "Run directory and state of each production-definition case (App. C.9)",
+              ident + ("run directory", "status", "revolutions complete"), case_rows)
+    multigeom_figures(ctx, series, intervals_by_rot, summary)
+
+
+def multigeom_figures(ctx: Context, series, intervals_by_rot, summary):
+    """C_P history of each rotor's cases, and C_P and C_T of the cases against the reference intervals."""
+    colours = {"alm": PALETTE["alm"], "asm": PALETTE["asm"]}
+    bands = (("bem", PALETTE["bem"], "BEM-class interval"), ("olaf", PALETTE["olaf"], "OLAF interval"))
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.0), gridspec_kw={"wspace": 0.32})
+    for ax, rot in zip(axes, GEOMETRIES):
+        lows, highs = [], []
+        for klass, colour, tag in bands:
+            interval = intervals_by_rot[rot.tag][klass]["cp"]
+            if interval:
+                ax.axhspan(interval["lo"], interval["hi"], color=colour, alpha=0.18, label=tag)
+                lows.append(interval["lo"])
+                highs.append(interval["hi"])
+        for model in MG_MODELS:
+            for sampling in MG_SAMPLING:
+                data = series[(rot.tag, model, sampling)]
+                style = "--" if sampling == "point" else "-"
+                if not data:
+                    ax.plot([], [], color=colours[model], ls=style, alpha=0.4,
+                            label=f"{model.upper()}, {sampling} (no result: pending or not on disk)")
+                    continue
+                if model == "asm" and sampling == "point" and series[(rot.tag, "asm", "ring")]:
+                    continue                       # the same run as ASM ring (the ASM ignores the sampling)
+                label = "ASM (ring and point)" if model == "asm" else f"{model.upper()}, {sampling}"
+                ax.plot([r for r, _ in data], [v for _, v in data], color=colours[model], lw=1.2, ls=style, label=label)
+                tail = data[3:] or data
+                lows.append(min(v for _, v in tail))
+                highs.append(max(v for _, v in tail))
+        if lows:
+            margin = 0.05 * ((max(highs) - min(lows)) or 1.0)
+            ax.set_ylim(min(lows) - margin, max(highs) + margin)
+        ax.set(xlabel="revolution", ylabel="C_P (y-axis truncated)", title=f"{rot.label}: C_P history")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
+    ctx.figure(fig, "fig13_multigeom_rev_history.png")
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7.0), gridspec_kw={"wspace": 0.3, "hspace": 0.4})
+    for col, rot in enumerate(GEOMETRIES):
+        for row, (qty, name) in enumerate(MG_QUANTITIES):
+            ax = axes[row][col]
+            top, labels, pos = 0.0, [], 0
+            for klass, colour, tag in bands:
+                interval = intervals_by_rot[rot.tag][klass][qty]
+                if interval:
+                    ax.axhspan(interval["lo"], interval["hi"], color=colour, alpha=0.25, zorder=1, label=tag)
+                    top = max(top, interval["hi"])
+            for model in MG_MODELS:
+                for sampling in MG_SAMPLING:
+                    case = summary[rot.tag]["cases"][case_name(model, sampling)]
+                    labels.append(f"{model.upper()}\n{sampling}")
+                    if case["status"] == "complete":
+                        top = max(top, case[qty])
+                        ax.bar(pos, case[qty], color=colours[model], width=0.6, zorder=3,
+                               hatch="//" if sampling == "point" else None, edgecolor="white")
+                        ax.text(pos, case[qty], f"{case[qty]:.3f}", ha="center", va="bottom", fontsize=7, zorder=4)
+                    else:
+                        ax.text(pos, 0.01, case["status"], ha="center", va="bottom", fontsize=7, rotation=90)
+                    pos += 1
+            ax.set_xticks(range(len(labels)), labels, fontsize=7)
+            ax.set(ylabel=name, ylim=(0, 1.15 * (top or 1.0)), title=f"{rot.label}: {name}, last {ctx.revs:g} rev")
+            ax.grid(alpha=0.3, axis="y")
+    handles, names = axes[1][1].get_legend_handles_labels()       # the 15 MW panel holds both bands
+    fig.legend(handles, names, fontsize=7, loc="upper center", bbox_to_anchor=(0.5, 0.05), ncol=2)
+    ctx.figure(fig, "fig14_multigeom_rotor.png")
+
+
 # ------------------------------------------------------------------------------ main
 #: Run directories the repository notes record as deleted by a disk cleanup; the
 #: generator checks they are really absent and lists them as lost (never as data).
@@ -1942,6 +2341,16 @@ def build_parser():
                         help="validation/iea22mw (default <data-root>/../iea22mw)")
     parser.add_argument("--iea22-runs", type=Path, default=None,
                         help="IEA-22 runs directory (default <iea22-root>/runs)")
+    parser.add_argument("--iea34-root", type=Path, default=None,
+                        help="validation/iea34mw (default <data-root>/../iea34mw)")
+    parser.add_argument("--iea34-runs", type=Path, default=None,
+                        help="IEA-3.4 runs directory holding the OLAF reference (default <iea34-root>/runs)")
+    parser.add_argument("--v14-iea15", type=Path, default=None,
+                        help="IEA-15 v1.4 runs (20rev-{alm,asm}[-point]-v14; default <data-root>/runs-v14)")
+    parser.add_argument("--v14-iea22", type=Path, default=None,
+                        help="IEA-22 v1.4 runs (20rev-{alm,asm}-{ring,point}; default <iea22-root>/runs-v14)")
+    parser.add_argument("--v14-iea34", type=Path, default=None,
+                        help="IEA-3.4 v1.4 runs (20rev-{alm,asm}-{ring,point}; default <iea34-root>/runs-v14)")
     parser.add_argument("--store", type=Path, default=None,
                         help="reference store CSV (default <data-root>/analysis/spanwise-references.csv)")
     parser.add_argument("--update-section", type=Path, action="append", default=None,
@@ -1970,6 +2379,11 @@ def main(argv=None) -> int:
     if args.store is not None and not args.store.is_file():
         print(f"error: --store {args.store} is not a file", file=sys.stderr)
         return 2
+    for option in ("v14_iea15", "v14_iea22", "v14_iea34"):
+        given = getattr(args, option)
+        if given is not None and not given.is_dir():
+            print(f"error: --{option.replace('_', '-')} {given} is not a directory", file=sys.stderr)
+            return 2
     for section in args.update_section or ():
         if not section.is_file():
             print(f"error: --update-section: section file {section} does not exist", file=sys.stderr)
@@ -1978,7 +2392,7 @@ def main(argv=None) -> int:
     ctx.cache["refs"] = load_references(ctx)
     for step in (step_static, step_references, step_setup, step_mesh, step_timestep, step_long,
                  step_configuration, step_label_map, step_pairs,
-                 step_spanwise, step_torque, step_iea22, step_literature, step_lost, step_availability):
+                 step_spanwise, step_torque, step_iea22, step_literature, step_lost, step_multigeom, step_availability):
         step(ctx)
     ctx.out.mkdir(parents=True, exist_ok=True)
 
