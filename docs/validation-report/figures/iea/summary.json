@@ -269,6 +269,108 @@
       "detail": "decomposition-method study run directories; only decomp-summary.csv survives (same note)",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-decomp-*",
       "status": "lost"
+    },
+    {
+      "dataset": "IEA 3.4 MW, ALM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-ring",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 3.4 MW, ALM, point sampling",
+      "detail": "1 of 20 revolutions complete",
+      "path": "turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-point",
+      "status": "pending"
+    },
+    {
+      "dataset": "IEA 3.4 MW, ASM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-ring",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 3.4 MW, ASM, point sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-point",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 3.4 MW OLAF (free vortex wake) metrics",
+      "detail": "",
+      "path": "turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/metrics.json",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 3.4 MW OpenFAST BEM metrics",
+      "detail": "",
+      "path": "turbinesFoam/validation/iea34mw/analysis/bem-rated-metrics.json",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 3.4 MW CCBlade table",
+      "detail": "",
+      "path": "turbinesFoam/validation/iea34mw/analysis/ccblade-rated.json",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 15 MW, ALM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-v14",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 15 MW, ALM, point sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-point-v14",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 15 MW, ASM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-v14",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 15 MW, ASM, point sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-point-v14",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW, ALM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-ring",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW, ALM, point sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-point",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW, ASM, ring sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-ring",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW, ASM, point sampling",
+      "detail": "revs 1-20 complete",
+      "path": "turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-point",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW OLAF (free vortex wake) metrics",
+      "detail": "",
+      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json",
+      "status": "found"
+    },
+    {
+      "dataset": "IEA 22 MW OpenFAST BEM metrics",
+      "detail": "",
+      "path": "turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json",
+      "status": "found"
     }
   ],
   "blade": {
@@ -748,6 +850,548 @@
   "model_definition_band": {
     "hi": 0.546,
     "lo": 0.476
+  },
+  "multigeom": {
+    "iea15": {
+      "cases": {
+        "alm_point": {
+          "P_MW": 21.06605279366009,
+          "T_MN": 2.7097815966093286,
+          "asymptote": 0.6181902012718903,
+          "asymptote_gap_pct": -0.41791403026447477,
+          "cp": 0.6207845469914814,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_tilt_adjusted_vs_olaf_pct": 14.9544739034023,
+          "cp_vs_bem_bottom_pct": 34.42714313371188,
+          "cp_vs_bem_top_pct": 26.437848179453624,
+          "cp_vs_olaf_bottom_pct": 22.61090788144331,
+          "cp_vs_olaf_top_pct": 16.864560804119247,
+          "cq": 0.06964788739419728,
+          "ct": 0.8511546586846637,
+          "ct_vs_bem_bottom_pct": 10.28822127022092,
+          "ct_vs_bem_top_pct": 7.278035150132179,
+          "ct_vs_olaf_bottom_pct": 4.625065238182415,
+          "ct_vs_olaf_top_pct": -5.513518004461519,
+          "dir": "20rev-alm-point-v14",
+          "drift_pct_per_rev": -0.08138794405495307,
+          "drift_rev": 20,
+          "dt_s": 0.01869999999999994,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 427
+        },
+        "alm_ring": {
+          "P_MW": 19.090833464900964,
+          "T_MN": 2.615654961169284,
+          "asymptote": 0.5601699387189779,
+          "asymptote_gap_pct": -0.42801148965687735,
+          "cp": 0.5625778364974501,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_tilt_adjusted_vs_olaf_pct": 4.175981083443572,
+          "cp_vs_bem_bottom_pct": 21.822831636520156,
+          "cp_vs_bem_top_pct": 14.58263809064525,
+          "cp_vs_olaf_bottom_pct": 11.114523744543312,
+          "cp_vs_olaf_top_pct": 5.906972232200691,
+          "cp_vs_t19_pct": -0.1993558423961649,
+          "cq": 0.06311748254162464,
+          "ct": 0.8215890566592627,
+          "ct_vs_bem_bottom_pct": 6.457263376853212,
+          "ct_vs_bem_top_pct": 3.5516387062505883,
+          "ct_vs_olaf_bottom_pct": 0.990822026150935,
+          "ct_vs_olaf_top_pct": -8.795588653968775,
+          "ct_vs_t19_pct": -0.2146249268823707,
+          "dir": "20rev-alm-v14",
+          "drift_pct_per_rev": -0.07111931867818566,
+          "drift_rev": 20,
+          "dt_s": 0.01869999999999994,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 427
+        },
+        "asm_point": {
+          "P_MW": 20.541964535295048,
+          "T_MN": 2.6820425949773083,
+          "asymptote": 0.6029027972173456,
+          "asymptote_gap_pct": -0.40269332281826736,
+          "cp": 0.6053404628415257,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_tilt_adjusted_vs_olaf_pct": 12.094598320187423,
+          "cp_vs_bem_bottom_pct": 31.08282001765389,
+          "cp_vs_bem_top_pct": 23.29228539686456,
+          "cp_vs_olaf_bottom_pct": 19.560552990683647,
+          "cp_vs_olaf_top_pct": 13.957165444564316,
+          "cq": 0.06791516411824422,
+          "ct": 0.842441712779393,
+          "ct_vs_bem_bottom_pct": 9.159242774819214,
+          "ct_vs_bem_top_pct": 6.179870782999081,
+          "ct_vs_olaf_bottom_pct": 3.5540583131137824,
+          "ct_vs_olaf_top_pct": -6.480740116220485,
+          "dir": "20rev-asm-point-v14",
+          "drift_pct_per_rev": -0.07692812295296733,
+          "drift_rev": 20,
+          "dt_s": 0.01869999999999994,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 427
+        },
+        "asm_ring": {
+          "P_MW": 20.541964535295048,
+          "T_MN": 2.6820425949773083,
+          "asymptote": 0.6029027972173456,
+          "asymptote_gap_pct": -0.40269332281826736,
+          "cp": 0.6053404628415257,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_tilt_adjusted_vs_olaf_pct": 12.094598320187423,
+          "cp_vs_bem_bottom_pct": 31.08282001765389,
+          "cp_vs_bem_top_pct": 23.29228539686456,
+          "cp_vs_olaf_bottom_pct": 19.560552990683647,
+          "cp_vs_olaf_top_pct": 13.957165444564316,
+          "cp_vs_t19_pct": -0.2060497865321145,
+          "cq": 0.06791516411824422,
+          "ct": 0.842441712779393,
+          "ct_vs_bem_bottom_pct": 9.159242774819214,
+          "ct_vs_bem_top_pct": 6.179870782999081,
+          "ct_vs_olaf_bottom_pct": 3.5540583131137824,
+          "ct_vs_olaf_top_pct": -6.480740116220485,
+          "ct_vs_t19_pct": -0.21620448965231318,
+          "dir": "20rev-asm-v14",
+          "drift_pct_per_rev": -0.07692812295296733,
+          "drift_rev": 20,
+          "dt_s": 0.01869999999999994,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 427
+        }
+      },
+      "contrasts": {
+        "alm_point_over_ring": {
+          "cp_pct": 10.346427946116785,
+          "ct_pct": 3.5985876133282844
+        },
+        "asm_over_alm_point": {
+          "cp_pct": -2.4878332144063053,
+          "ct_pct": -1.023661894623865
+        },
+        "asm_over_alm_ring": {
+          "cp_pct": 7.601192860762369,
+          "ct_pct": 2.5380883485621233
+        },
+        "asm_point_over_ring": {
+          "cp_pct": 0.0,
+          "ct_pct": 0.0
+        }
+      },
+      "references": {
+        "bem": {
+          "cp": {
+            "hi": 0.49098,
+            "hi_reference": "CCBlade BEM, reported",
+            "lo": 0.4618,
+            "lo_reference": "WISDEM (published), reported"
+          },
+          "ct": {
+            "hi": 0.79341,
+            "hi_reference": "CCBlade BEM, reported",
+            "lo": 0.7717548155928825,
+            "lo_reference": "WISDEM (published), from shaft loads"
+          }
+        },
+        "olaf": {
+          "cp": {
+            "hi": 0.5312,
+            "hi_reference": "OLAF (free vortex wake), reported",
+            "lo": 0.5063045023626603,
+            "lo_reference": "OLAF, force-integrated, force-integrated"
+          },
+          "ct": {
+            "hi": 0.9008216209434636,
+            "hi_reference": "OLAF (free vortex wake), from shaft loads",
+            "lo": 0.8135284377094361,
+            "lo_reference": "OLAF, force-integrated, force-integrated"
+          }
+        }
+      },
+      "rotor": {
+        "R": 120.67532,
+        "V": 10.659,
+        "rpm": 7.518000237058666,
+        "tsr": 8.9131856
+      }
+    },
+    "iea22": {
+      "cases": {
+        "alm_point": {
+          "P_MW": 28.562773839396975,
+          "T_MN": 3.2599785589153383,
+          "asymptote": 0.5325689372423766,
+          "asymptote_gap_pct": -0.12191015687279586,
+          "cp": 0.5332189853438849,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 17.8574728725549,
+          "cp_vs_bem_top_pct": 15.867209534838992,
+          "cp_vs_olaf_bottom_pct": 16.928775782016068,
+          "cp_vs_olaf_top_pct": 14.951111940451188,
+          "cq": 0.058254852446630694,
+          "ct": 0.6776529618565947,
+          "ct_vs_bem_bottom_pct": 5.6006181406959845,
+          "ct_vs_bem_top_pct": 3.997531607448987,
+          "ct_vs_olaf_bottom_pct": 3.796548822617706,
+          "ct_vs_olaf_top_pct": 2.2178883141446653,
+          "dir": "20rev-alm-point",
+          "drift_pct_per_rev": -0.029785329556501528,
+          "drift_rev": 20,
+          "dt_s": 0.021000000000000796,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 417
+        },
+        "alm_ring": {
+          "P_MW": 26.59920675380843,
+          "T_MN": 3.1647129133080734,
+          "asymptote": 0.4957998231038057,
+          "asymptote_gap_pct": -0.15358886685308967,
+          "cp": 0.4965624878020384,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 9.75528168396691,
+          "cp_vs_bem_top_pct": 7.901840337125089,
+          "cp_vs_olaf_bottom_pct": 8.890428499125665,
+          "cp_vs_olaf_top_pct": 7.048720487603425,
+          "cq": 0.054250083460131895,
+          "ct": 0.6578500564870504,
+          "ct_vs_bem_bottom_pct": 2.514674205209831,
+          "ct_vs_bem_top_pct": 0.9584343216551868,
+          "ct_vs_olaf_bottom_pct": 0.7633248131068234,
+          "ct_vs_olaf_top_pct": -0.7692028420923553,
+          "dir": "20rev-alm-ring",
+          "drift_pct_per_rev": -0.02847133282171181,
+          "drift_rev": 20,
+          "dt_s": 0.021000000000000796,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 417
+        },
+        "asm_point": {
+          "P_MW": 28.0539417378578,
+          "T_MN": 3.231987141980385,
+          "asymptote": 0.5228687030142298,
+          "asymptote_gap_pct": -0.16253765750675492,
+          "cp": 0.5237199451449641,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 15.757898582570451,
+          "cp_vs_bem_top_pct": 13.803090830591442,
+          "cp_vs_olaf_bottom_pct": 14.845745784785862,
+          "cp_vs_olaf_top_pct": 12.903313074983595,
+          "cq": 0.057217070221043165,
+          "ct": 0.6718343755531175,
+          "ct_vs_bem_bottom_pct": 4.693891032666006,
+          "ct_vs_bem_top_pct": 3.104569210666022,
+          "ct_vs_olaf_bottom_pct": 2.905312140536629,
+          "ct_vs_olaf_top_pct": 1.3402066121632479,
+          "dir": "20rev-asm-point",
+          "drift_pct_per_rev": -0.030700079871348852,
+          "drift_rev": 20,
+          "dt_s": 0.021000000000000796,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 417
+        },
+        "asm_ring": {
+          "P_MW": 28.0539417378578,
+          "T_MN": 3.231987141980385,
+          "asymptote": 0.5228687030142298,
+          "asymptote_gap_pct": -0.16253765750675492,
+          "cp": 0.5237199451449641,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 15.757898582570451,
+          "cp_vs_bem_top_pct": 13.803090830591442,
+          "cp_vs_olaf_bottom_pct": 14.845745784785862,
+          "cp_vs_olaf_top_pct": 12.903313074983595,
+          "cq": 0.057217070221043165,
+          "ct": 0.6718343755531175,
+          "ct_vs_bem_bottom_pct": 4.693891032666006,
+          "ct_vs_bem_top_pct": 3.104569210666022,
+          "ct_vs_olaf_bottom_pct": 2.905312140536629,
+          "ct_vs_olaf_top_pct": 1.3402066121632479,
+          "dir": "20rev-asm-ring",
+          "drift_pct_per_rev": -0.030700079871348852,
+          "drift_rev": 20,
+          "dt_s": 0.021000000000000796,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 417
+        }
+      },
+      "contrasts": {
+        "alm_point_over_ring": {
+          "cp_pct": 7.382051291087488,
+          "ct_pct": 3.0102460544417595
+        },
+        "asm_over_alm_point": {
+          "cp_pct": -1.7814519850216208,
+          "ct_pct": -0.8586380685972025
+        },
+        "asm_over_alm_ring": {
+          "cp_pct": 5.469091606805475,
+          "ct_pct": 2.1257608672626747
+        },
+        "asm_point_over_ring": {
+          "cp_pct": 0.0,
+          "ct_pct": 0.0
+        }
+      },
+      "references": {
+        "bem": {
+          "cp": {
+            "hi": 0.46019834902777773,
+            "hi_reference": "OpenFAST BEM, reported",
+            "lo": 0.4524269631340907,
+            "lo_reference": "OpenFAST BEM, from rotor loads"
+          },
+          "ct": {
+            "hi": 0.6516048519444444,
+            "hi_reference": "OpenFAST BEM, reported",
+            "lo": 0.6417130636051109,
+            "lo_reference": "OpenFAST BEM, from rotor loads"
+          }
+        },
+        "olaf": {
+          "cp": {
+            "hi": 0.46386587858333334,
+            "hi_reference": "OLAF (free vortex wake), reported",
+            "lo": 0.4560203267140468,
+            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+          },
+          "ct": {
+            "hi": 0.66294948275,
+            "hi_reference": "OLAF (free vortex wake), reported",
+            "lo": 0.6528665640075032,
+            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+          }
+        }
+      },
+      "rotor": {
+        "R": 142.0,
+        "V": 11.134927,
+        "rpm": 6.853996990106064,
+        "tsr": 9.1532115
+      }
+    },
+    "iea34": {
+      "cases": {
+        "alm_point": {
+          "dir": "20rev-alm-point",
+          "revs_done": 1,
+          "status": "pending"
+        },
+        "alm_ring": {
+          "P_MW": 4.249407075252421,
+          "T_MN": 0.6644159622786359,
+          "asymptote": 0.5523918658846845,
+          "asymptote_gap_pct": -0.42722016293179355,
+          "cp": 0.5547619206660375,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 18.109617432172538,
+          "cp_vs_bem_top_pct": 13.04024883318124,
+          "cp_vs_olaf_bottom_pct": 9.406812406626875,
+          "cp_vs_olaf_top_pct": 7.534017302321179,
+          "cq": 0.06929101812903651,
+          "ct": 0.8511494007036076,
+          "ct_vs_bem_bottom_pct": 5.920528009028973,
+          "ct_vs_bem_top_pct": 3.3610123808673236,
+          "ct_vs_olaf_bottom_pct": 1.7715064452326073,
+          "ct_vs_olaf_top_pct": 0.35932430085837985,
+          "dir": "20rev-alm-ring",
+          "drift_pct_per_rev": -0.07006608786394039,
+          "drift_rev": 20,
+          "dt_s": 0.012199999999999989,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 426
+        },
+        "asm_point": {
+          "P_MW": 4.55894531351245,
+          "T_MN": 0.6767787836272952,
+          "asymptote": 0.592741750142026,
+          "asymptote_gap_pct": -0.4083726227328578,
+          "cp": 0.5951722707538823,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 26.713039569447776,
+          "cp_vs_bem_top_pct": 21.27440452988388,
+          "cp_vs_olaf_bottom_pct": 17.376298823500957,
+          "cp_vs_olaf_top_pct": 15.367084287744497,
+          "cq": 0.0743383622172622,
+          "ct": 0.8669867805670135,
+          "ct_vs_bem_bottom_pct": 7.891396620373588,
+          "ct_vs_bem_top_pct": 5.284255955718921,
+          "ct_vs_olaf_bottom_pct": 3.665174002904405,
+          "ct_vs_olaf_top_pct": 2.2267153140853537,
+          "dir": "20rev-asm-point",
+          "drift_pct_per_rev": -0.07450747742917893,
+          "drift_rev": 20,
+          "dt_s": 0.012199999999999989,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 426
+        },
+        "asm_ring": {
+          "P_MW": 4.55894531351245,
+          "T_MN": 0.6767787836272952,
+          "asymptote": 0.592741750142026,
+          "asymptote_gap_pct": -0.4083726227328578,
+          "cp": 0.5951722707538823,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 26.713039569447776,
+          "cp_vs_bem_top_pct": 21.27440452988388,
+          "cp_vs_olaf_bottom_pct": 17.376298823500957,
+          "cp_vs_olaf_top_pct": 15.367084287744497,
+          "cq": 0.0743383622172622,
+          "ct": 0.8669867805670135,
+          "ct_vs_bem_bottom_pct": 7.891396620373588,
+          "ct_vs_bem_top_pct": 5.284255955718921,
+          "ct_vs_olaf_bottom_pct": 3.665174002904405,
+          "ct_vs_olaf_top_pct": 2.2267153140853537,
+          "dir": "20rev-asm-ring",
+          "drift_pct_per_rev": -0.07450747742917893,
+          "drift_rev": 20,
+          "dt_s": 0.012199999999999989,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 426
+        }
+      },
+      "contrasts": {
+        "asm_over_alm_ring": {
+          "cp_pct": 7.284268905718858,
+          "ct_pct": 1.8607050478228477
+        },
+        "asm_point_over_ring": {
+          "cp_pct": 0.0,
+          "ct_pct": 0.0
+        }
+      },
+      "references": {
+        "bem": {
+          "cp": {
+            "hi": 0.49076495,
+            "hi_reference": "OpenFAST BEM, reported",
+            "lo": 0.4697008869617444,
+            "lo_reference": "CCBlade BEM, on pi R^2"
+          },
+          "ct": {
+            "hi": 0.8234723916666666,
+            "hi_reference": "OpenFAST BEM, reported",
+            "lo": 0.803573600606535,
+            "lo_reference": "CCBlade BEM, on pi R^2"
+          }
+        },
+        "olaf": {
+          "cp": {
+            "hi": 0.5158943509999999,
+            "hi_reference": "OLAF (free vortex wake), reported",
+            "lo": 0.5070634163110258,
+            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+          },
+          "ct": {
+            "hi": 0.8481019642500001,
+            "hi_reference": "OLAF (free vortex wake), reported",
+            "lo": 0.8363336953861892,
+            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+          }
+        }
+      },
+      "rotor": {
+        "R": 64.908521,
+        "V": 9.81267542,
+        "rpm": 11.558109447144238,
+        "tsr": 8.0062602
+      }
+    },
+    "n_cases": 12,
+    "n_complete": 11,
+    "n_missing": 0,
+    "n_pending": 1,
+    "pending": [
+      "iea34/alm_point"
+    ],
+    "required_revs": 20,
+    "window_revs": 2
   },
   "operating_point": {
     "area": 45749.54624153288,

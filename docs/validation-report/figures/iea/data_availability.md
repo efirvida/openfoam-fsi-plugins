@@ -36,3 +36,20 @@
 | documented-lost runs iea15mw-mconv-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-mconv-* | lost | M1-M3 20-revolution convergence attempts, superseded by the 4-rev screening; deleted 2026-10-09 (same note) |
 | documented-lost runs iea15mw-scale-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-scale-* | lost | HPC scaling study run directories; only the scale-summary CSVs survive (same note) |
 | documented-lost runs iea15mw-decomp-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-decomp-* | lost | decomposition-method study run directories; only decomp-summary.csv survives (same note) |
+| IEA 3.4 MW, ALM, ring sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-ring | found | revs 1-20 complete |
+| IEA 3.4 MW, ALM, point sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-point | pending | 1 of 20 revolutions complete |
+| IEA 3.4 MW, ASM, ring sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
+| IEA 3.4 MW, ASM, point sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
+| IEA 3.4 MW OLAF (free vortex wake) metrics | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/metrics.json | found |  |
+| IEA 3.4 MW OpenFAST BEM metrics | turbinesFoam/validation/iea34mw/analysis/bem-rated-metrics.json | found |  |
+| IEA 3.4 MW CCBlade table | turbinesFoam/validation/iea34mw/analysis/ccblade-rated.json | found |  |
+| IEA 15 MW, ALM, ring sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ALM, point sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-point-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ASM, ring sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ASM, point sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-point-v14 | found | revs 1-20 complete |
+| IEA 22 MW, ALM, ring sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-ring | found | revs 1-20 complete |
+| IEA 22 MW, ALM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-point | found | revs 1-20 complete |
+| IEA 22 MW, ASM, ring sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
+| IEA 22 MW, ASM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
+| IEA 22 MW OLAF (free vortex wake) metrics | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json | found |  |
+| IEA 22 MW OpenFAST BEM metrics | turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json | found |  |

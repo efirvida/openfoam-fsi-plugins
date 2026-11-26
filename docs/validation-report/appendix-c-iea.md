@@ -1,10 +1,10 @@
-# Appendix C. IEA 15 MW and 22 MW: provenance, data, full tables and radius discussion
+# Appendix C. IEA 15 MW, 22 MW and 3.4 MW: provenance, data, full tables and radius discussion
 
-Appendix of Section 3 (`03-iea-numerical.md`). Everything that the body of Section 3 moved out to keep the argument short is here: provenance and reproduction (C.1), data read and lost (C.2), the full rotor-level and mesh tables (C.3), the blade, element-mapping and polar tables (C.4), the radius discussion (C.5), the spanwise detail (C.6), the check of the OLAF reference store (C.7) and the IEA-22 band table (C.8). Reference keys are defined in [references.md](references.md).
+Appendix of Section 3 (`03-iea-numerical.md`). Everything that the body of Section 3 moved out to keep the argument short is here: provenance and reproduction (C.1), data read and lost (C.2), the full rotor-level and mesh tables (C.3), the blade, element-mapping and polar tables (C.4), the radius discussion (C.5), the spanwise detail (C.6), the check of the OLAF reference store (C.7), the IEA-22 band table (C.8) and the v1.4 multi-geometry cases of the IEA 3.4, 15 and 22 MW rotors: data, references and convergence (C.9). Reference keys are defined in [references.md](references.md).
 
 ## C.1 Provenance and reproduction
 
-Every generated table and figure of Section 3 and of this appendix is written by `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (tests: `turbinesFoam/tests/reportIEA/`, 58 tests on synthetic fixtures, no run data). It reads, read-only, the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` OpenFAST outputs and the retained CFD runs, and writes `figures/iea/{*.png,*.md,*.csv,summary.json}`; `summary.json` holds every scalar quoted in the text. Tables and inline numbers sit between paired `BEGIN`/`END` HTML-comment markers (`table:NAME` or `table:NAME|Table 3.4` with the number shown in the caption; `value:PATH|FMT` for numbers) and are refreshed by `--update-section`, which is repeatable and writes either every file or none. In the body a table ends with "Provenance: App. C.1"; in this appendix it ends with the CSV it was built from. Run, from the repository root of the report worktree:
+Every generated table and figure of Section 3 and of this appendix is written by `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (tests: `turbinesFoam/tests/reportIEA/`, 78 tests on synthetic fixtures, no run data). It reads, read-only, the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` OpenFAST outputs and the retained CFD runs, and writes `figures/iea/{*.png,*.md,*.csv,summary.json}`; `summary.json` holds every scalar quoted in the text. Tables and inline numbers sit between paired `BEGIN`/`END` HTML-comment markers (`table:NAME` or `table:NAME|Table 3.4` with the number shown in the caption; `value:PATH|FMT` for numbers) and are refreshed by `--update-section`, which is repeatable and writes either every file or none. In the body a table ends with "Provenance: App. C.1"; in this appendix it ends with the CSV it was built from. Run, from the repository root of the report worktree:
 
 ```sh
 python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
@@ -13,6 +13,8 @@ python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
     --t19-root <tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19 \
     --iea22-root turbinesFoam/validation/iea22mw \
     --iea22-runs <tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs \
+    --iea34-root turbinesFoam/validation/iea34mw \
+    --v14-iea15 turbinesFoam/validation/iea15mw/runs-v14 \
     --store turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv \
     --update-section docs/validation-report/03-iea-numerical.md \
     --update-section docs/validation-report/appendix-c-iea.md
@@ -24,7 +26,7 @@ The spanwise reader, the module-normalised rotor integration, the two-run band c
 
 **Decision records** behind statements of Section 3 (all under `odd/tasks/`): `iea15mw-alm-convergence-series.md` (mesh series, the lost runs and the finest mesh that never ran), `iea15mw-blade-geometry-mapping.md` and the README of `turbinesFoam/validation/iea15mw/` (blade mapping, radius decision, polar conversion), `iea15mw-platform-freeze.md` (the 0.3 % time-step criterion), `validation-model-definition.md` (the provisional $C_P$ band [0.476, 0.546] and the 3 % ASM-over-ALM criterion, both written before the IEA runs), `v13-adoption-asm.md` and `iea15mw-asm-l2-validation.md` (ASM history), `validation-master-plan.md` (root-factor change of 2026-10-09), `iea22-case-readiness.md` (IEA-22 case definition and the open OLAF $c_t$ frame item).
 
-**Pending runs (near-tip correction).** The `--near-tip-correction` option of `turbinesFoam/validation/iea15mw/tools/generate_case.py` (commit 117c60f) renders the near-tip block of the production definition into the IEA case. Two 20-revolution cases, ALM and ASM, are rendered in `turbinesFoam/validation/iea15mw/runs-v14/20rev-{alm,asm}-v14` of this worktree and were submitted as Slurm jobs 11758817 (ALM, `sequana_cpu_bigmem`) and 11758818 (ASM, `sequana_cpu_bigmem_long`), about 12 h each; at the time of writing both are pending and no result exists. When they finish the results are added to Section 3 with this generator.
+**Multi-geometry runs (v1.4).** The production-definition cases of §3.7.2 are read by the same generator: `--v14-iea15` (default `<data-root>/runs-v14`; the 15 MW cases are in `turbinesFoam/validation/iea15mw/runs-v14` of this worktree, not in the main checkout), `--v14-iea22` (default `<iea22-root>/runs-v14`) and `--v14-iea34` (default `<iea34-root>/runs-v14`); `--iea34-root` (default `<data-root>/../iea34mw`) and `--iea34-runs` (default `<iea34-root>/runs`, where the 3.4 MW OLAF `metrics.json` is read) complete the 3.4 MW inputs. With none of the three v1.4 directories on disk the step does not run and every other output is unchanged; an explicit `--v14-*` that is not a directory is an input error (exit 2). The `--near-tip-correction` option of `turbinesFoam/validation/iea15mw/tools/generate_case.py` (commit 117c60f) renders the near-tip block of the production definition. Details in C.9.
 
 **Run labels.** The body names runs by descriptive labels only; Table C.1 gives the directory behind each label (data roots: `<data-root>` = `iea15mw` of the main checkout, `<t19-root>` = `runs-t19` of the tip-pitch worktree). Earlier campaign notes use the short run names `m0`–`m3`, `ctrl`, `ds_cont`, `ra`, `asm_g`, `asm_ds_pre`, `t19_alm`, `t19_asm`, `nac_on`, `nac_off` (the keys of `summary.json`) and the mesh levels "L2", "L3", "M4", "M5"; the glossary (App. D) maps them to the labels.
 
@@ -92,6 +94,23 @@ The spanwise reader, the module-normalised rotor integration, the two-run band c
 | documented-lost runs iea15mw-mconv-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-mconv-* | lost | M1-M3 20-revolution convergence attempts, superseded by the 4-rev screening; deleted 2026-10-09 (same note) |
 | documented-lost runs iea15mw-scale-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-scale-* | lost | HPC scaling study run directories; only the scale-summary CSVs survive (same note) |
 | documented-lost runs iea15mw-decomp-* | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/runs/iea15mw-decomp-* | lost | decomposition-method study run directories; only decomp-summary.csv survives (same note) |
+| IEA 3.4 MW, ALM, ring sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-ring | found | revs 1-20 complete |
+| IEA 3.4 MW, ALM, point sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-point | pending | 1 of 20 revolutions complete |
+| IEA 3.4 MW, ASM, ring sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
+| IEA 3.4 MW, ASM, point sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
+| IEA 3.4 MW OLAF (free vortex wake) metrics | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/metrics.json | found |  |
+| IEA 3.4 MW OpenFAST BEM metrics | turbinesFoam/validation/iea34mw/analysis/bem-rated-metrics.json | found |  |
+| IEA 3.4 MW CCBlade table | turbinesFoam/validation/iea34mw/analysis/ccblade-rated.json | found |  |
+| IEA 15 MW, ALM, ring sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ALM, point sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-point-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ASM, ring sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-v14 | found | revs 1-20 complete |
+| IEA 15 MW, ASM, point sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-asm-point-v14 | found | revs 1-20 complete |
+| IEA 22 MW, ALM, ring sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-ring | found | revs 1-20 complete |
+| IEA 22 MW, ALM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-alm-point | found | revs 1-20 complete |
+| IEA 22 MW, ASM, ring sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
+| IEA 22 MW, ASM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
+| IEA 22 MW OLAF (free vortex wake) metrics | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json | found |  |
+| IEA 22 MW OpenFAST BEM metrics | turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json | found |  |
 
 *Source: `figures/iea/data_availability.csv`.*
 <!-- END table:data_availability|Table C.2 -->
@@ -109,6 +128,8 @@ Datasets used (all found on disk at generation time):
 | ALM and ASM, D&S tip + Glauert root, fresh 20 revolutions, current library | `.worktrees/tip-pitch/turbinesFoam/validation/iea15mw/runs-t19/20rev-{alm,asm}` |
 | references | `iea15mw/reference/olaf-15rev/` (OLAF and BEM OpenFAST outputs; 15 revolutions of the OLAF run), `iea15mw/reference/{olaf-15rev,bem-15rev}/*.dat` (set-up), `iea15mw/analysis/spanwise-references.csv` (CCBlade block; the `olaf-fvw` block in the check of C.7) |
 | IEA-22 | `.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/{iea22mw-l2-ds,iea22mw-olaf-dp}`, `iea22mw/analysis/{bem-rated-metrics.json,alm-vs-*-rev22-23.csv}` |
+| v1.4 multi-geometry cases (twelve, 20 revolutions) | `turbinesFoam/validation/{iea15mw,iea22mw,iea34mw}/runs-v14/` of this worktree (C.9) |
+| 3.4 MW references | `iea34mw/analysis/{bem-rated-metrics.json,ccblade-rated.json}` (tracked), `iea34mw/runs/iea34mw-olaf-dp/metrics.json` (untracked) |
 
 Datasets **lost** (the generator checks that they are absent and lists them as lost; none of their numbers is used except where the text says "quoted in a note"):
 
@@ -514,3 +535,86 @@ Spanwise ratios quoted in earlier campaign notes against `olaf-fvw` (for example
 <!-- END table:iea22_bands|Table C.19 -->
 
 The $c_n$ ratio is the ALM rotor-plane normal coefficient over the AeroDyn chord-normal coefficient and keeps the historical chord-frame definition of the committed CSV, hence it is about cos θ away from the frame-consistent ratio. The committed $c_t$ ratios were not used because of the open OLAF $c_t$ frame item of the IEA-22 case record.
+
+## C.9 Multi-geometry cases (v1.4): data, references and convergence
+
+**Cases.** Twelve cases of 20 revolutions each: the IEA 3.4-130-RWT, 15-240-RWT and 22-280-RWT rotors, ALM and ASM, ring and point velocity sampling (§3.7.2). They are in `turbinesFoam/validation/iea15mw/runs-v14/` (`20rev-{alm,asm}-v14` for the ring pair, `20rev-{alm,asm}-point-v14` for the point pair), `turbinesFoam/validation/iea22mw/runs-v14/` and `turbinesFoam/validation/iea34mw/runs-v14/` (`20rev-{alm,asm}-{ring,point}` in both) of the report worktree; the data are untracked (git-ignored) and each directory has a README with the render commands. All twelve ran on 96 ranks with the production library `lib-m20-c542af8` (the Slurm scripts of the three packages); the meshes are the snappyHexMesh level-2 meshes of the IEA-15 platform in units of the rotor radius (3,853,584 cells for the 3.4 MW rotor, 3,449,054 for the 15 MW, 3,357,872 for the 22 MW; the READMEs of the three `runs-v14` directories). The cases write rotor-level output (`postProcessing/turbines/0/turbine.csv`) only: there are no element files, hence no spanwise result for these cases.
+
+**What counts as a result.** A case is *complete* when the last row of its history lies within 0.1 % of <!-- BEGIN value:multigeom/required_revs|d -->20<!-- END value:multigeom/required_revs|d --> revolutions of accumulated azimuth; a case with fewer is *pending* and one that is not on disk is *missing*. Neither carries a number in any table or figure, and `summary.json` has no `cp` for it. The plateau is the mean of the last <!-- BEGIN value:multigeom/window_revs|d -->2<!-- END value:multigeom/window_revs|d --> complete revolutions, and the drift and the Aitken asymptote are the definitions of §3.3.3 (`plateau`, `rev_history.per_revolution`). **State at the time of writing:** <!-- BEGIN value:multigeom/n_complete|d -->11<!-- END value:multigeom/n_complete|d --> complete, <!-- BEGIN value:multigeom/n_pending|d -->1<!-- END value:multigeom/n_pending|d --> pending (the 3.4 MW ALM case with point sampling, §3.7.2), <!-- BEGIN value:multigeom/n_missing|d -->0<!-- END value:multigeom/n_missing|d --> missing. A plain rerun of the generator after the pending case finishes fills its rows and the figures.
+
+<!-- BEGIN table:multigeom_references|Table C.20 -->
+**Table C.20. Numerical reference values of the three rotors with their provenance: 'reported' = the code's own coefficient (AeroDyn RtAeroCp / RtAeroCt, or the published CCBlade and WISDEM values), 'from rotor loads' = OpenFAST rotor power and thrust over 0.5 rho pi R^2 V^n (3.4 and 22 MW), 'from shaft loads' = ElastoDyn torque and thrust over the same normalisation (15 MW), 'force-integrated' = the OLAF blade forces integrated; only values at the CFD operating point enter the intervals**
+
+| turbine | reference | provenance | V [m/s] | rpm | C_P | C_T | class | operating point | used in interval |
+|---|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | OLAF (free vortex wake) | reported | 9.813 | 11.558 | 0.5159 | 0.8481 | OLAF | same as CFD | yes |
+| IEA 3.4 MW | OLAF (free vortex wake) | from rotor loads | 9.813 | 11.558 | 0.5071 | 0.8363 | OLAF | same as CFD | yes |
+| IEA 3.4 MW | OpenFAST BEM | reported | 9.813 | 11.558 | 0.4908 | 0.8235 | BEM-class | same as CFD | yes |
+| IEA 3.4 MW | OpenFAST BEM | from rotor loads | 9.813 | 11.558 | 0.4824 | 0.8121 | BEM-class | same as CFD | yes |
+| IEA 3.4 MW | CCBlade BEM | published (its own area) | 9.813 | 11.558 | 0.4716 | 0.8068 | BEM-class | same as CFD | yes |
+| IEA 3.4 MW | CCBlade BEM | on pi R^2 | 9.813 | 11.558 | 0.4697 | 0.8036 | BEM-class | same as CFD | yes |
+| IEA 15 MW | WISDEM (published) | reported | 10.659 | 7.518 | 0.4618 | 0.7718 | BEM-class | same as CFD | yes |
+| IEA 15 MW | WISDEM (published) | from shaft loads | 10.659 | 7.518 | 0.4619 | 0.7718 | BEM-class | same as CFD | yes |
+| IEA 15 MW | CCBlade BEM | reported | 10.659 | 7.518 | 0.4910 | 0.7934 | BEM-class | same as CFD | yes |
+| IEA 15 MW | OpenFAST BEM (10.59 m/s / 7.56 rpm) | reported | 10.590 | 7.560 | 0.4816 | 0.8026 | BEM-class | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| IEA 15 MW | OpenFAST BEM (10.59 m/s / 7.56 rpm) | from shaft loads | 10.590 | 7.560 | 0.4642 | 0.8745 | BEM-class | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| IEA 15 MW | OLAF, force-integrated | force-integrated | 10.659 | 7.518 | 0.5063 | 0.8135 | OLAF | same as CFD | yes |
+| IEA 15 MW | OLAF (free vortex wake) | reported | 10.659 | 7.518 | 0.5312 | 0.8288 | OLAF | same as CFD | yes |
+| IEA 15 MW | OLAF (free vortex wake) | from shaft loads | 10.659 | 7.518 | 0.5165 | 0.9008 | OLAF | same as CFD | yes |
+| IEA 22 MW | OLAF (free vortex wake) | reported | 11.135 | 6.854 | 0.4639 | 0.6629 | OLAF | same as CFD | yes |
+| IEA 22 MW | OLAF (free vortex wake) | from rotor loads | 11.135 | 6.854 | 0.4560 | 0.6529 | OLAF | same as CFD | yes |
+| IEA 22 MW | OpenFAST BEM | reported | 11.135 | 6.854 | 0.4602 | 0.6516 | BEM-class | same as CFD | yes |
+| IEA 22 MW | OpenFAST BEM | from rotor loads | 11.135 | 6.854 | 0.4524 | 0.6417 | BEM-class | same as CFD | yes |
+
+*Source: `figures/iea/multigeom_references.csv`.*
+<!-- END table:multigeom_references|Table C.20 -->
+
+**Reference sources.** 3.4 MW: `iea34mw/analysis/bem-rated-metrics.json` (OpenFAST v5.0.0 AeroDyn BEM, 1 revolution averaged), `iea34mw/runs/iea34mw-olaf-dp/metrics.json` (OLAF, double precision, 2 revolutions averaged, converged; untracked) and `iea34mw/analysis/ccblade-rated.json` (the published CCBlade table at the same point; its normalisation uses R = 64.7801 m, 0.2 % below the package, so the package-area values are listed too). 22 MW: `iea22mw/analysis/bem-rated-metrics.json` and the tip-pitch worktree's `iea22mw/runs/iea22mw-olaf-dp/metrics.json` (untracked). 15 MW: the sources of C.1 and C.2. "Reported" is the AeroDyn coefficient (`RtAeroCp`, `RtAeroCt` for 3.4 and 22 MW) and "from rotor loads" is `RtAeroPwr`, `RtAeroFxh` over $\tfrac12\rho\pi R^2V^n$ with R the package radius; the 15 MW "from shaft loads" are the ElastoDyn torque and thrust over the same normalisation (§3.2.4). The loads-based coefficients are 1.4–1.7 % below the reported ones in $C_P$ and $C_T$ for the 3.4 and 22 MW OLAF runs; for the 15 MW OLAF run they are −2.8 % in $C_P$ and **+8.7 % in $C_T$** (reported 0.8288, from shaft thrust 0.9008): the sign of the thrust mismatch is the opposite of that of the other two rotors and its cause is not resolved (§3.2.4, §3.10 item 2). The 15 MW OpenFAST BEM run is at 10.59 m/s and 7.56 rpm and is listed, not used. The 3.4 and 22 MW OpenFAST references have no shaft tilt, as the CFD; the 15 MW ones have 6°.
+
+<!-- BEGIN table:multigeom_convergence|Table C.21 -->
+**Table C.21. Iterative convergence and time step of the production-definition cases: drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; dt and steps per revolution from the first four revolutions**
+
+| turbine | model | sampling | revs complete | window | drift [%/rev] | C_P asymptote (Aitken) | asymptote vs mean [%] | dt [s] | steps/rev |
+|---|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | ALM | ring | 1-20 | 19-20 | -0.070 | 0.5524 | -0.43 | 0.01220 | 426 |
+| IEA 3.4 MW | ALM | point | pending (1 of 20 rev) | pending | pending | pending | pending | pending | pending |
+| IEA 3.4 MW | ASM | ring | 1-20 | 19-20 | -0.075 | 0.5927 | -0.41 | 0.01220 | 426 |
+| IEA 3.4 MW | ASM | point | 1-20 | 19-20 | -0.075 | 0.5927 | -0.41 | 0.01220 | 426 |
+| IEA 15 MW | ALM | ring | 1-20 | 19-20 | -0.071 | 0.5602 | -0.43 | 0.01870 | 427 |
+| IEA 15 MW | ALM | point | 1-20 | 19-20 | -0.081 | 0.6182 | -0.42 | 0.01870 | 427 |
+| IEA 15 MW | ASM | ring | 1-20 | 19-20 | -0.077 | 0.6029 | -0.40 | 0.01870 | 427 |
+| IEA 15 MW | ASM | point | 1-20 | 19-20 | -0.077 | 0.6029 | -0.40 | 0.01870 | 427 |
+| IEA 22 MW | ALM | ring | 1-20 | 19-20 | -0.028 | 0.4958 | -0.15 | 0.02100 | 417 |
+| IEA 22 MW | ALM | point | 1-20 | 19-20 | -0.030 | 0.5326 | -0.12 | 0.02100 | 417 |
+| IEA 22 MW | ASM | ring | 1-20 | 19-20 | -0.031 | 0.5229 | -0.16 | 0.02100 | 417 |
+| IEA 22 MW | ASM | point | 1-20 | 19-20 | -0.031 | 0.5229 | -0.16 | 0.02100 | 417 |
+
+*Source: `figures/iea/multigeom_convergence.csv`.*
+<!-- END table:multigeom_convergence|Table C.21 -->
+
+<!-- BEGIN table:multigeom_cases|Table C.22 -->
+**Table C.22. Run directory and state of each production-definition case (App. C.9)**
+
+| turbine | model | sampling | run directory | status | revolutions complete |
+|---|---|---|---|---|---|
+| IEA 3.4 MW | ALM | ring | 20rev-alm-ring | complete | 1-20 |
+| IEA 3.4 MW | ALM | point | 20rev-alm-point | pending | 1 of 20 |
+| IEA 3.4 MW | ASM | ring | 20rev-asm-ring | complete | 1-20 |
+| IEA 3.4 MW | ASM | point | 20rev-asm-point | complete | 1-20 |
+| IEA 15 MW | ALM | ring | 20rev-alm-v14 | complete | 1-20 |
+| IEA 15 MW | ALM | point | 20rev-alm-point-v14 | complete | 1-20 |
+| IEA 15 MW | ASM | ring | 20rev-asm-v14 | complete | 1-20 |
+| IEA 15 MW | ASM | point | 20rev-asm-point-v14 | complete | 1-20 |
+| IEA 22 MW | ALM | ring | 20rev-alm-ring | complete | 1-20 |
+| IEA 22 MW | ALM | point | 20rev-alm-point | complete | 1-20 |
+| IEA 22 MW | ASM | ring | 20rev-asm-ring | complete | 1-20 |
+| IEA 22 MW | ASM | point | 20rev-asm-point | complete | 1-20 |
+
+*Source: `figures/iea/multigeom_cases.csv`.*
+<!-- END table:multigeom_cases|Table C.22 -->
+
+**The ASM ignores the sampling setting.** The `turbine.csv` of the ring and of the point ASM case are byte-identical for each of the three rotors (`cmp` of the 15 MW `20rev-asm-v14` and `20rev-asm-point-v14`, and of `20rev-asm-{ring,point}` of the 22 and 3.4 MW rotors). In the source, `velocitySampleRadius` is read only by `actuatorLineElement.C`; `actuatorSurfaceElement::calculateInflowVelocity` (`turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorSurfaceElement.C`) interpolates the velocity at the midpoint of each of the chord strips and averages, and no code under `bladeSurface/` refers to the setting. The rendered ASM ring cases still carry the `velocitySampleRadius 3.3` and `nVelocitySamples 16` lines, which the ASM does not use. The ring and point ASM cases are therefore one run each in the physics, run twice; this is why Table 3.13 gives `+0.00` for "ASM: point over ring".
+
+**Earlier IEA-22 run.** The run of §3.7.1 (`iea22mw/runs/iea22mw-l2-ds` of the tip-pitch worktree, 2 November) was rendered before the generator change that makes the rotor turn the physical way: its `fvOptions` have `axis (0 -1 0)` and `coneAngle 4` where the production-definition cases have `axis (0 1 0)` and `coneAngle -4`, different tower and blade-element coordinate signs, and no near-tip block; `blockMeshDict`, `snappyHexMeshDict`, `topoSetDict`, `decomposeParDict`, `fvSchemes` and `fvSolution` are byte-identical, which is why its mesh was reused (README of `iea22mw/runs-v14`). The comparison of its $C_P$ with that of the ring ALM in §3.7.2 item 5 is therefore not an isolated near-tip effect.
+
+**Run history** (Slurm, from the job records; none of it changes a result). The OLAF reference of the 3.4 MW rotor ran as job 11758956. 15 MW ALM with ring sampling (11758817) was cancelled on slow nodes and rerun as 11758945; the 15 MW ALM with point sampling (11758946) and the 22 MW ALM with ring sampling (11758948) failed at start and were resubmitted (11759260, 11759259); the 22 MW ASM with ring sampling (11758950) failed in `MPI_Init` and was resubmitted (11758966); the 22 MW ASM with point sampling (11758951) and the 3.4 MW ALM with ring sampling (11758952) were cancelled on slow nodes and resubmitted (11758968, 11758967), with the logs of the cancelled runs kept in the case directories; the 3.4 MW ALM with point sampling (11758953) aborted at about 11 revolutions on a network fault and was resubmitted from scratch (11760212, pending). Only complete 20-revolution histories from a fresh start enter the tables.
