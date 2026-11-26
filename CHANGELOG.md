@@ -4,6 +4,22 @@
 
 ### Features
 
+#### Multi-geometry production-definition check in the validation report (IEA 3.4/15/22 MW)
+
+**Files:** `turbinesFoam/validation/iea15mw/scripts/report_iea.py`, `turbinesFoam/tests/reportIEA/test_report_iea_multigeom.py`,
+`docs/validation-report/{README,01-models,03-iea-numerical,04-validity-and-conclusions,appendix-a-models,appendix-c-iea,appendix-d-glossary-reproduction,references,reference-audit}.md`,
+`docs/validation-report/figures/iea/`.
+
+**Problem:** the report validated the Phase VI production configuration against experiment and the IEA-15 MW rotor against numerical
+references only with the older IEA configuration; whether the purely numerical CFD result reproduces on other geometries with the
+production definition (D&S tip, Glauert root, near-tip $F_{Cl}$) was not shown, and the generator could not read the `runs-v14` cases.
+
+**Fix:** `report_iea.py` gains a multi-geometry step (`--iea34-root`, `--v14-iea15`, ...) that reads the 20-revolution ALM/ASM ×
+ring/point cases of the 3.4, 15 and 22 MW rotors, compares each with its own OLAF and BEM-class references (Tables 3.12–3.13,
+Figs. 13–14, `summary.json` key `multigeom`) and renders a still-running case as "pending" that a plain rerun fills in; pre-existing
+outputs are byte-identical. Section 3.7.2 and App. C.9 report the result, including that the ASM ignores `velocitySampleRadius`
+(its ring and point cases are one run).
+
 #### Validation report of the ALM and ASM (v1.4) with two reproducible figure/table generators
 
 **Files:** `docs/validation-report/{README,references,01-models,02-phasevi-validation,03-iea-numerical}.md`,

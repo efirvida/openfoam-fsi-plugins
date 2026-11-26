@@ -76,6 +76,7 @@ Details removed from the reader entry because they were not verified: [MartinezT
 
 - **[Hand2001]** Library: `29955.pdf`. Registry: yes. Checked: pitch definition (p. 20), S809 airfoil. **Cited in:** §1, §2, App. A, App. B, App. D.
 - **[UAE6data]** Library: none. Registry: added. **Cited in:** §2, App. D.
+- **[Bortolotti2019]** Library: no matching file in the library listing at the time of writing. Registry: no; authors, title, report number and OSTI ID 1529216 checked against the OSTI record (osti.gov/biblio/1529216) on 2026-11-26. **Cited in:** §3.7.2.
 - **[Gaertner2020]** Library: `75698.pdf` (file name matches the report number; content not re-checked here). Registry: yes. **Cited in:** §3, App. D.
 - **[Zahle2024]** Library: no matching file in the library listing at the time of writing. Registry: yes. **Cited in:** §3, App. D.
 

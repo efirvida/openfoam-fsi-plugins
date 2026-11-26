@@ -94,7 +94,7 @@ The body names runs by descriptive labels. This table maps each label to the nam
 | ALM, D&S tip, nacelle on / off (revs 24–26) | `nac_on`, `nac_off` |
 | finest mesh (snappy, 0.94 m) and its half-time-step check | "L3" / "M4" and "M5" in earlier notes; defined, never launched |
 | IEA-22 ALM, D&S tip | `iea22mw-l2-ds` |
-| **IEA configuration + near-tip correction**, ALM and ASM, 20 rev (pending) | `runs-v14/20rev-alm-v14`, `runs-v14/20rev-asm-v14` in the report worktree; Slurm jobs 11758817 (ALM, `sequana_cpu_bigmem`) and 11758818 (ASM, `sequana_cpu_bigmem_long`), about 12 h each. **Pending: no result exists in this draft** (§4.4) |
+| **Production definition (v1.4), multi-geometry**: IEA 3.4/15/22 MW, ALM and ASM, ring and point sampling, 20 rev (§3.7.2) | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` in the report worktree (15 MW ring pair: `20rev-{alm,asm}-v14`); rendered and submitted with each package's `scripts/slurm/v14-20rev.slurm`, 8–15 h each on 96 ranks; Slurm jobs listed in `odd/tasks/validation-report.md` L14, L16 |
 
 ## D.4 Generator commands
 
@@ -128,12 +128,14 @@ python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
     --t19-root <tip-pitch worktree>/turbinesFoam/validation/iea15mw/runs-t19 \
     --iea22-root turbinesFoam/validation/iea22mw \
     --iea22-runs <tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs \
+    --iea34-root turbinesFoam/validation/iea34mw \
+    --v14-iea15 turbinesFoam/validation/iea15mw/runs-v14 \
     --store turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv \
     --update-section docs/validation-report/03-iea-numerical.md \
     --update-section docs/validation-report/appendix-c-iea.md
 ```
 
-`figures/iea/summary.json` holds every scalar quoted in Section 3; `figures/iea/data_availability.csv` lists the datasets found and those documented as lost. When the pending near-tip-correction runs finish (D.3), their results are added to Section 3 with this generator. The tools are registered in `turbinesFoam/validation/tools/README.md`.
+`figures/iea/summary.json` holds every scalar quoted in Section 3; `figures/iea/data_availability.csv` lists the datasets found and those documented as lost. The multi-geometry production-definition runs (D.3) are read with `--iea34-root` and `--v14-iea15` (§3.7.2); a case still running is rendered "pending" and is filled in by a plain rerun. The tools are registered in `turbinesFoam/validation/tools/README.md`.
 
 Never edit inside a marker block by hand; change the generator and regenerate. Figures are changed in the generator, never as image edits.
 
@@ -152,7 +154,7 @@ Run outputs are untracked and live outside the report worktree. `<main checkout>
 | IEA-15 OpenFAST/OLAF/BEM references | `<main checkout>/turbinesFoam/validation/iea15mw/reference/` (`olaf-15rev`, `bem-15rev`) |
 | IEA-15 reference store, blade table, polars | `turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv`, `data/iea15mw_blade.csv`, `data/polars/` (tracked) |
 | IEA-22 runs and references | `<tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs/`; tracked `turbinesFoam/validation/iea22mw/analysis/` |
-| pending near-tip-correction runs | `turbinesFoam/validation/iea15mw/runs-v14/` of the report worktree |
+| production-definition (v1.4) runs, 3.4/15/22 MW | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` of the report worktree |
 | paper library, reference registry, OpenFAST checkout | `<main checkout>/turbinesFoam/articles/`, `REFERENCES.md`, `refs/openfast/` (untracked; OpenFAST v5.0.0) |
 
 Datasets not on disk are listed by the generators (`figures/phasevi/manifest.md`, `figures/iea/data_availability.csv`) and are never substituted; App. B.2 and C.2 state which were lost.

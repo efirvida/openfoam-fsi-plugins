@@ -37,7 +37,7 @@
 | §1.8 limits 3 (no refresh of the effective tip distance; axial-flow guard) | `ALS:394-402`; `AFT:918-925` | root: `tip-model-analysis.md` S4 |
 | Table 1.1 values | `config/model-definition.yaml`, checked for every quoted run by `checkModelDefinition.py` | `validation-model-definition.md` R5; `validation-model-definition-v1-3-record.md`; IEA generator `turbinesFoam/validation/iea15mw/tools/generate_case.py` (`DEFAULT_MESH_FACTOR`, `DEFAULT_VELOCITY_SAMPLE_RADIUS`, `--near-tip-correction`) |
 | Table 1.1 IEA column: ring sampling `velocitySampleRadius 3.3`, `nVelocitySamples 16` | `ALE` ring branch (radius = `velocitySampleRadius` × `calcProjectionEpsilon()`); rendered in `iea15mw-l2-ds/system/fvOptions` and `iea15mw-screen-m3-l2/system/fvOptions` | generator comment: ring radius $3.3\,\epsilon$ after [Zormpa2024] ($r_s/r_g=1.1$, $r_g=3\epsilon$); report Section 3, §3.2 and App. C |
-| §1.5.3 IEA-15: $F_{Cl}$ acts on the outer 3.6 % of $R$ only (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); option `--near-tip-correction` of the IEA generator | — | `validation-report.md` L9; generator commit `117c60f`; runs pending (Slurm 11758817 ALM, 11758818 ASM) |
+| §1.5.3 IEA-15: $F_{Cl}$ acts on the outer 3.6 % of $R$ only (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); option `--near-tip-correction` of the IEA generator | — | `validation-report.md` L9; generator commit `117c60f`; runs Slurm 11758945 (ALM) and 11758818 (ASM), results §3.7.2 |
 
 ## A.2 Model-version history (v1.0 to v1.4)
 

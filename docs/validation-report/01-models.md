@@ -74,7 +74,7 @@ library with the Glauert tip factor on.
 | Glauert tip factor | off | off in the D&S arm; **on** in the mesh-screening runs | on | §1.5.4 |
 | root (hub) loss | on, `hubRadius 0.5083` | on, `hubRadius 3.97` | off | §1.5.5 |
 | Dag–Sørensen tip correction | on: 2 turns, 2$^\circ$ steps, $\epsilon=0$ (element's own) | on in the D&S arm (neutral baseline: off) | off | [DagSorensen2020] |
-| near-tip $F_{Cl}$ (Trigaux, 3-D, $\sigma=c/4$) | on ($F_{Cl}$ only) | **off**; runs "IEA configuration + near-tip correction" are pending | off | [Trigaux2024Thesis] |
+| near-tip $F_{Cl}$ (Trigaux, 3-D, $\sigma=c/4$) | on ($F_{Cl}$ only) | **off** in §3.1–3.6; **on** in the production-definition cases of §3.7.2 | off | [Trigaux2024Thesis] |
 | rotational augmentation, dynamic stall, added mass | off | off (one A/B run with RA) | off | §1.4.7 |
 | blade layout | equispaced, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elements per blade, about 0.8 m spacing | n/a | [Jha2014] Eq. 9 |
 | tower, nacelle | none | tower as actuator line; nacelle optional | n/a | §1.4.8 |
@@ -412,7 +412,7 @@ Dag–Sørensen correction on a tapered, twisted rotor blade at $\epsilon/c$ up 
 double-counting argument, and the tip load of the production definition is consequently a consistency result, not a proof that the
 correction is right at this width. A study at finer tip $\epsilon$ (smaller cells at the tip) is the direct test and has not been run.
 On the IEA-15 blade the correction acts only on the outer 3.6 % of the radius (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); the
-corresponding runs ("IEA configuration + near-tip correction") are pending.
+corresponding runs are the production-definition cases of §3.7.2, where switching it on changes the IEA-15 rotor $C_P$ by −0.20 % and $C_T$ by −0.21 % (ALM, ring sampling).
 
 ### 1.5.4 Glauert/Prandtl and Shen tip loss (implemented, **off** in the production definition)
 

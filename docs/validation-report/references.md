@@ -92,6 +92,8 @@ Bibliography of the validation report (README, Sections 1–5 and Appendices A�
 
 **[UAE6data]** National Wind Technology Center, "NWTC Unsteady Aerodynamics Experiment Phase VI wind-tunnel test statistics", A2E Wind Data Hub. DOI 10.21947/WDH-DAP/1910052. A dataset, not a paper.
 
+**[Bortolotti2019]** P. Bortolotti, H. Canet Tarrés, K. Dykes, K. Merz, L. Sethuraman, D. Verelst, F. Zahle, "IEA Wind TCP Task 37: Systems Engineering in Wind Energy — WP2.1 Reference Wind Turbines", NREL/TP-5000-73492 (2019). DOI 10.2172/1529216.
+
 **[Gaertner2020]** E. Gaertner et al., "Definition of the IEA 15-Megawatt Offshore Reference Wind Turbine", NREL/TP-5000-75698 (2020). DOI 10.2172/1603478. †
 
 **[Zahle2024]** F. Zahle, A. Barlas, K. Lønbæk, P. Bortolotti, D. Zalkind, L. Wang, C. Labuschagne, L. Sethuraman, G. Barter, "Definition of the IEA Wind 22-Megawatt Offshore Reference Wind Turbine", DTU Wind Energy Report (2024). DOI 10.11581/dtu.00000317.
