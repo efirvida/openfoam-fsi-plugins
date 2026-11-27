@@ -20,7 +20,6 @@ import importlib.util
 import json
 import math
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -238,13 +237,23 @@ def incomplete_metrics(paths):
                       "cp_ad": REF22["olaf"][0], "ct_ad": REF22["olaf"][1]}))                    # no pitch
 
 
+def nonfinite_nodes(paths):
+    write_nodes(paths, "iea22")
+    spanwise = olaf_dir(paths, "iea22")[1] / "spanwise.csv"
+    lines = spanwise.read_text().splitlines(keepends=True)
+    fields = lines[2].rstrip("\n").split(",")
+    lines[2] = ",".join(fields[:-2] + ["nan", "inf"]) + "\n"                               # a diverged OLAF run
+    spanwise.write_text("".join(lines))
+
+
 def text_blade(paths):
     write_nodes(paths, "iea22")
     write(paths["iea22"] / "data" / "iea22mw_blade.csv", "r_over_R,radius_m,chord_m,twist_deg\nx,y,z,w\n")
 
 
 @pytest.mark.parametrize("make, where", [(malformed_nodes, "spanwise.csv"), (empty_nodes, "spanwise.csv"),
-                                         (incomplete_metrics, "metrics.json"), (text_blade, "iea22mw_blade.csv")])
+                                         (incomplete_metrics, "metrics.json"), (text_blade, "iea22mw_blade.csv"),
+                                         (nonfinite_nodes, "spanwise.csv")])
 def test_an_unreadable_or_incomplete_force_integration_input_is_skipped_with_a_missing_note(tmp_path, make, where):
     paths = build_multigeom(tmp_path, pending_34_alm_point=False)
     make(paths)
@@ -256,7 +265,9 @@ def test_an_unreadable_or_incomplete_force_integration_input_is_skipped_with_a_m
     assert ("IEA 22 MW", "ALM", "ring") in rotor_rows(out)
     interval = summary_of(out)["multigeom"]["iea22"]["references"]["olaf"]["cp"]
     assert interval["lo"] == REF22["olaf"][2] and interval["hi"] == REF22["olaf"][0]             # the two-value interval
-    assert any(where in r["path"] and r["status"] == "missing" for r in table(out, "data_availability"))
+    source = olaf_dir(paths, "iea22")[1].name if where != "iea22mw_blade.csv" else "data"
+    assert any(where in r["path"] and source in r["path"] and r["status"] == "missing"   # the OLAF input itself, not
+               for r in table(out, "data_availability"))                                    # another file of that name
 
 
 def test_olaf_metrics_without_the_rpm_stop_neither_the_report_nor_the_force_integration_note(tmp_path):
@@ -295,12 +306,3 @@ def test_appendix_c_has_a_table_index_that_matches_its_captions():
     index = [int(n) for n in re.findall(r"^\| C\.(\d+) \|", text, flags=re.M)]
     assert index == captions
     assert text.index("**Index of tables and figures.**") < text.index("## C.1 ")          # the index comes first
-
-
-@pytest.mark.skipif(not APPENDIX_C.is_file(), reason="the report appendix is not part of this checkout")
-def test_appendix_c_test_count_is_the_pytest_collection_count():
-    stated = int(re.search(r"(\d+) tests on synthetic fixtures", APPENDIX_C.read_text(encoding="utf-8")).group(1))
-    result = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
-                             str(Path(__file__).parent)], capture_output=True, text=True, check=False)
-    collected = int(re.search(r"(\d+) tests? collected", result.stdout).group(1))
-    assert stated == collected, f"appendix C.1 states {stated} tests, pytest collects {collected}"

@@ -2440,9 +2440,13 @@ def mg_force_integrated(ctx: Context, rot: Geometry, rotor):
     thrust = N_BLADES * np.trapezoid(fx, radius)
     torque = N_BLADES * np.trapezoid(fy * radius, radius)
     q_dyn = 0.5 * RHO * math.pi * rotor["R"] ** 2 * speed ** 2
+    cp = float(torque * rpm * 2.0 * math.pi / 60.0 / (q_dyn * speed)) if q_dyn > 0.0 else math.nan
+    ct = float(thrust / q_dyn) if q_dyn > 0.0 else math.nan
+    if not (math.isfinite(cp) and math.isfinite(ct)):               # e.g. nan/inf node forces of a diverged run
+        ctx.note(what, spanwise, "missing", "non-finite node forces or coefficients")
+        return None
     ctx.note(what, spanwise, "found")
-    return {"cp": float(torque * rpm * 2.0 * math.pi / 60.0 / (q_dyn * speed)), "ct": float(thrust / q_dyn),
-            "v": float(speed), "rpm": float(rpm)}
+    return {"cp": cp, "ct": ct, "v": float(speed), "rpm": float(rpm)}
 
 
 def mg_closure(ctx: Context, rot: Geometry, info, summary_rot):

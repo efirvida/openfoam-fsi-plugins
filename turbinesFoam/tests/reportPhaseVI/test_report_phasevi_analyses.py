@@ -647,6 +647,9 @@ def test_figure_21_legend_names_the_error_bars(monkeypatch):
     assert "\n" not in seen["title"] and "green: attached" in seen["title"]
     rp.fig_performance(Capture(), alm, {}, [], 40, None)
     assert not any("repeatability" in label or "blockage" in label for label in seen["legend"])
+    unc[("S", 5)] = {**unc[("S", 5)], "blk": {"power": None, "thrust": None}}       # first case has no blockage bound
+    rp.fig_performance(Capture(), alm, {}, [], 40, unc)
+    assert "blockage bound (one-sided)" in seen["legend"] and len(seen["legend"]) == len(set(seen["legend"]))
 
 
 def test_body_tables_leave_the_stalled_rows_and_the_decomposition_to_the_appendix(full):

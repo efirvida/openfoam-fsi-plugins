@@ -1167,18 +1167,19 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                 ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
                 ax.axhline(0, color="black", lw=0.6)
                 ax.plot(speeds, [err_pct(alm[k]["perf"][q]) for k in keys], "s-", color=COLORS["alm"], label="ALM")
-                first = True
+                first_error, first_blockage = True, True            # label each bar kind once, on its first drawn bar
                 for k in keys:
                     e = unc.get(k)
                     if not e:
                         continue
                     terms = [t for t in (e["rep"][q], e["win"][q]) if t is not None]
                     ax.errorbar(k[1], err_pct(alm[k]["perf"][q]), yerr=math.sqrt(sum(t * t for t in terms)), fmt="none", ecolor=COLORS["alm"], elinewidth=1, capsize=2.5, alpha=0.8,
-                                label="ALM error: repeatability and averaging window (k = 1)" if first else None)
+                                label="ALM error: repeatability and averaging window (k = 1)" if first_error else None)
+                    first_error = False
                     if e["blk"][q] is not None:
                         ax.errorbar(k[1] + 0.15, err_pct(alm[k]["perf"][q]), yerr=[[0.0], [e["blk"][q]]], fmt="none", ecolor="0.4", elinewidth=1, capsize=2.5,
-                                    label="blockage bound (one-sided)" if first else None)
-                    first = False
+                                    label="blockage bound (one-sided)" if first_blockage else None)
+                        first_blockage = False
                 ak = [k for k in keys if k in asm]
                 ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
             else:
