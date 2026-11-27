@@ -67,7 +67,7 @@
         "unit": "%"
       },
       "pv_epsilon": {
-        "group": "modelling",
+        "group": "numerical",
         "magnitude": 7.53,
         "unit": "pp"
       },

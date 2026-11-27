@@ -485,7 +485,7 @@ multiplican **solo la sustentación**, y su coordenada normalizada $r^*$ en el c
 coinciden solo para radio de cubo nulo (App. A.5). Una definición anterior de Phase VI usaba Glauert con el factor de punta activado (Tabla 1.4); la
 definición de producción lo desactiva junto con la introducción de la corrección de Dag–Sørensen, porque ambos abordan la misma
 inducción ausente y el factor de punta subcarga donde la corrección sobrecarga (App. A.2). El uso de las constantes de Shen en el
-rotor de Phase VI se probó fuera de línea y se rechazó, y un $c_2$ reajustado queda excluido por la regla del proyecto contra los coeficientes ajustados.
+rotor de Phase VI se probó fuera de línea y se rechazó, y un $c_2$ reajustado no se usa, porque un rotor y las dos secuencias S y H no permiten separar un coeficiente ajustado de las demás elecciones de la definición (§2.1).
 
 ### 1.5.5 Tratamiento de la raíz
 
@@ -589,8 +589,8 @@ $$
 
 Unas guardas recurren al reparto uniforme; un desplazamiento de muestreo opcional conserva la relación calibrada entre los
 centroides de fuerza y de muestreo (detalles en App. A.7). El valor por defecto no cambia ni un bit. El estado es *experimental*; su
-comparación con las tomas de presión corresponde a la Sección 2 y su adopción espera una decisión de la propietaria o propietario
-del proyecto.
+comparación con las tomas de presión corresponde a la Sección 2 y queda fuera de la definición de producción mientras no exista esa
+comparación.
 
 ---
 

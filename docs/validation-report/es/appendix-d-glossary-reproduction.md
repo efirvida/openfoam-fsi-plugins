@@ -29,7 +29,7 @@ Apéndice común a todo el informe. Reúne lo que el lector necesita para decodi
 | error, $dP$, $dT$ | $(\text{simulation}-\text{experiment})/\text{experiment}$ en %; los prefijos `d` de las columnas de código (p. ej. `dP`) aparecen en las tablas generadas | §2.1 |
 | pp | puntos porcentuales (diferencia de dos errores en %) | §2.4.4 |
 | $\delta_n$ | deriva por revolución $(C_{P,n}-C_{P,n-1})/C_{P,n-1}$ en %/rev en la última revolución simulada $n$ | §3.3.3 |
-| media de las revoluciones $a$–$b$ | el nivel usado para un resultado; nunca se le llama plateau. «Asíntota (Aitken)» es una extrapolación geométrica de las últimas tres medias por revolución | §3.3.3 |
+| media de las revoluciones $a$–$b$ | el nivel usado para un resultado, sobre el número de revoluciones completas que se indica donde se usa. «Asíntota (Aitken)» es una extrapolación geométrica de las últimas tres medias por revolución | §3.3.3 |
 
 ## D.2 Acrónimos y abreviaturas
 

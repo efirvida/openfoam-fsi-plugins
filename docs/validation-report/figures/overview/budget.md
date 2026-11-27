@@ -6,7 +6,7 @@
 | Phase VI | numerical | window of the earlier matrix (revolutions 4 to 12) against the production window | 1.61 | pp | 0.16 | largest shift of the power error over the 12 compared cases; includes the start-up transient |
 | Phase VI | numerical | mesh refinement | n/a | pp | n/a | not assessed: the production definition has one mesh |
 | Phase VI | numerical | time step | n/a | pp | n/a | not assessed: the production definition has one time step |
-| Phase VI | modelling | projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged) | 7.53 | pp | 0.75 | change of the ASM power error across the width study |
+| Phase VI | numerical | projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged) | 7.53 | pp | 0.75 | change of the ASM power error across the width study; the width is the mesh-imposed one, so this is a numerical term |
 | Phase VI | modelling | near-tip correction F_Cl on / off, attached flow | 3.95 | pp | 0.40 | largest change of the power error (revolutions 4 to 12 and the production window at S5) |
 | Phase VI | modelling | ASM instead of ALM | 0.42 | pp | 0.04 | largest power-error difference over the 16 pairs |
 | Phase VI | experimental | repeatability of the 30-s records (attached, power) | 1.63 | % | 0.16 | largest file-to-file standard deviation |

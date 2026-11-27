@@ -474,7 +474,7 @@ multiply **lift only**, and their normalised coordinate $r^*$ in the code is the
 coincide only for vanishing hub radius (App. A.5). An earlier Phase VI definition used Glauert with the tip factor on (Table 1.4); the
 production definition switches it off together with the introduction of the Dag–Sørensen correction, because the two address the
 same missing induction and the tip factor under-loads where the correction over-loads (App. A.2). Using the Shen constants on the
-Phase VI rotor was tested offline and rejected, and a refitted $c_2$ is excluded by the project rule against fitted coefficients.
+Phase VI rotor was tested offline and rejected, and a refitted $c_2$ is not used, because one rotor and the two sequences S and H cannot separate a fitted coefficient from the other choices of the definition (§2.1).
 
 ### 1.5.5 Root treatment
 
@@ -571,7 +571,7 @@ $$
 
 Guards fall back to the uniform split; an optional sampling shift keeps the calibrated relation between the force and sampling
 centroids (details in App. A.7). The default is bitwise unchanged. The status is *experimental*; its comparison with the pressure
-taps belongs to Section 2 and adoption awaits an owner decision.
+taps belongs to Section 2, and it stays outside the production definition until that comparison exists.
 
 ---
 

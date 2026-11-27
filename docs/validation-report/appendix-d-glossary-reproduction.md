@@ -29,7 +29,7 @@ Appendix common to the whole report. It collects what a reader needs to decode t
 | error, $dP$, $dT$ | $(\text{simulation}-\text{experiment})/\text{experiment}$ in %; the code column prefixes `d` (e.g. `dP`) appear in generated tables | §2.1 |
 | pp | percentage points (difference of two errors in %) | §2.4.4 |
 | $\delta_n$ | per-revolution drift $(C_{P,n}-C_{P,n-1})/C_{P,n-1}$ in %/rev at the last simulated revolution $n$ | §3.3.3 |
-| mean of revolutions $a$–$b$ | the level used for a result; never called a plateau. "Asymptote (Aitken)" is a geometric extrapolation of the last three revolution means | §3.3.3 |
+| mean of revolutions $a$–$b$ | the level used for a result, over the number of complete revolutions stated where it is used. "Asymptote (Aitken)" is a geometric extrapolation of the last three revolution means | §3.3.3 |
 
 ## D.2 Acronyms and abbreviations
 

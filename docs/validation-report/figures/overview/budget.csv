@@ -3,7 +3,7 @@ pv_window,Phase VI,numerical,averaging window inside the production runs (earlie
 pv_window_shift,Phase VI,numerical,window of the earlier matrix (revolutions 4 to 12) against the production window,1.615,pp,0.1615,largest shift of the power error over the 12 compared cases; includes the start-up transient
 pv_mesh,Phase VI,numerical,mesh refinement,,pp,,not assessed: the production definition has one mesh
 pv_timestep,Phase VI,numerical,time step,,pp,,not assessed: the production definition has one time step
-pv_epsilon,Phase VI,modelling,"projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged)",7.53,pp,0.753,change of the ASM power error across the width study
+pv_epsilon,Phase VI,numerical,"projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged)",7.53,pp,0.753,"change of the ASM power error across the width study; the width is the mesh-imposed one, so this is a numerical term"
 pv_fcl,Phase VI,modelling,"near-tip correction F_Cl on / off, attached flow",3.953,pp,0.3953,largest change of the power error (revolutions 4 to 12 and the production window at S5)
 pv_asm_alm,Phase VI,modelling,ASM instead of ALM,0.423996,pp,0.0423996,largest power-error difference over the 16 pairs
 pv_repeatability,Phase VI,experimental,"repeatability of the 30-s records (attached, power)",1.62947,%,0.162947,largest file-to-file standard deviation
