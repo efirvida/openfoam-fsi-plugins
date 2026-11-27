@@ -91,23 +91,23 @@ sequences differ in the experiment itself by up to 5.0 % in power at the same wi
 
 *Table 2.3. Difference S − H of the measured loads at the common wind speeds, in percent. Provenance: App. B.1.*
 
-The difference between the two blade configurations is the only indicator of test reproducibility retained here. It is not an
-experimental uncertainty (§2.2.3), but at 5.0 % in power it is half the acceptance band.
+The difference between the two blade configurations is one indicator of test reproducibility; the repeatability of the raw records is quantified in §2.2.3. It is not an
+experimental uncertainty, but at 5.0 % in power it is half the acceptance band.
 
 ### 2.2.3 Measurement uncertainty and what limits the comparison
 
-- **No combined uncertainty of the compared quantities is available.** The test report [Hand2001] documents the instruments but,
+- **The test report gives no combined uncertainty of the compared quantities; one is estimated here from the raw records (Table 2.3a).** The test report [Hand2001] documents the instruments but,
   in the parts consulted, gives no uncertainty for shaft power, torque, thrust or the integrated pressure coefficients. What it
   does state: the blade pitch is controlled within ±0.1°; the sonic anemometers upstream of the rotor, which were used at first
   to set the tunnel speed (later it was set from the measured dynamic pressure and air density), have ±1 % or ±0.05 m/s accuracy;
   and the tunnel blockage, estimated with a method adapted from Glauert's propeller-tunnel theory for unyawed operation, is below
   2 % for all conditions and below 1 % for most. As an order of magnitude, a 1 % error in wind speed corresponds to up to about
-  3 % in power if power scales as $U^3$; this is not a computed uncertainty. A quantification of repeatability, averaging-window
-  and blockage sensitivity needs the raw 30-s files and was not part of the data used here (publication-gap item).
-- **Record scatter.** Each experimental point is the mean of one 30-s record (about 36 rotor revolutions at 72 rpm). The retained
-  tables hold one 0°-yaw record per wind speed, so record-to-record scatter cannot be given. The test procedure bracketed each
+  3 % in power if power scales as $U^3$; this is an order of magnitude, not a computed uncertainty. The repeatability, averaging-window
+  and blockage terms computed from the raw 30-s files are in Table 2.3a.
+- **Record scatter.** Each experimental point of the comparison is the mean of one 30-s record (about 36 rotor revolutions at 72 rpm); the retained
+  load tables hold one 0°-yaw record per wind speed. The raw archive holds <!-- BEGIN value:uncertainty/records/min_per_case|d -->1<!-- END value:uncertainty/records/min_per_case|d -->–<!-- BEGIN value:uncertainty/records/max_per_case|d -->4<!-- END value:uncertainty/records/max_per_case|d --> 0°-yaw records per case, from which the record-to-record scatter is computed (Table 2.3a). The test procedure bracketed each
   set of off-yaw points with two 0°-yaw records whose statistics were compared against tolerance levels that the parts consulted
-  do not state; the second records were not exploited here.
+  do not state.
 - **Unsteadiness in stall.** In the transitional and stalled regimes the measured flow is separated and unsteady (dynamic stall
   is the phenomenon the experiment was designed to study [Hand2001]); the measurement is a time mean of that flow, the simulation
   a URANS time mean with a quasi-steady polar and no dynamic-stall model. The retained load tables carry no standard deviation;
@@ -118,6 +118,48 @@ experimental uncertainty (§2.2.3), but at 5.0 % in power it is half the accepta
   geometric rotor-to-test-section area ratio is 8.9 %, which is not the aerodynamic blockage (below 2 % in velocity, above). A
   simulation of the tunnel is a publication-gap item.
 - **Tower and nacelle.** The experiment has a tower and a nacelle, with the rotor upwind of both; the simulation has neither.
+
+**Quantified terms.** For every case of the matrix the repeatability of the measured power and thrust is the file-to-file standard deviation of the 0°-yaw records of the raw archive (the in-file standard error where only one record exists); the blockage term is the relative change of the AeroDyn BEM power and thrust for +1 % and +2 % inflow at fixed rotor speed, one-sided because blockage raises the measured load; the window term is the largest change of the simulated mean when the averaging window starts two or four revolutions later (§2.3.3). The combined term is their root-sum-square (k = 1).
+
+<!-- BEGIN table:table_uncertainty -->
+| seq | U [m/s] | regime | records | dP ALM [%] | P uncertainty (k=1) [%] | \|dP\| within | dT ALM [%] | T uncertainty (k=1) [%] | \|dT\| within |
+|---|---|---|---|---|---|---|---|---|---|
+| S | 5 | attached | 2 | -4.8 | 7.77 | yes | -8.4 | 4.63 | no |
+| S | 6 | attached | 2 | -1.5 | 6.54 | yes | +0.4 | 3.96 | yes |
+| S | 7 | attached | 2 | -2.2 | 4.21 | yes | +0.8 | 2.43 | yes |
+| S | 8 | transitional | 2 | -10.8 | 3.59 | no | -4.1 | 1.69 | no |
+| S | 9 | transitional | 2 | -15.5 | 2.73 | no | -6.5 | 1.26 | no |
+| S | 10 | transitional | 2 | -6.1 | 1.20 | no | -11.9 | 0.03 | no |
+| S | 13 | stalled | 2 | -30.6 | 4.59 | no | -23.7 | 0.89 | no |
+| S | 15 | stalled | 2 | -68.3 | 11.37 | no | -27.4 | 3.51 | no |
+| S | 20 | stalled | 2 | -85.8 | 9.23 | no | -19.7 | 4.03 | no |
+| S | 25 | stalled | 1 | -64.8 | 8.11 | no | -11.0 | 4.82 | no |
+| H | 5 | attached | 4 | -7.4 | 7.83 | yes | -7.0 | 4.78 | no |
+| H | 6 | attached | 2 | -4.1 | 6.67 | yes | +0.2 | 4.01 | yes |
+| H | 7 | attached | 4 | -2.3 | 4.50 | yes | +0.8 | 2.56 | yes |
+| H | 8 | transitional | 2 | -7.5 | 3.57 | no | -2.8 | 1.68 | no |
+| H | 9 | transitional | 2 | -14.6 | 2.74 | no | -7.5 | 1.27 | no |
+| H | 10 | transitional | 4 | -3.7 | 2.53 | no | -11.3 | 0.79 | no |
+<!-- END table:table_uncertainty -->
+
+*Table 2.3a. ALM error in power and thrust, the combined uncertainty (k = 1, percent of the measured value) and whether the error lies within it. Terms by case and method: App. B.8. Provenance: App. B.1.*
+
+The repeatability of the measured power is at most <!-- BEGIN value:uncertainty/attached/power/repeatability_max_pct|.1f -->1.6<!-- END value:uncertainty/attached/power/repeatability_max_pct|.1f --> % at 5–7 m/s (median <!-- BEGIN value:uncertainty/attached/power/repeatability_median_pct|.1f -->0.9<!-- END value:uncertainty/attached/power/repeatability_median_pct|.1f --> %) and that of the thrust at most <!-- BEGIN value:uncertainty/attached/thrust/repeatability_max_pct|.1f -->1.2<!-- END value:uncertainty/attached/thrust/repeatability_max_pct|.1f --> % (median <!-- BEGIN value:uncertainty/attached/thrust/repeatability_median_pct|.1f -->0.4<!-- END value:uncertainty/attached/thrust/repeatability_median_pct|.1f --> %); the blockage bound is up to <!-- BEGIN value:uncertainty/attached/power/blockage_pct|.1f -->7.7<!-- END value:uncertainty/attached/power/blockage_pct|.1f --> % in power and <!-- BEGIN value:uncertainty/attached/thrust/blockage_pct|.1f -->4.6<!-- END value:uncertainty/attached/thrust/blockage_pct|.1f --> % in thrust. At 5–7 m/s the ALM error lies within the combined term in <!-- BEGIN value:uncertainty/attached/power/within_combined|d -->6<!-- END value:uncertainty/attached/power/within_combined|d --> of <!-- BEGIN value:uncertainty/attached/power/n_combined|d -->6<!-- END value:uncertainty/attached/power/n_combined|d --> cases in power and <!-- BEGIN value:uncertainty/attached/thrust/within_combined|d -->4<!-- END value:uncertainty/attached/thrust/within_combined|d --> of <!-- BEGIN value:uncertainty/attached/thrust/n_combined|d -->6<!-- END value:uncertainty/attached/thrust/n_combined|d --> in thrust, and in <!-- BEGIN value:uncertainty/transitional/power/within_combined|d -->0<!-- END value:uncertainty/transitional/power/within_combined|d --> of <!-- BEGIN value:uncertainty/transitional/power/n_combined|d -->6<!-- END value:uncertainty/transitional/power/n_combined|d --> cases in power at 8–10 m/s.
+
+<!-- BEGIN table:table_uncertainty_proxy -->
+| U [m/s] | S - H, ROTPOW [%] | S - H, EAEROTH [%] | S repeatability P [%] | H repeatability P [%] | S repeatability T [%] | H repeatability T [%] |
+|---|---|---|---|---|---|---|
+| 5 | -1.3 | +3.1 | 0.63 | 1.20 | 0.04 | 1.20 |
+| 6 | -1.2 | +1.2 | 0.25 | 1.38 | 0.08 | 0.66 |
+| 7 | +1.4 | +1.5 | 0.36 | 1.63 | 0.17 | 0.79 |
+| 8 | +5.0 | +2.5 | 0.39 | 0.14 | 0.19 | 0.12 |
+| 9 | +2.3 | +0.2 | 0.02 | 0.19 | 0.01 | 0.17 |
+| 10 | +3.8 | +1.9 | 0.15 | 2.23 | 0.02 | 0.79 |
+<!-- END table:table_uncertainty_proxy -->
+
+*Table 2.3b. Repeatability of power (P) and thrust (T) of each sequence next to the S − H difference of the measured loads (percent). The two sequences are not independent of each other, so the difference is a second proxy, not a second estimate. Provenance: App. B.1.*
+
+The S − H difference of the measured power has an rms of <!-- BEGIN value:uncertainty/sequence_difference/power_rms_attached_pct|.1f -->1.3<!-- END value:uncertainty/sequence_difference/power_rms_attached_pct|.1f --> % over 5–7 m/s (<!-- BEGIN value:uncertainty/sequence_difference/power_rms_pct|.1f -->2.9<!-- END value:uncertainty/sequence_difference/power_rms_pct|.1f --> % over 5–10 m/s) and that of the thrust <!-- BEGIN value:uncertainty/sequence_difference/thrust_rms_attached_pct|.1f -->2.1<!-- END value:uncertainty/sequence_difference/thrust_rms_attached_pct|.1f --> % (<!-- BEGIN value:uncertainty/sequence_difference/thrust_rms_pct|.1f -->2.0<!-- END value:uncertainty/sequence_difference/thrust_rms_pct|.1f --> %). Its largest value is <!-- BEGIN value:uncertainty/sequence_difference/power_max_abs_pct|.1f -->5.0<!-- END value:uncertainty/sequence_difference/power_max_abs_pct|.1f --> % in power.
 
 ### 2.2.4 How the comparison is made
 
@@ -254,8 +296,26 @@ The argument that 12–20 suffices is: the criterion (1 %) is a tenth of the acc
 below it by an order of magnitude and below the 0.3–1.7 pp that the window change produced; and the cases whose power moved most
 with the window are exactly those that were flagged before. This bounds the drift **inside** the window, not the distance to the
 asymptote; if the approach is monotone and decelerating the remaining offset is of the order of the spread or smaller, but no
-longer run is retained to show it. The per-revolution time histories were lost with the superseded run directories (App. B.2), so
-the choice of 12 as the discard cannot be re-examined from the histories.
+longer run is retained to show it. The per-revolution histories of the production runs are retained and give the distance of the discard from the level of the window (Fig. 2.0a, Table 2.6a); only the histories of the superseded run directories were lost (App. B.2).
+
+![Per-revolution power coefficient](figures/phasevi/fig_rev_history.png)
+
+*Figure 2.0a. Power coefficient of each revolution of the ALM production runs relative to the mean of the production window (grey), sequences S and H; vertical axis symmetric-logarithmic. Provenance: App. B.1.*
+
+<!-- BEGIN table:table_window_summary -->
+| regime | model | runs | max C_P range [%] | max \|dP\|, discard 8 or 10 [%] | max \|dT\|, discard 8 or 10 [%] | max \|dP\|, discard 14 or 16 [%] | max \|dT\|, discard 14 or 16 [%] | max \|dP\|, window 4..12 [%] | max \|dT\|, window 4..12 [%] |
+|---|---|---|---|---|---|---|---|---|---|
+| attached | ALM | 6 | 0.13 | 0.09 | 0.06 | 0.04 | 0.02 | 0.81 | 0.49 |
+| attached | ASM | 6 | 0.13 | 0.09 | 0.06 | 0.04 | 0.02 | 0.81 | 0.49 |
+| transitional | ALM | 6 | 0.01 | 0.01 | 0.00 | 0.00 | 0.00 | 0.07 | 0.04 |
+| transitional | ASM | 6 | 0.01 | 0.01 | 0.00 | 0.00 | 0.00 | 0.08 | 0.04 |
+| stalled | ALM | 4 | 0.01 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| stalled | ASM | 4 | 0.01 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+<!-- END table:table_window_summary -->
+
+*Table 2.6a. Largest range of the per-revolution $C_P$ in the production window and largest change of the mean power (P) and thrust (T) coefficients when the window start is moved earlier (discard 8 or 10), later (14 or 16) or to the window 4..12 of the earlier matrix (applied to the production runs), by regime and model (percent). Per run: App. B.8.*
+
+In the <!-- BEGIN value:history/runs|d -->32<!-- END value:history/runs|d --> production runs the per-revolution $C_P$ range in the window is at most <!-- BEGIN value:history/max_cp_range_pct|.2f -->0.13<!-- END value:history/max_cp_range_pct|.2f --> %, and moving the window start by two or four revolutions changes the mean power by at most <!-- BEGIN value:history/window_later_max_dp_pct|.2f -->0.04<!-- END value:history/window_later_max_dp_pct|.2f --> % and the thrust by at most <!-- BEGIN value:history/window_later_max_dt_pct|.2f -->0.02<!-- END value:history/window_later_max_dt_pct|.2f --> % (earlier starts: <!-- BEGIN value:history/window_earlier_max_dp_pct|.2f -->0.09<!-- END value:history/window_earlier_max_dp_pct|.2f --> and <!-- BEGIN value:history/window_earlier_max_dt_pct|.2f -->0.06<!-- END value:history/window_earlier_max_dt_pct|.2f --> %). Applied to the production runs themselves, the window of the earlier matrix (revolutions 4–12) differs from the production window by at most <!-- BEGIN value:history/window_legacy_max_dp_pct|.1f -->0.8<!-- END value:history/window_legacy_max_dp_pct|.1f --> % in power and <!-- BEGIN value:history/window_legacy_max_dt_pct|.1f -->0.5<!-- END value:history/window_legacy_max_dt_pct|.1f --> % in thrust; Table 2.6 compares two separate matrices.
 
 ## 2.4 Integrated loads: power and thrust
 
@@ -428,6 +488,26 @@ The tangential coefficient $c_t$ is the difference of two large projections and 
 percentage error is meaningless there; it is shown for completeness in absolute terms in App. B.4 and is not a criterion. At
 5–7 m/s it is reproduced to within 0.013 in absolute value at every station.
 
+**Error against the angle of attack.** The element angle of attack of each station (mean over the production window, from the element histories of the run) is paired with the $c_n$ error of the same station in the 16 ALM cases.
+
+![c_n error against angle of attack](figures/phasevi/fig_alpha_cn_error.png)
+
+*Figure 2.3a. ALM $c_n$ error against the window-mean element angle of attack, five stations, 5–25 m/s (grey: ±10 %; dotted: 14°, the limit of the chordwise table, §2.6). Provenance: App. B.1.*
+
+<!-- BEGIN table:table_alpha_threshold -->
+| r/R | points | alpha range [deg] | within band up to alpha [deg] | first outside at alpha [deg] | error at first outside [%] | crossing alpha (interpolated) [deg] | points inside above first exit | highest alpha inside band [deg] |
+|---|---|---|---|---|---|---|---|---|
+| 0.30 | 16 | 2.3-44.3 | - | 2.3 | -10.7 | - | 1 | 8.6 |
+| 0.47 | 16 | 3.7-43.0 | 8.4 | 11.3 | -21.0 | 9.7 | 1 | 43.0 |
+| 0.63 | 16 | 3.6-38.5 | - | 3.6 | -10.8 | - | 9 | 32.2 |
+| 0.80 | 16 | 3.3-33.6 | 16.8 | 20.6 | -20.3 | 17.1 | 2 | 33.6 |
+| 0.95 | 16 | 2.8-29.9 | 24.1 | 29.9 | +58.7 | 24.4 | 0 | 24.1 |
+<!-- END table:table_alpha_threshold -->
+
+*Table 2.11a. Angle of attack at which each station leaves the ±10 % band: points sorted by angle; last angle inside the band before the first point outside, first point outside and its error, angle at which the line between the two reaches the band edge, and the number of points inside the band above the first exit. Bins: App. B.8. Provenance: App. B.1.*
+
+The stations r/R 0.47, 0.80 and 0.95 first leave the ±10 % band at <!-- BEGIN value:alpha/station_0.47/first_outside_deg|.1f -->11.3<!-- END value:alpha/station_0.47/first_outside_deg|.1f -->°, <!-- BEGIN value:alpha/station_0.80/first_outside_deg|.1f -->20.6<!-- END value:alpha/station_0.80/first_outside_deg|.1f -->° and <!-- BEGIN value:alpha/station_0.95/first_outside_deg|.1f -->29.9<!-- END value:alpha/station_0.95/first_outside_deg|.1f -->°. At r/R 0.30 and 0.63 the first points outside the band lie at <!-- BEGIN value:alpha/station_0.30/first_outside_deg|.1f -->2.3<!-- END value:alpha/station_0.30/first_outside_deg|.1f -->° and <!-- BEGIN value:alpha/station_0.63/first_outside_deg|.1f -->3.6<!-- END value:alpha/station_0.63/first_outside_deg|.1f -->° and later points return inside it, so the error there is not ordered by the angle of attack alone; pooled over the stations, <!-- BEGIN value:alpha/share_within_below_14_pct|.0f -->73<!-- END value:alpha/share_within_below_14_pct|.0f --> % of the points below 14° and <!-- BEGIN value:alpha/share_within_above_14_pct|.0f -->28<!-- END value:alpha/share_within_above_14_pct|.0f --> % of those at or above 14° are within the band (App. B.8).
+
 ### 2.5.1 Stall
 
 ![Spanwise cn in stall](figures/phasevi/fig_spanwise_cn_S_stall.png)
@@ -539,10 +619,32 @@ is **worse** than the BEM in the transitional range (power 1.7–4.4 pp, thrust 
 by 10.8 to 26.9 pp in power** (−30.6 against −19.8 % at 13 m/s, −68.3 against −46.6 % at 15 m/s, −85.8 against −67.3 % at 20 m/s,
 −64.8 against −37.9 % at 25 m/s) and by 5.6–21.4 pp in thrust. The stall deficit is therefore **not** simply a limitation of the 2-D
 polar that the BEM shares: part of it is common to both models (the BEM also under-predicts the stalled power by 20–67 %), but an
-additional 11–27 pp is specific to the CFD-coupled model and is not isolated here. Candidates, none tested in stall: the near-tip
-correction, which is a fixed factor derived for attached flow and lowers the stalled power by about 7–14 pp (App. B.7); the root treatment; the
+additional 11–27 pp is specific to the CFD-coupled model; Table 2.15a splits it, at the inputs of the BEM, into the ALM, the near-tip correction and the averaging window. Candidates for
+the part that remains, none tested in stall: the root treatment; the
 projection width and velocity sampling; URANS separation prediction; and the missing rotational augmentation. The BEM inputs
-differ from the ALM inputs, which limits what the comparison can show.
+differ from the production inputs, which limits what Table 2.15 can show; Table 2.15a uses the v1.3 ALM, which shares the pitch reference and the total-drag polar of the BEM.
+
+<!-- BEGIN table:table_bem_decomposition -->
+| case | dP BEM [%] | P: ALM v1.3 - BEM [pp] | P: near-tip, v1.4 - v1.3 [pp] | P: window 12..20 - 4..12 [pp] | dP production [%] | dT BEM [%] | T: ALM v1.3 - BEM [pp] | T: near-tip, v1.4 - v1.3 [pp] | T: window 12..20 - 4..12 [pp] | dT production [%] |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S5 | -7.4 | +6.6 | -2.3 | -1.6 | -4.8 | -9.5 | +4.0 | -2.5 | -0.5 | -8.4 |
+| S6 | -3.5 | +5.2 | -2.2 | -1.0 | -1.5 | +0.1 | +3.3 | -2.6 | -0.3 | +0.4 |
+| S7 | -2.8 | +3.5 | -2.3 | -0.6 | -2.2 | +1.6 | +2.1 | -2.8 | -0.1 | +0.8 |
+| S8 | -9.0 | +1.2 | -2.6 | -0.4 | -10.8 | -1.6 | +0.6 | -3.0 | -0.1 | -4.1 |
+| S10 | -1.7 | -0.6 | -3.5 | -0.3 | -6.1 | -7.9 | -0.7 | -3.3 | -0.0 | -11.9 |
+| S13 | -19.8 | -3.7 | -6.7 | -0.4 | -30.6 | -18.1 | -2.4 | -3.2 | -0.0 | -23.7 |
+| S15 | -46.6 | -9.3 | -11.8 | -0.5 | -68.3 | -20.2 | -4.3 | -2.8 | -0.0 | -27.4 |
+| S20 | -67.3 | -5.6 | -12.2 | -0.7 | -85.8 | -9.8 | -8.3 | -1.6 | +0.0 | -19.7 |
+| S25 | -37.9 | -12.3 | -13.9 | -0.7 | -64.8 | +10.4 | -19.9 | -1.5 | +0.0 | -11.0 |
+<!-- END table:table_bem_decomposition -->
+
+*Table 2.15a. Error of the production definition against sequence S split into steps (percent of the measurement for the BEM and for the production error, percentage points for the steps): the AeroDyn BEM; the ALM of definition v1.3 minus the BEM (same pitch reference and total-drag polar; Glauert tip factor in the BEM, Dag–Sørensen correction in the ALM); the near-tip correction (v1.4 minus v1.3, revolutions 4–12 in both); the averaging window (production, revolutions 12–20, minus v1.4 at 4–12). Cases with a BEM point and the three ALM versions. Provenance: App. B.1.*
+
+![Decomposition of the S error](figures/phasevi/fig_bem_decomposition.png)
+
+*Figure 2.6a. The steps of Table 2.15a for each S case, power (left) and thrust (right) (grey: ±10 %). Provenance: App. B.1.*
+
+In stall (S13–S25) the BEM has a mean power error of <!-- BEGIN value:bem/stalled/power_bem_mean_pct|+.1f -->-42.9<!-- END value:bem/stalled/power_bem_mean_pct|+.1f --> % against <!-- BEGIN value:bem/stalled/power_production_mean_pct|+.1f -->-62.4<!-- END value:bem/stalled/power_production_mean_pct|+.1f --> % for the production definition, so <!-- BEGIN value:bem/stalled/power_bem_share_pct|.0f -->69<!-- END value:bem/stalled/power_bem_share_pct|.0f --> % of the mean gap is shared with the BEM. The ALM at the inputs of the BEM adds <!-- BEGIN value:bem/stalled/power_alm_minus_bem_mean_pp|+.1f -->-7.7<!-- END value:bem/stalled/power_alm_minus_bem_mean_pp|+.1f --> pp, the near-tip correction <!-- BEGIN value:bem/stalled/power_neartip_mean_pp|+.1f -->-11.2<!-- END value:bem/stalled/power_neartip_mean_pp|+.1f --> pp and the averaging window <!-- BEGIN value:bem/stalled/power_window_mean_pp|+.1f -->-0.6<!-- END value:bem/stalled/power_window_mean_pp|+.1f --> pp.
 
 ### 2.7.2 Published Phase VI computations
 
@@ -618,6 +720,26 @@ definition reduces the tip over-load at a cost of 2–3 pp of power:
 production; the last at revolutions 4–12, as the others); `*`: outside ±10 %. Definitions, windows and the v1.2 ablations:
 App. B.7.*
 
+<!-- BEGIN table:table_versions_split -->
+| version | sequence | cases | n | mean dP [%] | mean \|dP\| [%] | mean dT [%] | mean \|dT\| [%] | mean dc_n r/R 0.30 [%] | mean dc_n r/R 0.95 [%] | c_n within +-10 % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| v1.2 | S, 5-10 m/s | S5 S6 S7 S8 | 4 | +4.5 | 15.5 | +3.9 | 10.6 | +13.6 | -6.0 | 6/20 |
+| v1.3 | S, 5-10 m/s | S5 S6 S7 S8 | 4 | -1.6 | 2.7 | +0.2 | 3.4 | +1.3 | +19.9 | 12/20 |
+| v1.4 (rev 4..12) | S, 5-10 m/s | S5 S6 S7 S8 | 4 | -3.9 | 3.9 | -2.6 | 3.4 | +1.3 | +2.4 | 15/20 |
+| v1.4 (rev 12..20) | S, 5-10 m/s | S5 S6 S7 S8 | 4 | -4.8 | 4.8 | -2.8 | 3.4 | +0.8 | +2.1 | 14/20 |
+| v1.3 | S, 13-25 m/s | S13 S15 S20 S25 | 4 | -50.6 | 50.6 | -18.2 | 18.2 | -46.5 | +37.3 | 5/20 |
+| v1.4 (rev 4..12) | S, 13-25 m/s | S13 S15 S20 S25 | 4 | -61.8 | 61.8 | -20.4 | 20.4 | -46.5 | +17.1 | 8/20 |
+| v1.4 (rev 12..20) | S, 13-25 m/s | S13 S15 S20 S25 | 4 | -62.4 | 62.4 | -20.4 | 20.4 | -46.4 | +17.1 | 8/20 |
+| v1.2 | H, 5-10 m/s | H7 | 1 | -2.2 | 2.2 | -0.8 | 0.8 | +13.1 | -14.3 | 3/5 |
+| v1.3 | H, 5-10 m/s | H7 | 1 | +0.6 | 0.6 | +3.8 | 3.8 | +9.9 | +23.5 | 4/5 |
+| v1.4 (rev 4..12) | H, 5-10 m/s | H7 | 1 | -1.7 | 1.7 | +0.9 | 0.9 | +9.9 | +5.6 | 5/5 |
+| v1.4 (rev 12..20) | H, 5-10 m/s | H7 | 1 | -2.3 | 2.3 | +0.8 | 0.8 | +9.8 | +5.4 | 5/5 |
+<!-- END table:table_versions_split -->
+
+*Table 2.18a. The same versions split by sequence and regime, over the cases common to every version of the group: mean and mean absolute power and thrust error, mean $c_n$ error at the root and tip stations and the number of $c_n$ values within ±10 % (percent). Sequence H has one retained case. Provenance: App. B.1.*
+
+Over the common cases S5–S8 the mean absolute power error is <!-- BEGIN value:versions/S_5-10/v1.2/mean_abs_dp_pct|.1f -->15.5<!-- END value:versions/S_5-10/v1.2/mean_abs_dp_pct|.1f --> % (v1.2), <!-- BEGIN value:versions/S_5-10/v1.3/mean_abs_dp_pct|.1f -->2.7<!-- END value:versions/S_5-10/v1.3/mean_abs_dp_pct|.1f --> % (v1.3) and <!-- BEGIN value:versions/S_5-10/v1.4_rev12..20/mean_abs_dp_pct|.1f -->4.8<!-- END value:versions/S_5-10/v1.4_rev12..20/mean_abs_dp_pct|.1f --> % (production); H7, the only H case retained in every version, has <!-- BEGIN value:versions/H_5-10/v1.2/mean_abs_dp_pct|.1f -->2.2<!-- END value:versions/H_5-10/v1.2/mean_abs_dp_pct|.1f -->, <!-- BEGIN value:versions/H_5-10/v1.3/mean_abs_dp_pct|.1f -->0.6<!-- END value:versions/H_5-10/v1.3/mean_abs_dp_pct|.1f --> and <!-- BEGIN value:versions/H_5-10/v1.4_rev12..20/mean_abs_dp_pct|.1f -->2.3<!-- END value:versions/H_5-10/v1.4_rev12..20/mean_abs_dp_pct|.1f --> %. In stall (S13–S25) the mean absolute power error is <!-- BEGIN value:versions/S_13-25/v1.3/mean_abs_dp_pct|.1f -->50.6<!-- END value:versions/S_13-25/v1.3/mean_abs_dp_pct|.1f --> % for v1.3 and <!-- BEGIN value:versions/S_13-25/v1.4_rev12..20/mean_abs_dp_pct|.1f -->62.4<!-- END value:versions/S_13-25/v1.4_rev12..20/mean_abs_dp_pct|.1f --> % for the production definition.
+
 The history is the reason for the qualification of §2.1: each definition was adopted after its comparison with S and H.
 
 ## 2.9 Diagnostics: probe flow angle and root flap moment
@@ -659,10 +781,10 @@ maximum element angle of attack of sequence S is the diagnostic of the regime.
 | 8 | transitional; partly within criterion: S P, S Q outside | 12.3 | -10.8 / -10.8 / -4.1 | -7.5 / -7.5 / -2.8 | 3/5 | 3/5 |
 | 9 | transitional; partly within criterion: S P, S Q, H P, H Q outside | 15.7 | -15.5 / -15.5 / -6.5 | -14.6 / -14.6 / -7.5 | 2/5 | 2/5 |
 | 10 | transitional; partly within criterion: S T, H T outside | 19.7 | -6.1 / -6.1 / -11.9 | -3.7 / -3.7 / -11.3 | 3/5 | 3/5 |
-| 13 | stalled; outside criterion | - | -30.6 / -30.6 / -23.7 | - | 2/5 | - |
-| 15 | stalled; outside criterion | - | -68.3 / -68.3 / -27.4 | - | 1/5 | - |
-| 20 | stalled; outside criterion | - | -85.8 / -85.8 / -19.7 | - | 3/5 | - |
-| 25 | stalled; outside criterion | - | -64.8 / -64.8 / -11.0 | - | 2/5 | - |
+| 13 | stalled; outside criterion | 27.5 | -30.6 / -30.6 / -23.7 | - | 2/5 | - |
+| 15 | stalled; outside criterion | 31.2 | -68.3 / -68.3 / -27.4 | - | 1/5 | - |
+| 20 | stalled; outside criterion | 39.0 | -85.8 / -85.8 / -19.7 | - | 3/5 | - |
+| 25 | stalled; outside criterion | 44.3 | -64.8 / -64.8 / -11.0 | - | 2/5 | - |
 <!-- END table:table_validity -->
 
 *Table 2.20. Regime table: agreement in power, torque and thrust of both sequences (ALM) and the number of stations whose $c_n$ is
@@ -672,7 +794,7 @@ within the band. Provenance: App. B.1.*
 |---|---|---|---|
 | **attached**, within criterion | 5–7 m/s | 3.7–8.7° | power and thrust within 10 % in S and H (mean absolute error 3.7 % power, 2.9 % thrust); $c_n$ within the band at r/R 0.47–0.95 except the 5 m/s mid-span (−10.6, −10.8 %); chordwise case RMS 0.09–0.20 (upper), 0.11–0.13 (lower) |
 | **transitional**, partly within criterion | 8–10 m/s | 12.3–19.7° | power −10.8 / −15.5 / −6.1 % (S8, S9, S10), thrust to −11.9 %; inboard $c_n$ under-predicted by 10.6–42.5 %; r/R 0.30 (9–10 m/s) and 0.47 (10 m/s) leave the validity of the $C_p$ table |
-| **stalled**, outside criterion | 13–25 m/s | not recorded | power −30.6 to −85.8 %, thrust −11.0 to −27.4 %, inboard $c_n$ −20 to −57 % |
+| **stalled**, outside criterion | 13–25 m/s | <!-- BEGIN value:alpha/regimes/stalled/s_max_lo_deg|.1f -->27.5<!-- END value:alpha/regimes/stalled/s_max_lo_deg|.1f -->–<!-- BEGIN value:alpha/regimes/stalled/s_max_hi_deg|.1f -->44.3<!-- END value:alpha/regimes/stalled/s_max_hi_deg|.1f -->° | power −30.6 to −85.8 %, thrust −11.0 to −27.4 %, inboard $c_n$ −20 to −57 % |
 
 *Table 2.21. Regime summary.*
 

@@ -4,8 +4,9 @@
 
 Builds every figure (PNG) and table (Markdown + CSV) used by
 ``docs/validation-report/02-phasevi-validation.md`` from the retained run
-outputs, never from raw case directories (most were removed by the 2026-11-17
-disk cleanup).  Nothing is recomputed against the experiment here: the
+outputs, never from field data (the processor directories of most runs were
+removed by the 2026-11-17 disk cleanup; the ``postProcessing`` histories of the
+production runs are kept).  Nothing is recomputed against the experiment here: the
 quantities calibrated against it (turbine power/torque/thrust, spanwise c_n/c_t,
 chordwise Cp, root flap, probe angle) are read from the outputs of the
 ``comparePhaseVI.py`` / ``compareChordwiseCp.py`` / ``compareRootMoment.py`` /
@@ -21,6 +22,24 @@ read):
   ``v13-matrix-compare/``: the earlier windows and model versions used for the
   version evolution and the v1.2 ablations.
 
+Analyses added by the validation-report review (T20b):
+
+* P1 experimental uncertainty: the raw 30-s records of the UAE6 archive (``--archive-root``, ``parquet/`` and
+  ``manifest.csv``), through ``quantifyUncertainty.py`` (repeatability, BEM or U^3/U^2 blockage bound with
+  ``--openfast-env``, averaging-window term from P2); error bars on Fig. 2.1; the S - H difference as a second proxy;
+* P2 per-revolution history and averaging-window sensitivity of the production runs: the ``postProcessing/turbines``
+  histories of the runs named by ``run_dir`` in each ``metrics.json`` (resolved under ``--data-root``), read with
+  ``validation/tools/window_response.py`` and ``rev_history.py`` (``--tools-dir``);
+* P3 c_n error against the element angle of attack (``postProcessing/actuatorLineElements`` of the ALM runs);
+* P4 like-for-like decomposition of the BEM / ALM gap (``analysis/aerodyn-verification/s_curve.csv`` and the version runs);
+* P6 version evolution split by sequence and regime (from the version runs, ``table_versions_long``);
+* ``summary.json`` with every scalar the text and a later overview generator quote; ``<!-- BEGIN value:PATH|FMT -->x<!--
+  END value:PATH|FMT -->`` blocks of the ``--update-section`` files are refreshed from it (``/``-separated path, FMT a
+  Python format spec; an unknown path is an error).
+
+A production run whose directory, history or element output is absent from the data root is recorded in ``manifest.md``
+and skipped; with no ``--archive-root`` the P1 tables are not written.
+
 ``--analysis-root`` (default: ``../analysis`` of this script, tracked in the
 repository) supplies the AeroDyn BEM S curve (``aerodyn-verification``), the
 ASM chordwise-pressure deposition experiment (``asm-v14-cpshape``) and the early
@@ -32,7 +51,7 @@ its figure/table is skipped, never invented.  Exit codes: 0 ok, 1 with
 ``--strict`` when something was missing or a ``--update-section`` marker has no
 table, 2 when ``--data-root`` or the ALM production directory is absent.
 
-``--update-section FILE`` (repeatable: the body section and its appendix) replaces,
+``--update-section FILE`` (repeatable: the body section, its appendix and their translations) replaces,
 in place, every block delimited by ``<!-- BEGIN table:NAME -->`` and
 ``<!-- END table:NAME -->`` by the generated ``NAME.md`` table (idempotent).
 
@@ -47,9 +66,12 @@ from __future__ import annotations
 
 import argparse
 import csv
+import importlib.util
 import json
+import math
 import os
 import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -182,10 +204,12 @@ def load_matrix(inp: Inputs, dirname: str, model: str) -> dict:
             if not turb:
                 continue
             perf = {r["quantity"]: (float(r["sim"]), float(r["experiment"])) for r in turb}
-            drift, spread, window = False, None, None
+            drift, spread, window, run = False, None, None, None
             metrics = path / "metrics.json"
             if metrics.is_file():
                 data = json.loads(metrics.read_text())
+                run = (data.get("models", {}).get(model, {}).get("run_dir") or "") or None
+                run = Path(run).name if run else None        # the recorded path is absolute; the data root decides where it is read
                 drift_data = data.get("models", {}).get(model, {}).get("drift", {})
                 drift = bool(drift_data.get("flag"))
                 spread = (drift_data.get("cp") or {}).get("variation")
@@ -193,7 +217,7 @@ def load_matrix(inp: Inputs, dirname: str, model: str) -> dict:
                 if "discard_revolutions" in w and "end_revolutions" in w:
                     window = (w["discard_revolutions"], w["end_revolutions"])
             cases[(seq, speed)] = {
-                "directory": path.name, "perf": perf, "drift": drift, "spread": spread, "window": window,
+                "directory": path.name, "perf": perf, "drift": drift, "spread": spread, "window": window, "run": run,
                 "span": [{"r": float(r["r_over_R"]), "cn": float(r["c_ref_n"]), "cn_exp": float(r["cn_exp"]),
                           "dcn": 100.0 * float(r["dcn_frac"]), "ct": float(r["c_ref_t"]), "ct_exp": float(r["ct_exp"]),
                           "dct": 100.0 * float(r["dct_frac"])} for r in span]}
@@ -611,7 +635,8 @@ def table_alpha(w: Writer, chord: dict) -> None:
     w.table("table_alpha", ["case"] + [f"alpha r/R {st:.2f} [deg]" for st in STATIONS] + ["stations beyond attached (alpha > 14 deg)"], rows)
 
 
-def table_validity(w: Writer, alm: dict, asm: dict, chord: dict) -> list[dict]:
+def table_validity(w: Writer, alm: dict, asm: dict, chord: dict, alpha_points: list[dict] | None = None) -> list[dict]:
+    """Regime table; the element alpha of the S cases comes from the chordwise output and, where that is absent, from the element histories (P3)."""
     speeds = sorted({k[1] for k in alm})
     rows, md, regimes = [], [], []
     for u in speeds:
@@ -630,7 +655,7 @@ def table_validity(w: Writer, alm: dict, asm: dict, chord: dict) -> list[dict]:
             agreement = "partly within criterion: " + ", ".join(fails) + " outside"
         regime = f"{regime_of(u)}; {agreement}"
         alpha = [num(r, "alpha_sim") for r in chord.get(("S", u), {}).get("stations", [])]
-        alpha = [a for a in alpha if a is not None]
+        alpha = [a for a in alpha if a is not None] or [p["alpha"] for p in alpha_points or [] if p["seq"] == "S" and p["speed"] == u]
         row = [u, regime, flt(max(alpha), 1) if alpha else None]
         for seq in ("S", "H"):
             p = parts.get(seq)
@@ -799,8 +824,8 @@ def table_error_stats(w: Writer, alm: dict, asm: dict) -> None:
     w.table("table_error_stats", [headers[0]] + headers[2:], body)
 
 
-def table_experiment(w: Writer, inp: Inputs, speeds: dict[str, set]) -> None:
-    """Operating conditions and measured turbine loads of the simulated points (archive tables)."""
+def table_experiment(w: Writer, inp: Inputs, speeds: dict[str, set]) -> list[list]:
+    """Operating conditions and measured turbine loads of the simulated points (archive tables); returns their rows."""
     rows = []
     for seq in ("S", "H"):
         path = inp.experiment(f"sequence_{seq}_performance.csv")
@@ -825,6 +850,7 @@ def table_experiment(w: Writer, inp: Inputs, speeds: dict[str, set]) -> None:
     if spread:
         w.table("table_sequence_spread", ["U [m/s]", "S - H, ROTPOW [%]", "S - H, LSSTQCOR [%]", "S - H, EAEROTH [%]"], spread,
                 [[r[0]] + [pct(x, False) for x in r[1:]] for r in spread])
+    return rows
 
 
 def foam_value(text: str, key: str) -> str | None:
@@ -1097,8 +1123,13 @@ def shade(ax, lo, hi):
     ax.axvspan(MAX_SPEED + 0.5, hi, color="#f4d9d9", alpha=0.5, lw=0)
 
 
-def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: int) -> None:
-    """Power and thrust against wind speed (rows 1 and 3) with their errors against the experiment (rows 2 and 4)."""
+def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: int, unc: dict | None = None) -> None:
+    """Power and thrust against wind speed (rows 1 and 3) with their errors against the experiment (rows 2 and 4).
+
+    ``unc`` (P1) adds error bars: the experiment repeatability (k = 1) on the measured points, and on the ALM errors
+    the root-sum-square of repeatability and averaging-window terms plus the one-sided blockage bound.
+    """
+    unc = unc or {}
     fig, axes = plt.subplots(4, 2, figsize=(11, 12.5), sharex="col")
     rows = (("power", "Power [kW]", False), ("power", "dP [%]", True), ("thrust", "Blade thrust [N]", False), ("thrust", "dT [%]", True))
     for col, seq in enumerate(("S", "H")):
@@ -1113,6 +1144,14 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                 ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
                 ax.axhline(0, color="black", lw=0.6)
                 ax.plot(speeds, [err_pct(alm[k]["perf"][q]) for k in keys], "s-", color=COLORS["alm"], label="ALM")
+                for k in keys:
+                    e = unc.get(k)
+                    if not e:
+                        continue
+                    terms = [t for t in (e["rep"][q], e["win"][q]) if t is not None]
+                    ax.errorbar(k[1], err_pct(alm[k]["perf"][q]), yerr=math.sqrt(sum(t * t for t in terms)), fmt="none", ecolor=COLORS["alm"], elinewidth=1, capsize=2.5, alpha=0.8)
+                    if e["blk"][q] is not None:
+                        ax.errorbar(k[1] + 0.15, err_pct(alm[k]["perf"][q]), yerr=[[0.0], [e["blk"][q]]], fmt="none", ecolor="0.4", elinewidth=1, capsize=2.5)
                 ak = [k for k in keys if k in asm]
                 ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
             else:
@@ -1121,6 +1160,10 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                     ax.plot([r["wind_speed_m_s"] for r in scurve], [r[exp_field] for r in scurve], ":", color="black", lw=1, label="experiment, all S speeds")
                     ax.plot([r["wind_speed_m_s"] for r in scurve], [r[field] for r in scurve], "-", color=COLORS["bem"], lw=1.2, label="AeroDyn BEM (different blade inputs, see text)")
                 ax.plot(speeds, [alm[k]["perf"][q][1] for k in keys], "o", color="black", ms=7, label="experiment (matrix points)")
+                bars = [(k[1], alm[k]["perf"][q][1], unc[k]["rep"][q] * abs(alm[k]["perf"][q][1]) / 100.0) for k in keys if k in unc]
+                if bars:
+                    ax.errorbar([b[0] for b in bars], [b[1] for b in bars], yerr=[b[2] for b in bars], fmt="none", ecolor="black", elinewidth=1, capsize=2.5,
+                                label="experiment repeatability (k = 1, raw 30-s records)")
                 ax.plot(speeds, [alm[k]["perf"][q][0] for k in keys], "s-", color=COLORS["alm"], label="ALM")
                 ak = [k for k in keys if k in asm]
                 ax.plot([k[1] for k in ak], [asm[k]["perf"][q][0] for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
@@ -1132,8 +1175,12 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                 ax.set_xlabel("wind speed [m/s]")
     handles, labels = axes[0][0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8)
-    fig.suptitle("NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %)")
-    w.figure(fig, "fig_performance_vs_speed", dpi, rect=(0, 0.045, 1, 0.97))
+    title = "NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %)"
+    if unc:
+        title += ("\nerror bars: experiment repeatability (k = 1) on the measured points; on the ALM errors repeatability and averaging window combined (blue) "
+                  "and the one-sided blockage bound (grey)")
+    fig.suptitle(title)
+    w.figure(fig, "fig_performance_vs_speed", dpi, rect=(0, 0.045, 1, 0.96 if unc else 0.97))
 
 
 def fig_spanwise(w: Writer, alm: dict, asm: dict, seq: str, quantity: str, speeds: list[int], name: str, dpi: int) -> None:
@@ -1381,6 +1428,701 @@ def fig_ablation(w: Writer, rows: list[dict], dpi: int) -> None:
     w.figure(fig, "fig_ablation_v12", dpi)
 
 
+# ---------------------------------------------------------------- analyses P1-P4 and P6 (inputs and computation)
+
+PRODUCTION_WINDOW = (12, 20)              # discard and end revolutions of the production matrix
+WINDOW_OFFSETS_EARLIER = (-4, -2)         # windows that start earlier / later than the production discard
+WINDOW_OFFSETS_LATER = (2, 4)
+LEGACY_WINDOW = (4, 12)                   # the window of the earlier matrix (Table 2.6), read from the same histories
+SETTLED_RANGE = 1.0                       # percent, the drift criterion of comparePhaseVI.py (max - min)/mean
+ALPHA_BINS = ((0, 6), (6, 8), (8, 10), (10, 14), (14, 20), (20, None))
+VERSION_LABELS = ("v1.2", "v1.3", "v1.4 (rev 4..12)", "v1.4 (rev 12..20)")
+VERSION_GROUPS = (("S, 5-10 m/s", "S", 0, MAX_SPEED), ("S, 13-25 m/s", "S", MAX_SPEED + 1, 10 ** 6), ("H, 5-10 m/s", "H", 0, MAX_SPEED))
+REGIMES = ("attached", "transitional", "stalled")
+
+
+def load_tool(inp: Inputs, tools_dir: Path, name: str):
+    """Import ``validation/tools/<name>.py`` by file (read-only use of the shared analysis tools)."""
+    path = inp._mark(f"tools-dir/{name}.py", tools_dir / f"{name}.py")
+    if path is None:
+        return None
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault(name, module)
+    spec.loader.exec_module(module)
+    return module
+
+
+def label_window(discard: int, end: int) -> str:
+    return f"{discard}..{end}"
+
+
+def mean_of(values) -> float:
+    return sum(values) / len(values)
+
+
+def sd_of(values) -> float:
+    m = mean_of(values)
+    return math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
+
+
+def revolution_series(wr, run: Path) -> list[dict]:
+    """Per-revolution means of the turbine coefficients (``window_response`` window means of 360 degrees).
+
+    ``cp`` is the power coefficient and ``cd`` the thrust coefficient of ``turbine.csv``. A revolution
+    holding fewer than ``rev_history.PARTIAL_FRACTION`` of the median row count is a stub (the run stopped
+    inside it) and is flagged ``partial``: it never enters a window, a range or a drift.
+    """
+    rows = wr.read_rows(run)
+    if not rows:
+        raise ValueError(f"{run}: the histories hold no rows")
+    means = wr.window_means(rows, 360.0, 0.0, max(r["angle_deg"] for r in rows) + 1.0)
+    counts: dict[int, int] = {}
+    for r in rows:
+        index = int(r["angle_deg"] // 360.0)
+        counts[index] = counts.get(index, 0) + 1
+    median = statistics.median(counts.values())
+    return [{"rev": index + 1, "rows": counts[index], "cp": means[index]["cp"], "cd": means[index]["cd"],
+             "partial": counts[index] < wr.rev_history.PARTIAL_FRACTION * median} for index in sorted(means)]
+
+
+def window_mean(series: list[dict], discard: int, end: int, key: str) -> float | None:
+    """Mean of the per-revolution values of revolutions discard+1..end, ``None`` unless all of them exist."""
+    values = {s["rev"]: s[key] for s in series if not s["partial"] and discard < s["rev"] <= end}
+    if len(values) != end - discard:
+        return None
+    return mean_of(list(values.values()))
+
+
+def history_of(wr, model: str, key: tuple, entry: dict, run: Path) -> dict | None:
+    """Per-revolution scatter, last-revolution drift and window sensitivity of one production run."""
+    series = revolution_series(wr, run)
+    discard, end = entry.get("window") or PRODUCTION_WINDOW
+    complete = [s for s in series if not s["partial"]]
+    inside = [s for s in complete if discard < s["rev"] <= end]
+    if len(inside) != end - discard:
+        return None
+    cp_ref, cd_ref = window_mean(series, discard, end, "cp"), window_mean(series, discard, end, "cd")
+    cps, cds = [s["cp"] for s in inside], [s["cd"] for s in inside]
+    out = {"model": model.upper(), "key": key, "case": case_name(*key), "regime": regime_of(key[1]), "revolutions": len(complete),
+           "window": label_window(discard, end), "series": complete, "cp_ref": cp_ref,
+           "range_cp": 100.0 * (max(cps) - min(cps)) / cp_ref, "sd_cp": 100.0 * sd_of(cps) / cp_ref,
+           "range_cd": 100.0 * (max(cds) - min(cds)) / cd_ref,
+           "drift": 100.0 * (complete[-1]["cp"] - complete[-2]["cp"]) / complete[-2]["cp"] if len(complete) > 1 else None,
+           "dp": {}, "dt": {}}
+    for offset in WINDOW_OFFSETS_EARLIER + WINDOW_OFFSETS_LATER:
+        label = label_window(discard + offset, end)
+        cp, cd = window_mean(series, discard + offset, end, "cp"), window_mean(series, discard + offset, end, "cd")
+        out["dp"][label] = None if cp is None else 100.0 * (cp - cp_ref) / cp_ref
+        out["dt"][label] = None if cd is None else 100.0 * (cd - cd_ref) / cd_ref
+    legacy = label_window(*LEGACY_WINDOW)
+    cp, cd = window_mean(series, *LEGACY_WINDOW, "cp"), window_mean(series, *LEGACY_WINDOW, "cd")
+    out["dp"][legacy] = None if cp is None else 100.0 * (cp - cp_ref) / cp_ref
+    out["dt"][legacy] = None if cd is None else 100.0 * (cd - cd_ref) / cd_ref
+    out["win_legacy_p"] = None if cp is None else abs(out["dp"][legacy])
+    out["win_legacy_t"] = None if cd is None else abs(out["dt"][legacy])
+    for tag, offsets in (("earlier", WINDOW_OFFSETS_EARLIER), ("later", WINDOW_OFFSETS_LATER)):
+        labels = [label_window(discard + o, end) for o in offsets]
+        for q, store in (("p", out["dp"]), ("t", out["dt"])):
+            vals = [abs(store[l]) for l in labels if store[l] is not None]
+            out[f"win_{tag}_{q}"] = max(vals) if vals else None
+    return out
+
+
+def load_histories(inp: Inputs, wr, matrices: dict) -> list[dict]:
+    """History analysis of every production run whose directory is in the data root; the rest is reported missing."""
+    results = []
+    for model, matrix in matrices.items():
+        for key in sorted(matrix, key=lambda k: (k[0] != "S", k[1])):
+            entry = matrix[key]
+            name = entry.get("run")
+            if not name:
+                inp.missing.append(f"data-root/{entry['directory']}/metrics.json (no run_dir)")
+                continue
+            run = inp.data(name)
+            if run is None:
+                continue
+            try:
+                result = history_of(wr, model, key, entry, run)
+            except (OSError, ValueError, KeyError) as exc:
+                print(f"warning: {name}: {exc}", file=sys.stderr)
+                inp.missing.append(f"data-root/{name}/postProcessing/turbines")
+                continue
+            if result is None:
+                inp.missing.append(f"data-root/{name}/postProcessing/turbines (revolutions of the production window)")
+                continue
+            results.append(result)
+    return results
+
+
+def first_root_dist(path: Path) -> float:
+    with path.open(newline="", encoding="utf-8") as handle:
+        return float(next(csv.DictReader(handle))["root_dist"])
+
+
+def station_alpha(cpv, wr, run: Path, window: tuple[int, int], radius: float) -> dict | None:
+    """Window mean of ``alpha_deg`` interpolated to the five stations, from the two elements that bracket each."""
+    element_dir = run / cpv.ELEMENT_DIR
+    if not element_dir.is_dir():
+        return None
+    history = wr.rev_history.read_history(wr.rev_history.history_files(run))
+    discard, end = window
+    times = [r["time"] for r in history if discard * 360.0 <= r["angle_deg"] <= end * 360.0]
+    if not times:
+        return None
+    start, stop = min(times), max(times)
+    placed = sorted((cpv.r_over_r_from_root_dist(first_root_dist(p), radius), p) for p in element_dir.glob("*.csv"))
+    if not placed:
+        return None
+    needed = set()
+    for st in STATIONS:
+        below = [p for r, p in placed if r <= st]
+        above = [p for r, p in placed if r >= st]
+        needed.update(below[-1:] + above[:1])
+    profile = []
+    for r_over_r, path in placed:
+        if path not in needed:
+            continue
+        window_rows = [row for row in cpv.read_rows_resumed(path) if start <= float(row["time"]) <= stop]
+        if not window_rows:
+            return None
+        profile.append((r_over_r, mean_of([float(row["alpha_deg"]) for row in window_rows])))
+    return {st: round(cpv.interpolate(profile, st)[0], 6) for st in STATIONS}
+
+
+def load_alpha_points(inp: Inputs, wr, alm: dict) -> list[dict]:
+    """``(case, station)`` rows pairing the c_n error of the ALM matrix with the element alpha of the same window."""
+    try:
+        import comparePhaseVI as cpv
+    except ImportError as exc:        # pragma: no cover - the module sits next to this script
+        print(f"warning: comparePhaseVI unavailable: {exc}", file=sys.stderr)
+        inp.missing.append("python-modules/comparePhaseVI")
+        return []
+    radius = float(cpv.load_config(cpv.DEFAULT_CONFIG)["turbine"]["radius"])
+    points = []
+    for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
+        entry = alm[key]
+        name = entry.get("run")
+        run = inp.data(name) if name else None
+        if run is None:
+            continue
+        try:
+            alphas = station_alpha(cpv, wr, run, entry.get("window") or PRODUCTION_WINDOW, radius)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"warning: {name}: element histories: {exc}", file=sys.stderr)
+            alphas = None
+        if alphas is None:
+            inp.missing.append(f"data-root/{name}/postProcessing/actuatorLineElements")
+            continue
+        span = {round(s["r"], 2): s["dcn"] for s in entry["span"]}
+        for st in STATIONS:
+            if round(st, 2) in span:
+                points.append({"case": case_name(*key), "seq": key[0], "speed": key[1], "regime": regime_of(key[1]),
+                               "station": st, "alpha": alphas[st], "dcn": span[round(st, 2)]})
+    return points
+
+
+def alpha_threshold(pairs: list[tuple[float, float]]) -> dict:
+    """Where one station leaves the +-10 % band as alpha grows.
+
+    The points are ordered by alpha (ties by |error|). ``within_up_to`` is the alpha of the last point before the
+    first one outside the band, ``first_out`` the alpha of that point, ``crossing`` the alpha at which the straight
+    line between them reaches the band edge. A station that never leaves the band has no ``first_out``.
+    """
+    order = sorted(pairs, key=lambda p: (p[0], abs(p[1])))
+    first = next((i for i, p in enumerate(order) if abs(p[1]) > BAND), None)
+    inside = [p[0] for p in order if abs(p[1]) <= BAND]
+    out = {"n": len(order), "lo": order[0][0], "hi": order[-1][0], "within_up_to": None, "first_out": None, "error_out": None,
+           "crossing": None, "inside_above": 0, "last_inside": max(inside) if inside else None}
+    if first is None:
+        out["within_up_to"] = order[-1][0]
+        return out
+    out["first_out"], out["error_out"] = order[first]
+    out["inside_above"] = sum(1 for p in order[first + 1:] if abs(p[1]) <= BAND)
+    if first > 0:
+        a0, e0 = order[first - 1][0], abs(order[first - 1][1])
+        a1, e1 = order[first][0], abs(order[first][1])
+        out["within_up_to"] = a0
+        out["crossing"] = a0 + (a1 - a0) * (BAND - e0) / (e1 - e0)
+    return out
+
+
+def bin_label(lo, hi) -> str:
+    return f">= {lo}" if hi is None else f"{lo}-{hi}"
+
+
+def bem_decomposition(scurve: list[dict], versions: list[dict], alm: dict) -> list[dict]:
+    """Telescoping split of the production error of each S case with a BEM point and the v1.3 / v1.4 ALM runs.
+
+    error(production) = error(BEM) + [ALM v1.3 - BEM] + [near-tip, v1.4 - v1.3 at revolutions 4..12]
+                        + [window, revolutions 12..20 - 4..12], in percent of the experiment / percentage points.
+    """
+    index = {(r["version"], r["case"]): r for r in versions}
+    bem = {int(round(r["wind_speed_m_s"])): r for r in scurve}
+    rows = []
+    for key in sorted((k for k in alm if k[0] == "S"), key=lambda k: k[1]):
+        case = case_name(*key)
+        v13, v14a = index.get(("v1.3", case)), index.get(("v1.4 (rev 4..12)", case))
+        if key[1] not in bem or not v13 or not v14a or any(q not in v for v in (v13, v14a) for q in ("power", "thrust")):
+            continue
+        row = {"case": case, "key": key}
+        b = bem[key[1]]
+        steps = (("p", "power", b["power_kw"], b["power_exp_kw"]), ("t", "thrust", b["thrust_n"], b["thrust_exp_n"]))
+        for tag, q, sim, exp in steps:
+            e_bem = 100.0 * (sim - exp) / exp
+            e_prod = err_pct(alm[key]["perf"][q])
+            row[tag] = {"bem": e_bem, "alm": v13[q] - e_bem, "neartip": v14a[q] - v13[q], "window": e_prod - v14a[q], "production": e_prod}
+        rows.append(row)
+    return rows
+
+
+def version_groups(versions: list[dict]) -> list[dict]:
+    """Version evolution of the cases common to every version of a group (S 5-10, S 13-25, H), error statistics."""
+    index = {(r["version"], r["case"]): r for r in versions}
+    rows = []
+    for group, seq, lo, hi in VERSION_GROUPS:
+        candidates = [c for c in VERSION_CASES if c[0] == seq and lo <= parse_case(c)[1] <= hi]
+        have = [v for v in VERSION_LABELS if any((v, c) in index for c in candidates)]
+        common = [c for c in candidates if all((v, c) in index for v in have)]
+        if not common:
+            continue
+        for version in have:
+            sel = [index[(version, c)] for c in common]
+            row = {"version": version, "group": group, "cases": common, "n": len(common)}
+            for q, tag in (("power", "p"), ("thrust", "t")):
+                vals = [r[q] for r in sel if q in r]
+                row[f"mean_{tag}"] = mean_of(vals) if vals else None
+                row[f"abs_{tag}"] = mean_of([abs(v) for v in vals]) if vals else None
+            for st in (0.30, 0.95):
+                vals = [r[f"cn{st:.2f}"] for r in sel if f"cn{st:.2f}" in r]
+                row[f"cn{st:.2f}"] = mean_of(vals) if vals else None
+            cn = [r[f"cn{st:.2f}"] for r in sel for st in STATIONS if f"cn{st:.2f}" in r]
+            row["cn_within"] = (sum(abs(v) <= BAND for v in cn), len(cn))
+            rows.append(row)
+    return rows
+
+
+# ---- P1: experimental uncertainty from the raw records
+
+def default_archive_root(data_root: Path) -> Path:
+    try:
+        return data_root.parents[2] / "articles" / "uae6"
+    except IndexError:
+        return data_root / "articles" / "uae6"
+
+
+def combined_terms(*terms):
+    """Root of the sum of squares; ``None`` as soon as one term is unavailable (no claim without all three)."""
+    if any(t is None for t in terms):
+        return None
+    return math.sqrt(sum(t * t for t in terms))
+
+
+def load_uncertainty(inp: Inputs, args, alm: dict, histories: list[dict]) -> dict:
+    """Repeatability, blockage and averaging-window terms per (sequence, speed), from the raw 30-s records.
+
+    Reuses ``quantifyUncertainty.py``: the record list is the archive manifest's, the repeatability is its
+    file-to-file standard deviation (in-file standard error for a single record), the blockage term is the
+    AeroDyn-BEM sensitivity for +1 % / +2 % inflow when ``--openfast-env`` is usable and the U^3 / U^2 bound
+    otherwise, and the window term is the largest departure of a later-starting window (``histories``).
+    """
+    root = args.archive_root or default_archive_root(args.data_root)
+    parquet = root / "parquet" if (root / "parquet").is_dir() else root
+    if inp._mark("archive-root/parquet", parquet, len(list(parquet.glob("*.parquet"))) if parquet.is_dir() else 1) is None:
+        return {}
+    try:
+        import quantifyUncertainty as qu
+    except ImportError as exc:        # numpy / pyarrow missing
+        print(f"warning: quantifyUncertainty unavailable: {exc}", file=sys.stderr)
+        inp.missing.append("python-modules/quantifyUncertainty")
+        return {}
+    window = {h["key"]: h for h in histories if h["model"] == "ALM"}
+    out = {}
+    warned = set()
+    for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
+        seq, speed = key
+        listed = qu.manifest_files(root, seq, speed)
+        files = None if listed is None else [(n, p) for n, p, _r in listed]
+        try:
+            rep = qu.experiment_repeatability(parquet, seq, speed, files=files)
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"warning: {case_name(*key)}: raw records: {exc}", file=sys.stderr)
+            continue
+        names = rep["power"]["files"]
+        if not names:
+            continue
+        repetitions = {n: r for n, _p, r in listed or []}
+        blk = None
+        if args.openfast_env is not None:
+            try:
+                blk = qu.blockage_sensitivity(seq, speed, openfast_env=args.openfast_env)
+            except qu.BLOCKAGE_ERRORS as exc:
+                if str(exc) not in warned:
+                    warned.add(str(exc))
+                    print(f"warning: blockage: AeroDyn BEM unusable, the U^3 / U^2 bound is used ({exc})", file=sys.stderr)
+        blk = blk or qu.blockage_bound()
+        entry = {"records": len(names), "repetitions": ",".join(str(repetitions[n]) for n in names if n in repetitions) or None,
+                 "method": rep["power"]["method"], "blockage_method": blk["label"], "rep": {}, "blk": {}, "win": {}, "comb": {}, "cn_rep": {}}
+        h = window.get(key)
+        for q, short in (("power", "p"), ("thrust", "t")):
+            exp = abs(alm[key]["perf"][q][1])
+            entry["rep"][q] = 100.0 * rep[q]["u"] / exp
+            rel = [abs(v[q]) for v in blk["relative"].values() if q in v]
+            entry["blk"][q] = 100.0 * max(rel) if rel else None
+            entry["win"][q] = None if h is None else h.get(f"win_later_{short}")
+            entry["comb"][q] = combined_terms(entry["rep"][q], entry["blk"][q], entry["win"][q])
+        cn_exp = {round(s["r"], 2): abs(s["cn_exp"]) for s in alm[key]["span"]}
+        for st in STATIONS:
+            u = rep[f"cn{st:.2f}"]["u"]
+            if u is not None and round(st, 2) in cn_exp:
+                entry["cn_rep"][st] = 100.0 * u / cn_exp[round(st, 2)]
+        out[key] = entry
+    return out
+
+
+# ---------------------------------------------------------------- analyses P1-P4 and P6 (tables and figures)
+
+def r3(value, digits: int = 3):
+    return None if value is None else round(value, digits)
+
+
+def table_uncertainty(w: Writer, alm: dict, unc: dict, experiment: list[list]) -> None:
+    """P1: the uncertainty terms of the experiment and of the averaging window, and the S - H proxy."""
+    body, full, cn = [], [], []
+    for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
+        seq, speed = key
+        entry = unc.get(key)
+        row = [seq, speed, regime_of(speed), entry["records"] if entry else None]
+        for q, short in (("power", "P"), ("thrust", "T")):
+            err = err_pct(alm[key]["perf"][q])
+            comb = entry["comb"][q] if entry else None
+            row += [round(err, 2), r3(comb, 2), None if comb is None else ("yes" if abs(err) <= comb else "no")]
+        body.append(row)
+        if not entry:
+            continue
+        full.append([seq, speed, entry["records"], entry["repetitions"], entry["method"],
+                     r3(entry["rep"]["power"]), r3(entry["rep"]["thrust"]), r3(entry["blk"]["power"]), r3(entry["blk"]["thrust"]), entry["blockage_method"],
+                     r3(entry["win"]["power"]), r3(entry["win"]["thrust"]), r3(entry["comb"]["power"]), r3(entry["comb"]["thrust"])])
+        cn.append([seq, speed, entry["records"]] + [r3(entry["cn_rep"].get(st), 2) for st in STATIONS])
+    headers = ["seq", "U [m/s]", "regime", "records", "dP ALM [%]", "P uncertainty (k=1) [%]", "|dP| within", "dT ALM [%]", "T uncertainty (k=1) [%]", "|dT| within"]
+    w.table("table_uncertainty", headers, body, [[r[0], r[1], r[2], r[3], pct(r[4], False), flt(r[5]), r[6], pct(r[7], False), flt(r[8]), r[9]] for r in body])
+    w.table("table_uncertainty_full", ["seq", "U [m/s]", "records", "repetitions", "repeatability method", "P repeatability [%]", "T repeatability [%]",
+                                       "P blockage bound [%]", "T blockage bound [%]", "blockage method", "P window [%]", "T window [%]", "P combined [%]", "T combined [%]"], full,
+            [[r[0], r[1], r[2], r[3], r[4], flt(r[5]), flt(r[6]), flt(r[7]), flt(r[8]), r[9], flt(r[10]), flt(r[11]), flt(r[12]), flt(r[13])] for r in full])
+    w.table("table_uncertainty_cn", ["seq", "U [m/s]", "records"] + [f"c_n r/R {st:.2f} repeatability [%]" for st in STATIONS], cn,
+            [[r[0], r[1], r[2]] + [flt(c) for c in r[3:]] for r in cn])
+    by = {(r[0], r[1]): r for r in experiment}
+    rows = []
+    for u in sorted({r[1] for r in experiment}):
+        a, b = by.get(("S", u)), by.get(("H", u))
+        if not (a and b):
+            continue
+        row = [u] + [round(100.0 * (a[i] - b[i]) / b[i], 2) for i in (5, 7)]
+        for q in ("power", "thrust"):
+            row += [r3(unc[(seq, u)]["rep"][q], 2) if (seq, u) in unc else None for seq in ("S", "H")]
+        rows.append(row)
+    if rows:
+        w.table("table_uncertainty_proxy", ["U [m/s]", "S - H, ROTPOW [%]", "S - H, EAEROTH [%]", "S repeatability P [%]", "H repeatability P [%]",
+                                            "S repeatability T [%]", "H repeatability T [%]"], rows,
+                [[r[0], pct(r[1], False), pct(r[2], False)] + [flt(c) for c in r[3:]] for r in rows])
+
+
+def table_histories(w: Writer, histories: list[dict]) -> None:
+    """P2: per-revolution scatter and window sensitivity of the production runs."""
+    order = sorted(histories, key=lambda h: (h["model"], h["key"][0] != "S", h["key"][1]))
+    rows = [[h["model"], h["case"], h["regime"], h["revolutions"], h["window"], r3(h["range_cp"]), r3(h["sd_cp"]), r3(h["range_cd"]), r3(h["drift"]),
+             "yes" if h["range_cp"] < SETTLED_RANGE and h["range_cd"] < SETTLED_RANGE else "no"] for h in order]
+    w.table("table_rev_history", ["model", "case", "regime", "revolutions", "window", "C_P range [%]", "C_P scatter (sd) [%]", "C_T range [%]",
+                                  "C_P drift, last revolution [%/rev]", "range < 1 %"], rows,
+            [[r[0], r[1], r[2], r[3], r[4]] + [flt(c) for c in r[5:9]] + [r[9]] for r in rows])
+    discard, end = PRODUCTION_WINDOW
+    offsets = WINDOW_OFFSETS_EARLIER + WINDOW_OFFSETS_LATER
+    labels = [label_window(discard + o, end) for o in offsets]
+    legacy = label_window(*LEGACY_WINDOW)
+    rows = [[h["model"], h["case"], h["regime"]] + [r3(h["dp"].get(l)) for l in labels + [legacy]] + [r3(h["dt"].get(l)) for l in labels + [legacy]] for h in order]
+    headers = ["model", "case", "regime"] + [f"dP, {l} [%]" for l in labels + [legacy]] + [f"dT, {l} [%]" for l in labels + [legacy]]
+    w.table("table_window_sensitivity", headers, rows, [r[:3] + [pct(c, False, 2) for c in r[3:]] for r in rows])
+    early = f"discard {discard + WINDOW_OFFSETS_EARLIER[0]} or {discard + WINDOW_OFFSETS_EARLIER[1]}"
+    late = f"discard {discard + WINDOW_OFFSETS_LATER[0]} or {discard + WINDOW_OFFSETS_LATER[1]}"
+    rows = []
+    for regime in REGIMES:
+        for model in ("ALM", "ASM"):
+            sel = [h for h in histories if h["regime"] == regime and h["model"] == model]
+            if not sel:
+                continue
+            def top(key):
+                vals = [h[key] for h in sel if h.get(key) is not None]
+                return r3(max(vals)) if vals else None
+            rows.append([regime, model, len(sel), r3(max(h["range_cp"] for h in sel)), top("win_earlier_p"), top("win_earlier_t"), top("win_later_p"), top("win_later_t"),
+                         top("win_legacy_p"), top("win_legacy_t")])
+    w.table("table_window_summary", ["regime", "model", "runs", "max C_P range [%]", f"max |dP|, {early} [%]", f"max |dT|, {early} [%]",
+                                     f"max |dP|, {late} [%]", f"max |dT|, {late} [%]", f"max |dP|, window {legacy} [%]", f"max |dT|, window {legacy} [%]"], rows,
+            [[r[0], r[1], r[2]] + [flt(c) for c in r[3:]] for r in rows])
+
+
+def table_alpha_error(w: Writer, points: list[dict]) -> list[dict]:
+    """P3: c_n error against element alpha, per station and in alpha bins; returns the per-station thresholds."""
+    long_rows = [[p["case"], p["seq"], p["speed"], p["regime"], f"{p['station']:.2f}", round(p["alpha"], 3), round(p["dcn"], 2),
+                  "yes" if abs(p["dcn"]) <= BAND else "no"] for p in points]
+    w.table("table_alpha_cn_long", ["case", "seq", "U [m/s]", "regime", "r/R", "alpha [deg]", "dc_n [%]", "within"], long_rows, markdown=False)
+    thresholds = []
+    rows = []
+    for st in STATIONS:
+        pairs = [(p["alpha"], p["dcn"]) for p in points if p["station"] == st]
+        if not pairs:
+            continue
+        t = alpha_threshold(pairs)
+        thresholds.append({"station": st, **t})
+        rows.append([f"{st:.2f}", t["n"], f"{t['lo']:.1f}-{t['hi']:.1f}", r3(t["within_up_to"], 2), r3(t["first_out"], 2), r3(t["error_out"], 2),
+                     r3(t["crossing"], 2), t["inside_above"] if t["first_out"] is not None else None, r3(t["last_inside"], 2)])
+    headers = ["r/R", "points", "alpha range [deg]", "within band up to alpha [deg]", "first outside at alpha [deg]", "error at first outside [%]",
+               "crossing alpha (interpolated) [deg]", "points inside above first exit", "highest alpha inside band [deg]"]
+    w.table("table_alpha_threshold", headers, rows, [[r[0], r[1], r[2], flt(r[3], 1), flt(r[4], 1), pct(r[5], False), flt(r[6], 1), r[7], flt(r[8], 1)] for r in rows])
+    bins = []
+    for lo, hi in ALPHA_BINS:
+        sel = [p for p in points if lo <= p["alpha"] and (hi is None or p["alpha"] < hi)]
+        inside = sum(abs(p["dcn"]) <= BAND for p in sel)
+        errs = sorted(abs(p["dcn"]) for p in sel)
+        median = None if not errs else (errs[len(errs) // 2] if len(errs) % 2 else 0.5 * (errs[len(errs) // 2 - 1] + errs[len(errs) // 2]))
+        bins.append([bin_label(lo, hi), len(sel), inside, None if not sel else round(100.0 * inside / len(sel), 1), r3(median, 2), r3(errs[-1], 2) if errs else None])
+    w.table("table_alpha_bins", ["alpha bin [deg]", "points", "within band", "share within band [%]", "median |dc_n| [%]", "max |dc_n| [%]"], bins,
+            [[r[0], r[1], r[2], flt(r[3], 1), flt(r[4], 1), flt(r[5], 1)] for r in bins])
+    return thresholds
+
+
+def table_bem_decomposition(w: Writer, rows: list[dict]) -> None:
+    headers = ["case", "dP BEM [%]", "P: ALM v1.3 - BEM [pp]", "P: near-tip, v1.4 - v1.3 [pp]", "P: window 12..20 - 4..12 [pp]", "dP production [%]",
+               "dT BEM [%]", "T: ALM v1.3 - BEM [pp]", "T: near-tip, v1.4 - v1.3 [pp]", "T: window 12..20 - 4..12 [pp]", "dT production [%]"]
+    data = []
+    for r in rows:
+        data.append([r["case"]] + [round(r["p"][k], 2) for k in ("bem", "alm", "neartip", "window", "production")]
+                    + [round(r["t"][k], 2) for k in ("bem", "alm", "neartip", "window", "production")])
+    w.table("table_bem_decomposition", headers, data, [[r[0]] + [pct(c, False) for c in r[1:]] for r in data])
+
+
+def table_versions_split(w: Writer, rows: list[dict]) -> None:
+    headers = ["version", "sequence", "cases", "n", "mean dP [%]", "mean |dP| [%]", "mean dT [%]", "mean |dT| [%]",
+               "mean dc_n r/R 0.30 [%]", "mean dc_n r/R 0.95 [%]", "c_n within +-10 %"]
+    data = [[r["version"], r["group"], " ".join(r["cases"]), r["n"], r3(r["mean_p"], 2), r3(r["abs_p"], 2), r3(r["mean_t"], 2), r3(r["abs_t"], 2),
+             r3(r["cn0.30"], 2), r3(r["cn0.95"], 2), f"{r['cn_within'][0]}/{r['cn_within'][1]}"] for r in rows]
+    w.table("table_versions_split", headers, data, [r[:4] + [pct(c, False) if i % 2 == 0 else flt(c, 1) for i, c in enumerate(r[4:8])] + [pct(r[8], False), pct(r[9], False), r[10]] for r in data])
+
+
+def fig_rev_history(w: Writer, histories: list[dict], dpi: int) -> None:
+    """Per-revolution C_P of the ALM production runs relative to the mean of the production window."""
+    alm = [h for h in histories if h["model"] == "ALM"]
+    if not alm:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
+    colors = {"attached": "#2e7d32", "transitional": "#f9a825", "stalled": "#c62828"}
+    for ax, seq in zip(axes, ("S", "H")):
+        runs = [h for h in alm if h["key"][0] == seq]
+        for h in runs:
+            revs = [s["rev"] for s in h["series"]]
+            ax.plot(revs, [100.0 * (s["cp"] - h["cp_ref"]) / h["cp_ref"] for s in h["series"]], "-", color=colors[h["regime"]], lw=1, alpha=0.8)
+        if runs:
+            discard, end = PRODUCTION_WINDOW
+            ax.axvspan(discard + 0.5, end + 0.5, color="0.9", zorder=0)
+            ax.axhline(0, color="black", lw=0.5)
+        ax.set_title(f"Sequence {seq}")
+        ax.set_xlabel("revolution")
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("C_P of the revolution relative to the window mean [%] (symlog)")
+    handles = [plt.Line2D([], [], color=c, label=l) for l, c in colors.items()]
+    axes[1].legend(handles=handles, fontsize=8, loc="upper right")
+    for ax in axes:
+        ax.set_yscale("symlog", linthresh=0.1)
+    fig.suptitle("Per-revolution C_P of the ALM production runs (grey: production window, revolutions 13-20)")
+    w.figure(fig, "fig_rev_history", dpi)
+
+
+def fig_alpha_error(w: Writer, points: list[dict], dpi: int) -> None:
+    if not points:
+        return
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
+    ax.axhline(0, color="black", lw=0.5)
+    palette = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]
+    for st, color in zip(STATIONS, palette):
+        sel = [p for p in points if p["station"] == st]
+        ax.plot([p["alpha"] for p in sel], [p["dcn"] for p in sel], "o", ms=4, color=color, label=f"r/R {st:.2f}")
+    ax.axvline(14.0, color="0.4", ls=":", lw=1)
+    ax.text(14.2, ax.get_ylim()[0] * 0.9 if ax.get_ylim()[0] < 0 else 0, "alpha = 14 deg (attached-flow limit)", fontsize=7, color="0.3")
+    ax.set_xlabel("window-mean element angle of attack [deg]")
+    ax.set_ylabel("c_n error against the experiment [%]")
+    ax.set_xlim(left=0)
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.suptitle("c_n error against element angle of attack, ALM production runs (grey band: +-10 %)")
+    w.figure(fig, "fig_alpha_cn_error", dpi)
+
+
+def fig_bem_decomposition(w: Writer, rows: list[dict], dpi: int) -> None:
+    if not rows:
+        return
+    stages = ["AeroDyn BEM", "ALM v1.3", "ALM v1.4\n(rev 4-12)", "ALM v1.4 production\n(rev 12-20)"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharex=True)
+    cmap = plt.get_cmap("viridis")
+    for ax, (tag, title) in zip(axes, (("p", "Power error [%]"), ("t", "Thrust error [%]"))):
+        ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
+        for i, r in enumerate(rows):
+            d = r[tag]
+            levels = [d["bem"], d["bem"] + d["alm"], d["bem"] + d["alm"] + d["neartip"], d["production"]]
+            ax.plot(range(4), levels, "o-", color=cmap(i / max(1, len(rows) - 1)), lw=1.3, label=r["case"])
+        ax.set_xticks(range(4))
+        ax.set_xticklabels(stages, fontsize=7)
+        ax.set_ylabel(title)
+        ax.grid(alpha=0.3)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), fontsize=8)
+    fig.suptitle("Like-for-like decomposition of the S-sequence error: BEM, v1.3 ALM, near-tip correction, averaging window (grey band: +-10 %)")
+    w.figure(fig, "fig_bem_decomposition", dpi, rect=(0, 0.07, 1, 0.95))
+
+
+# ---------------------------------------------------------------- summary.json and value: blocks
+
+def jnum(value, digits: int = 6):
+    """JSON-safe number: ``None`` stays ``None``, anything else is a rounded float."""
+    return None if value is None else round(float(value), digits)
+
+
+def median_of(values):
+    return statistics.median(values) if values else None
+
+
+def regime_keys(matrix: dict, regime: str) -> list[tuple]:
+    return [k for k in matrix if regime_of(k[1]) == regime]
+
+
+def build_summary(alm: dict, asm: dict, histories: list[dict], unc: dict, points: list[dict], thresholds: list[dict],
+                  decomposition: list[dict], groups: list[dict], experiment: list[list]) -> dict:
+    """Every scalar a later generator (or a value: block) may quote; nested dict, ``/``-separated paths."""
+    summary: dict = {"counts": {"runs": {"alm": len(alm), "asm": len(asm), "total": len(alm) + len(asm)},
+                                "cases": {r: len(regime_keys(alm, r)) for r in REGIMES}}}
+    headline = {}
+    for regime in REGIMES:
+        keys = regime_keys(alm, regime)
+        if not keys:
+            continue
+        block = {}
+        for q in ("power", "thrust"):
+            errs = [err_pct(alm[k]["perf"][q]) for k in keys]
+            block[q] = {"n": len(errs), "within": sum(abs(e) <= BAND for e in errs), "mean_error_pct": jnum(mean_of(errs)),
+                        "mean_abs_error_pct": jnum(mean_of([abs(e) for e in errs])), "max_abs_error_pct": jnum(max(abs(e) for e in errs)),
+                        "min_error_pct": jnum(min(errs)), "max_error_pct": jnum(max(errs))}
+        cn = [abs(s["dcn"]) <= BAND for k in keys for s in alm[k]["span"]]
+        block["cn"] = {"n": len(cn), "within": sum(cn)}
+        headline[regime] = block
+    summary["headline"] = headline
+    both = [k for k in alm if k in asm]
+    if both:
+        diffs = {q: [abs(err_pct(asm[k]["perf"][q]) - err_pct(alm[k]["perf"][q])) for k in both] for q in ("power", "thrust")}
+        diffs["cn"] = [abs(sa["dcn"] - sl["dcn"]) for k in both for sl, sa in zip(alm[k]["span"], asm[k]["span"])]
+        summary["asm_vs_alm"] = {"cases": len(both), **{f"max_abs_{q}_pp": jnum(max(v)) for q, v in diffs.items() if v}}
+    spreads = [e["spread"] for e in alm.values() if e.get("spread") is not None]
+    summary["drift"] = {"alm_flagged": sum(1 for e in alm.values() if e["drift"]), "asm_flagged": sum(1 for e in asm.values() if e["drift"]),
+                        "max_cp_spread_pct": jnum(100.0 * max(spreads)) if spreads else None}
+    by = {(r[0], r[1]): r for r in experiment}
+    common = sorted(u for (s, u) in by if s == "S" and ("H", u) in by)
+    if common:
+        diff = {q: {u: 100.0 * (by[("S", u)][i] - by[("H", u)][i]) / by[("H", u)][i] for u in common} for q, i in (("power", 5), ("thrust", 7))}
+        summary["experiment"] = {"sequence_difference": {"speeds": len(common),
+                                 **{f"{q}_max_abs_pct": jnum(max(abs(v) for v in d.values())) for q, d in diff.items()},
+                                 **{f"{q}_rms_pct": jnum(math.sqrt(mean_of([v * v for v in d.values()]))) for q, d in diff.items()},
+                                 **{f"{q}_rms_attached_pct": jnum(math.sqrt(mean_of([v * v for u, v in d.items() if u <= ATTACHED_MAX])))
+                                    for q, d in diff.items() if any(u <= ATTACHED_MAX for u in d)}}}
+    if unc:
+        u = {"records": {"cases_with_records": len(unc), "files_total": sum(e["records"] for e in unc.values()),
+                         "min_per_case": min(e["records"] for e in unc.values()), "max_per_case": max(e["records"] for e in unc.values())},
+             "blockage_method": next(iter(unc.values()))["blockage_method"]}
+        for regime in REGIMES:
+            keys = [k for k in unc if regime_of(k[1]) == regime]
+            if not keys:
+                continue
+            block = {"cases": len(keys)}
+            for q in ("power", "thrust"):
+                def vals(term):
+                    return [unc[k][term][q] for k in keys if unc[k][term][q] is not None]
+                with_comb = [k for k in keys if unc[k]["comb"][q] is not None]
+                block[q] = {"repeatability_median_pct": jnum(median_of(vals("rep"))), "repeatability_max_pct": jnum(max(vals("rep"), default=None)),
+                            "blockage_pct": jnum(max(vals("blk"), default=None)), "window_max_pct": jnum(max(vals("win"), default=None)),
+                            "combined_median_pct": jnum(median_of(vals("comb"))), "combined_max_pct": jnum(max(vals("comb"), default=None)),
+                            "within_combined": sum(abs(err_pct(alm[k]["perf"][q])) <= unc[k]["comb"][q] for k in with_comb), "n_combined": len(with_comb)}
+            u[regime] = block
+        if "experiment" in summary:
+            u["sequence_difference"] = summary["experiment"]["sequence_difference"]
+        summary["uncertainty"] = u
+    if histories:
+        def top(key):
+            return jnum(max((h[key] for h in histories if h.get(key) is not None), default=None))
+        summary["history"] = {"runs": len(histories), "max_cp_range_pct": top("range_cp"), "max_cd_range_pct": top("range_cd"),
+                              "max_cp_scatter_pct": top("sd_cp"),
+                              "max_abs_drift_pct_per_rev": jnum(max((abs(h["drift"]) for h in histories if h["drift"] is not None), default=None)),
+                              "settled_runs": sum(1 for h in histories if h["range_cp"] < SETTLED_RANGE and h["range_cd"] < SETTLED_RANGE),
+                              "window_later_max_dp_pct": top("win_later_p"), "window_later_max_dt_pct": top("win_later_t"),
+                              "window_earlier_max_dp_pct": top("win_earlier_p"), "window_earlier_max_dt_pct": top("win_earlier_t"),
+                              "window_legacy_max_dp_pct": top("win_legacy_p"), "window_legacy_max_dt_pct": top("win_legacy_t")}
+    if points:
+        below = [abs(p["dcn"]) <= BAND for p in points if p["alpha"] < 14.0]
+        above = [abs(p["dcn"]) <= BAND for p in points if p["alpha"] >= 14.0]
+        regimes = {}
+        for regime in REGIMES:
+            tops = [max(p["alpha"] for p in points if p["seq"] == "S" and p["speed"] == u) for u in sorted({p["speed"] for p in points if p["seq"] == "S"})
+                    if regime_of(u) == regime]
+            if tops:
+                regimes[regime] = {"s_max_lo_deg": jnum(min(tops), 3), "s_max_hi_deg": jnum(max(tops), 3)}
+        a = {"regimes": regimes, "points": len(points), "share_within_below_14_pct": jnum(100.0 * sum(below) / len(below)) if below else None,
+             "share_within_above_14_pct": jnum(100.0 * sum(above) / len(above)) if above else None}
+        for t in thresholds:
+            a[f"station_{t['station']:.2f}"] = {"points": t["n"], "within_up_to_deg": jnum(t["within_up_to"], 3), "first_outside_deg": jnum(t["first_out"], 3),
+                                                "crossing_deg": jnum(t["crossing"], 3), "last_inside_deg": jnum(t["last_inside"], 3)}
+        summary["alpha"] = a
+    if decomposition:
+        bem = {}
+        for regime in REGIMES:
+            rows = [r for r in decomposition if regime_of(r["key"][1]) == regime]
+            if not rows:
+                continue
+            block = {"cases": len(rows)}
+            for tag, q in (("p", "power"), ("t", "thrust")):
+                sums = {k: sum(r[tag][k] for r in rows) for k in ("bem", "alm", "neartip", "window", "production")}
+                block.update({f"{q}_bem_mean_pct": jnum(sums["bem"] / len(rows)), f"{q}_alm_minus_bem_mean_pp": jnum(sums["alm"] / len(rows)),
+                              f"{q}_neartip_mean_pp": jnum(sums["neartip"] / len(rows)), f"{q}_window_mean_pp": jnum(sums["window"] / len(rows)),
+                              f"{q}_production_mean_pct": jnum(sums["production"] / len(rows)),
+                              f"{q}_bem_share_pct": jnum(100.0 * sums["bem"] / sums["production"]) if abs(sums["production"] / len(rows)) >= BAND else None})
+            bem[regime] = block
+        summary["bem"] = bem
+    if groups:
+        v = {"split_rows": len(groups)}
+        for r in groups:
+            group = r["group"].replace(", ", "_").replace(" m/s", "").replace(" ", "")
+            version = r["version"].replace(" (rev ", "_rev").replace(")", "").replace(" ", "")
+            v.setdefault(group, {})[version] = {"n": r["n"], "mean_dp_pct": jnum(r["mean_p"]), "mean_abs_dp_pct": jnum(r["abs_p"]),
+                                                "mean_dt_pct": jnum(r["mean_t"]), "mean_abs_dt_pct": jnum(r["abs_t"])}
+        summary["versions"] = v
+    return summary
+
+
+VALUE_RE = re.compile(r"<!-- BEGIN value:([^\n]+?) -->(.*?)<!-- END value:\1 -->")
+
+
+def resolve_value(summary: dict, spec: str) -> str:
+    """``PATH|FMT`` -> the formatted scalar of ``summary`` (``/``-separated path); ``ValueError`` when it cannot be resolved."""
+    path, _, fmt = spec.partition("|")
+    node = summary
+    for token in path.split("/"):
+        try:
+            node = node[int(token)] if isinstance(node, list) else node[token]
+        except (KeyError, IndexError, ValueError, TypeError):
+            raise ValueError(f"unknown value path {path!r}") from None
+    if isinstance(node, (dict, list)):
+        raise ValueError(f"value path {path!r} is not a scalar")
+    try:
+        return format(node, fmt) if fmt else str(node)
+    except (ValueError, TypeError):
+        raise ValueError(f"value path {path!r} cannot be formatted with {fmt!r}") from None
+
+
 # ---------------------------------------------------------------- driver
 
 def source_of(name: str) -> str:
@@ -1403,6 +2145,18 @@ def source_of(name: str) -> str:
     }
     if name in table:
         return table[name]
+    runs = f"runs/<production run, from run_dir of {alm}/phasevi-*/metrics.json>/postProcessing"
+    if name.startswith("table_uncertainty"):
+        return ("UAE6 raw 30-s records: archive-root parquet/*.parquet listed by archive-root manifest.csv (quantifyUncertainty.py terms); "
+                f"window term from {runs}/turbines; blockage: AeroDyn BEM (--openfast-env) or the U^3 / U^2 bound; S - H: experiment archive tables")
+    if name in ("table_rev_history", "table_window_sensitivity", "table_window_summary", "fig_rev_history"):
+        return f"{runs}/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py)"
+    if name.startswith(("table_alpha_cn", "table_alpha_threshold", "table_alpha_bins")) or name == "fig_alpha_cn_error":
+        return f"{runs}/actuatorLineElements/*/turbine.blade1.element*.csv (alpha_deg) of the ALM production runs; c_n errors: {alm}/phasevi-*/spanwise_comparison.csv"
+    if name in ("table_bem_decomposition", "fig_bem_decomposition"):
+        return f"analysis/aerodyn-verification/s_curve.csv; version sources (table_versions_long); {alm}"
+    if name == "table_versions_split":
+        return f"table_versions_long (version sources: runs/{AB_DIR}, runs/t16t17-20261111, runs/v13-matrix-compare, runs/{OLD_DIR}, {alm})"
     if name.startswith(("table_chordwise", "table_alpha", "fig_chordwise")):
         return f"{alm}/chordwise-*/{{station_metrics,chordwise_comparison}}.csv"
     if name.startswith(("table_versions", "fig_version")):
@@ -1427,26 +2181,35 @@ def write_manifest(w: Writer, inp: Inputs, args, extras: dict) -> None:
     lines += [f"- `{m}`" for m in sorted(inp.missing)] or ["- none"]
     lines += ["", "## Generated", ""]
     lines += [f"- `{name}`" for name in sorted(w.written)]
-    lines += ["", "## Figures", ""] + [f"- `{name}`: {w.titles[name]}" for name in sorted(w.titles)]
+    lines += ["", "## Figures", ""] + [f"- `{name}`: {w.titles[name]}".replace("\n", " ") for name in sorted(w.titles)]
     if extras.get("crosscheck"):
         lines += ["", "## Cross-check", "", extras["crosscheck"]]
     (w.out / "manifest.md").write_text("\n".join(lines) + "\n")
 
 
-def update_section(path: Path, tables: dict[str, str]) -> list[str]:
+def update_section(path: Path, tables: dict[str, str], summary: dict | None = None) -> list[str]:
+    """Refresh the table:NAME and value:PATH|FMT blocks of ``path`` in place; returns the problems found (block left as it was)."""
     text = path.read_text()
-    missing = []
+    problems = []
 
     def repl(m):
         name = m.group(1)
         if name not in tables:
-            missing.append(name)
+            problems.append(f"no table named {name!r}")
             return m.group(0)
         return f"<!-- BEGIN table:{name} -->\n{tables[name]}<!-- END table:{name} -->"
 
+    def repl_value(m):
+        try:
+            return f"<!-- BEGIN value:{m.group(1)} -->{resolve_value(summary or {}, m.group(1))}<!-- END value:{m.group(1)} -->"
+        except ValueError as exc:
+            problems.append(str(exc))
+            return m.group(0)
+
     new = re.sub(r"<!-- BEGIN table:([\w.]+) -->.*?<!-- END table:\1 -->", repl, text, flags=re.S)
+    new = VALUE_RE.sub(repl_value, new)
     path.write_text(new)
-    return missing
+    return problems
 
 
 def main(argv=None) -> int:
@@ -1460,6 +2223,14 @@ def main(argv=None) -> int:
     parser.add_argument("--chordwise-cases", default=DEFAULT_CHORDWISE, help=f"cases with a chordwise Cp figure (default {DEFAULT_CHORDWISE})")
     parser.add_argument("--update-section", type=Path, action="append", default=[],
                         help="Markdown file whose table:NAME blocks are refreshed in place (repeat for the appendix)")
+    parser.add_argument("--archive-root", type=Path, default=None,
+                        help="UAE6 archive directory with parquet/ and manifest.csv, the raw 30-s records of P1 "
+                             "(default: <data root>/../../../articles/uae6)")
+    parser.add_argument("--openfast-env", type=Path, default=None,
+                        help="OpenFAST prefix with bin/aerodyn_driver for the BEM blockage estimate of P1 "
+                             "(without it the U^3 / U^2 bound is used)")
+    parser.add_argument("--tools-dir", type=Path, default=Path(__file__).resolve().parents[2] / "tools",
+                        help="validation/tools directory (rev_history.py, window_response.py), read only")
     parser.add_argument("--dpi", type=int, default=140)
     parser.add_argument("--tables-only", action="store_true", help="write the tables and the manifest, skip every figure")
     parser.add_argument("--strict", action="store_true", help="exit 1 when a dataset is missing")
@@ -1482,13 +2253,19 @@ def main(argv=None) -> int:
     ab_path = inp.data(f"{AB_DIR}/summary.txt")
     ablation = [r for r in (parse_variant_summary(ab_path) if ab_path else []) if (r["case"][0], int(r["case"][1:])) in AB_CASES]
     scurve = load_scurve(inp)
+    wr = load_tool(inp, args.tools_dir, "window_response")
+    histories = load_histories(inp, wr, {"alm": alm, "asm": asm}) if wr else []
+    alpha_points = load_alpha_points(inp, wr, alm) if wr else []
+    unc = load_uncertainty(inp, args, alm, histories)
+    decomposition = bem_decomposition(scurve, versions, alm)
+    groups = version_groups(versions)
 
     args.out.mkdir(parents=True, exist_ok=True)
     w = Writer(args.out)
 
     table_setup(w, inp, alm)
     table_stations(w, inp)
-    table_experiment(w, inp, {seq: {k[1] for k in alm if k[0] == seq} for seq in ("S", "H")})
+    experiment = table_experiment(w, inp, {seq: {k[1] for k in alm if k[0] == seq} for seq in ("S", "H")})
     table_turbine(w, alm, asm)
     table_error_stats(w, alm, asm)
     check = table_totals(w, alm, asm, args.data_root / ALM_DIR)
@@ -1497,7 +2274,7 @@ def main(argv=None) -> int:
         chordwise_tables(w, chord)
         table_chordwise_asm(w, chord, chord_asm)
         table_alpha(w, chord)
-    table_validity(w, alm, asm, chord)
+    table_validity(w, alm, asm, chord, alpha_points)
     if root_alm:
         table_root_flap(w, root_alm, root_asm)
     if probe:
@@ -1512,9 +2289,21 @@ def main(argv=None) -> int:
     projection = load_projection(inp)
     table_projection(w, projection)
     table_stall(w, alm, asm, versions)
+    if unc:
+        table_uncertainty(w, alm, unc, experiment)
+    if histories:
+        table_histories(w, histories)
+    thresholds = table_alpha_error(w, alpha_points) if alpha_points else []
+    if decomposition:
+        table_bem_decomposition(w, decomposition)
+    if groups:
+        table_versions_split(w, groups)
 
     if not args.tables_only:
-        fig_performance(w, alm, asm, scurve, args.dpi)
+        fig_performance(w, alm, asm, scurve, args.dpi, unc)
+        fig_rev_history(w, histories, args.dpi)
+        fig_alpha_error(w, alpha_points, args.dpi)
+        fig_bem_decomposition(w, decomposition, args.dpi)
         fig_spanwise(w, alm, asm, "S", "cn", [5, 6, 7, 8, 9, 10], "fig_spanwise_cn_S", args.dpi)
         fig_spanwise(w, alm, asm, "H", "cn", [5, 6, 7, 8, 9, 10], "fig_spanwise_cn_H", args.dpi)
         fig_spanwise(w, alm, asm, "S", "ct", [5, 6, 7, 8, 9, 10], "fig_spanwise_ct_S", args.dpi)
@@ -1536,16 +2325,19 @@ def main(argv=None) -> int:
         crosscheck = ("recomputed counts " + ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in check["mine"].items())
                       + "; summarizeExtension.py " + ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in check["reported"].items())
                       + (" (match)" if check["mine"] == check["reported"] else " (MISMATCH)"))
+    summary = build_summary(alm, asm, histories, unc, alpha_points, thresholds, decomposition, groups, experiment)
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
+    w.written.add("summary.json")
     table_provenance(w)
     write_manifest(w, inp, args, {"crosscheck": crosscheck})
     for m in sorted(inp.missing):
         print(f"warning: missing dataset {m}", file=sys.stderr)
     status = 0
     for target in args.update_section:
-        absent = update_section(target, w.tables)
-        for name in absent:
-            print(f"error: no table named {name!r} for {target}", file=sys.stderr)
-        status = 1 if absent else status
+        problems = update_section(target, w.tables, summary)
+        for message in problems:
+            print(f"error: {message} for {target}", file=sys.stderr)
+        status = 1 if problems else status
     if args.strict and inp.missing:
         status = 1
     print(f"wrote {len(w.figures)} figures and {len(w.tables)} tables to {args.out}")

@@ -2,16 +2,16 @@
 
 Appendix of Section 2 (`02-phasevi-validation.md`). Everything that the body of Section 2 moved out to keep the argument short is
 here: provenance and reproduction (B.1), data read and lost (B.2), set-up sources and operating conditions (B.3), the long load
-tables and the tangential force (B.4), the chordwise material (B.5), root flap and probe angle (B.6), and the model-version
-history with the v1.2 ablations (B.7). Scope: ALM and no-mesh ASM, production definition (v1.4), 20-revolution matrix. The
+tables and the tangential force (B.4), the chordwise material (B.5), root flap and probe angle (B.6), the model-version
+history with the v1.2 ablations (B.7), and the experimental uncertainty, the per-revolution histories and $c_n$ against the angle of attack (B.8). Scope: ALM and no-mesh ASM, production definition (v1.4), 20-revolution matrix. The
 mesh-backed actuator surface (ASM-mesh) was discarded on 2026-11-24 and is neither run nor reported.
 
 ## B.1 Provenance and reproduction
 
 Every generated table and figure of Section 2 and of this appendix is written by
-`turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py` from retained run outputs, never from raw case directories. Table blocks
-delimited by `BEGIN table:NAME` and `END table:NAME` HTML comments are refreshed in place by `--update-section`, which is given once
-per file (the body and this appendix); `figures/phasevi/NAME.csv` holds the unrounded values and `figures/phasevi/manifest.md` lists every
+`turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py` from retained run outputs, the `postProcessing` histories of the production runs and the raw 30-s records of the experiment archive, never from the field data (processor directories) of a run. Table blocks
+delimited by `BEGIN table:NAME` and `END table:NAME` HTML comments, and value blocks `BEGIN value:PATH|FMT` (one scalar of `figures/phasevi/summary.json`), are refreshed in place by `--update-section`, which is given once
+per file (the body and this appendix, and their Spanish versions); `figures/phasevi/NAME.csv` holds the unrounded values and `figures/phasevi/manifest.md` lists every
 dataset read, any dataset that was missing, the files written by the run and the title of every figure. Tests (synthetic fixtures):
 
 ```sh
@@ -27,8 +27,12 @@ python3 turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py \
     --out docs/validation-report/figures/phasevi \
     --update-section docs/validation-report/02-phasevi-validation.md \
     --update-section docs/validation-report/appendix-b-phasevi.md \
+    --archive-root <main checkout>/turbinesFoam/articles/uae6 \
+    --openfast-env <OpenFAST prefix with bin/aerodyn_driver> \
     --strict
 ```
+
+`--archive-root` is the UAE6 archive (`parquet/` and `manifest.csv`; default `<main checkout>/turbinesFoam/articles/uae6`, derived from `--data-root`); without it the experimental-uncertainty tables are not written and the archive is reported missing. `--openfast-env` gives the BEM blockage estimate; without it the $U^3$ / $U^2$ bound is used and the table says so. `--tools-dir` (default `turbinesFoam/validation/tools`) holds `rev_history.py` and `window_response.py`, read only.
 
 A second run gives the same bytes. Source of every generated table and figure (paths relative to the data root `runs/`, the
 tracked `analysis/` directory or the experiment archive):
@@ -38,11 +42,15 @@ tracked `analysis/` directory or the experiment archive):
 |---|---|---|
 | table_ablation_v12 | figures/phasevi/table_ablation_v12.csv | runs/ab-results-20261022/summary.txt |
 | table_alpha | figures/phasevi/table_alpha.csv | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
+| table_alpha_bins | figures/phasevi/table_alpha_bins.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/actuatorLineElements/*/turbine.blade1.element*.csv (alpha_deg) of the ALM production runs; c_n errors: runs/analysis-extension-m20-r20/phasevi-*/spanwise_comparison.csv |
+| table_alpha_cn_long | figures/phasevi/table_alpha_cn_long.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/actuatorLineElements/*/turbine.blade1.element*.csv (alpha_deg) of the ALM production runs; c_n errors: runs/analysis-extension-m20-r20/phasevi-*/spanwise_comparison.csv |
+| table_alpha_threshold | figures/phasevi/table_alpha_threshold.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/actuatorLineElements/*/turbine.blade1.element*.csv (alpha_deg) of the ALM production runs; c_n errors: runs/analysis-extension-m20-r20/phasevi-*/spanwise_comparison.csv |
 | table_asm_deposition | figures/phasevi/table_asm_deposition.csv | analysis/asm-v14-cpshape/ |
 | table_asm_equivalence | figures/phasevi/table_asm_equivalence.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_asm_vs_alm | figures/phasevi/table_asm_vs_alm.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_bem_context | figures/phasevi/table_bem_context.csv | analysis/aerodyn-verification/s_curve.csv; runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_bem_context_full | figures/phasevi/table_bem_context_full.csv | analysis/aerodyn-verification/s_curve.csv; runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
+| table_bem_decomposition | figures/phasevi/table_bem_decomposition.csv | analysis/aerodyn-verification/s_curve.csv; version sources (table_versions_long); runs/analysis-extension-m20-r20 |
 | table_chordwise_asm_vs_alm | figures/phasevi/table_chordwise_asm_vs_alm.csv | runs/analysis-extension-m20-r20-asm/chordwise-*/station_metrics.csv |
 | table_chordwise_cases | figures/phasevi/table_chordwise_cases.csv | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
 | table_chordwise_pooled | figures/phasevi/table_chordwise_pooled.csv | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
@@ -52,6 +60,7 @@ tracked `analysis/` directory or the experiment archive):
 | table_experiment_conditions | figures/phasevi/table_experiment_conditions.csv | experiment archive sequence_{S,H}_performance.csv |
 | table_probe | figures/phasevi/table_probe.csv | runs/analysis-extension-m20-r20/probe-H*.md |
 | table_projection_width | figures/phasevi/table_projection_width.csv | analysis/p14/*/turbine_comparison.csv |
+| table_rev_history | figures/phasevi/table_rev_history.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py) |
 | table_root_flap | figures/phasevi/table_root_flap.csv | runs/analysis-extension-m20-r20/root-H*/root_moment_comparison.csv |
 | table_sequence_spread | figures/phasevi/table_sequence_spread.csv | experiment archive sequence_{S,H}_performance.csv |
 | table_setup | figures/phasevi/table_setup.csv | production case (S, 7 m/s) system/ and 0/ files, run.json, mesh-coarse/log.checkMesh |
@@ -66,17 +75,26 @@ tracked `analysis/` directory or the experiment archive):
 | table_totals_full | figures/phasevi/table_totals_full.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_turbine_level | figures/phasevi/table_turbine_level.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_turbine_level_full | figures/phasevi/table_turbine_level_full.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
+| table_uncertainty | figures/phasevi/table_uncertainty.csv | UAE6 raw 30-s records: archive-root parquet/*.parquet listed by archive-root manifest.csv (quantifyUncertainty.py terms); window term from runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines; blockage: AeroDyn BEM (--openfast-env) or the U^3 / U^2 bound; S - H: experiment archive tables |
+| table_uncertainty_cn | figures/phasevi/table_uncertainty_cn.csv | UAE6 raw 30-s records: archive-root parquet/*.parquet listed by archive-root manifest.csv (quantifyUncertainty.py terms); window term from runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines; blockage: AeroDyn BEM (--openfast-env) or the U^3 / U^2 bound; S - H: experiment archive tables |
+| table_uncertainty_full | figures/phasevi/table_uncertainty_full.csv | UAE6 raw 30-s records: archive-root parquet/*.parquet listed by archive-root manifest.csv (quantifyUncertainty.py terms); window term from runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines; blockage: AeroDyn BEM (--openfast-env) or the U^3 / U^2 bound; S - H: experiment archive tables |
+| table_uncertainty_proxy | figures/phasevi/table_uncertainty_proxy.csv | UAE6 raw 30-s records: archive-root parquet/*.parquet listed by archive-root manifest.csv (quantifyUncertainty.py terms); window term from runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines; blockage: AeroDyn BEM (--openfast-env) or the U^3 / U^2 bound; S - H: experiment archive tables |
 | table_validity | figures/phasevi/table_validity.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_versions_P | figures/phasevi/table_versions_P.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
 | table_versions_T | figures/phasevi/table_versions_T.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
 | table_versions_cn0.30 | figures/phasevi/table_versions_cn0.30.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
 | table_versions_cn0.95 | figures/phasevi/table_versions_cn0.95.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
 | table_versions_long | figures/phasevi/table_versions_long.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
+| table_versions_split | figures/phasevi/table_versions_split.csv | table_versions_long (version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20) |
 | table_versions_summary | figures/phasevi/table_versions_summary.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
 | table_versions_windows | figures/phasevi/table_versions_windows.csv | version sources: runs/ab-results-20261022, runs/t16t17-20261111, runs/v13-matrix-compare, runs/analysis-extension, runs/analysis-extension-m20-r20 |
+| table_window_sensitivity | figures/phasevi/table_window_sensitivity.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py) |
+| table_window_summary | figures/phasevi/table_window_summary.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py) |
 | table_windows | figures/phasevi/table_windows.csv | runs/analysis-extension (rev 4..12) and runs/analysis-extension-m20-r20 (rev 12..20) |
 | fig_ablation_v12 | figures/phasevi/fig_ablation_v12.png | runs/ab-results-20261022/summary.txt |
+| fig_alpha_cn_error | figures/phasevi/fig_alpha_cn_error.png | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/actuatorLineElements/*/turbine.blade1.element*.csv (alpha_deg) of the ALM production runs; c_n errors: runs/analysis-extension-m20-r20/phasevi-*/spanwise_comparison.csv |
 | fig_asm_deposition_H7 | figures/phasevi/fig_asm_deposition_H7.png | analysis/asm-v14-cpshape/H7-cpshape-cp/chordwise_comparison.csv |
+| fig_bem_decomposition | figures/phasevi/fig_bem_decomposition.png | analysis/aerodyn-verification/s_curve.csv; version sources (table_versions_long); runs/analysis-extension-m20-r20 |
 | fig_chordwise_H7 | figures/phasevi/fig_chordwise_H7.png | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
 | fig_chordwise_S10 | figures/phasevi/fig_chordwise_S10.png | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
 | fig_chordwise_S5 | figures/phasevi/fig_chordwise_S5.png | runs/analysis-extension-m20-r20/chordwise-*/{station_metrics,chordwise_comparison}.csv |
@@ -86,6 +104,7 @@ tracked `analysis/` directory or the experiment archive):
 | fig_performance_vs_speed | figures/phasevi/fig_performance_vs_speed.png | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | fig_probe_angle | figures/phasevi/fig_probe_angle.png | runs/analysis-extension-m20-r20/probe-H*.md |
 | fig_projection_width | figures/phasevi/fig_projection_width.png | analysis/p14/*/turbine_comparison.csv |
+| fig_rev_history | figures/phasevi/fig_rev_history.png | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py) |
 | fig_root_flap | figures/phasevi/fig_root_flap.png | runs/analysis-extension-m20-r20/root-H*/root_moment_comparison.csv |
 | fig_spanwise_cn_H | figures/phasevi/fig_spanwise_cn_H.png | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | fig_spanwise_cn_S | figures/phasevi/fig_spanwise_cn_S.png | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
@@ -133,14 +152,15 @@ and each case's `metrics.json` records them.
 | `analysis/asm-v14-cpshape/` | ASM chordwise deposition |
 | `analysis/p14/` | early projection-width study |
 | `data/experiment/uae6-archive/sequence_{S,H}_performance.csv` | measured operating conditions |
+| `articles/uae6/parquet/*.parquet` with `articles/uae6/manifest.csv` (untracked archive of the main checkout) | raw 30-s records: repeatability (B.8.1) |
+| `runs/<production run>/postProcessing/{turbines,actuatorLineElements}` (run named by `run_dir` in each `metrics.json`) | per-revolution histories and element angle of attack (B.8.2, B.8.3) |
 
 *Table B.2. Datasets read.*
 
-**Lost or not used.** The disk cleanup of 2026-11-17 removed the processor and time directories of superseded runs, so no field
-data (`postProcessing`, forces, element histories) beyond the retained comparison outputs could be used; time histories of the
-revolutions and per-revolution drift curves are therefore not plotted. The pitch sequences (I/T/U/J), the factorial `runs/tip-pitch-2x2-20261023`
+**Lost or not used.** The disk cleanup of 2026-11-17 removed the processor and time directories of superseded runs; the production runs kept their `postProcessing` histories, which are read here, while the histories of the superseded runs
+(earlier windows and model versions) are not available, so their per-revolution curves are not plotted. The pitch sequences (I/T/U/J), the factorial `runs/tip-pitch-2x2-20261023`
 (pitch × polar, documented in the v1.3 record) and the v1.1 definition runs are not re-tabulated; the numerical ladder (D/32,
-D/48, time-step) outputs and the quantified experimental uncertainty are not among the retained data used here. ASM-mesh outputs
+D/48, time-step) outputs are not among the retained data used here. ASM-mesh outputs
 exist in the data root and are deliberately not read. Three of the 32 production runs (ALM H7, ASM S9, ASM S20) failed at start-up
 on 2026-11-17 because of a race on the shared mesh directory and were resubmitted unchanged; all completed.
 
@@ -792,3 +812,156 @@ augmentation helps stalled S8 but over-loads the root in attached flow.*
   per-profile fitting (decision 1 of the model-definition record, B.1).
 - **Ring sampling** changes H7 power by +1.8 pp and the other cases by less than 4 pp; point sampling is kept (the IEA runs of
   Section 3 use ring sampling).
+
+## B.8 Experimental uncertainty, per-revolution histories and $c_n$ against the angle of attack
+
+Long tables behind Tables 2.3a, 2.3b, 2.6a and 2.11a of Section 2 and the summary file `figures/phasevi/summary.json`, whose scalars the value blocks of the text read.
+
+### B.8.1 Experimental uncertainty
+
+**Records.** For each case the records are the files of the archive manifest (`manifest.csv`: `sequence`, `speed_mps`, `yaw_deg`, `repetition`) with the sequence, the wind speed and a yaw of 0°; a record whose measured yaw differs from zero by more than 0.5° is excluded. A case with four records lists the repetition numbers of two pairs: the second pair is the files whose names carry the negative-yaw marker with a yaw of 0°. The matrix cases use between <!-- BEGIN value:uncertainty/records/min_per_case|d -->1<!-- END value:uncertainty/records/min_per_case|d --> and <!-- BEGIN value:uncertainty/records/max_per_case|d -->4<!-- END value:uncertainty/records/max_per_case|d --> records (<!-- BEGIN value:uncertainty/records/files_total|d -->37<!-- END value:uncertainty/records/files_total|d --> files for <!-- BEGIN value:uncertainty/records/cases_with_records|d -->16<!-- END value:uncertainty/records/cases_with_records|d --> cases). Each record gives the mean of ROTPOW, EAEROTH and CN30–CN95 over the frames without the error flag; the repeatability is the sample standard deviation of the record means (file-to-file) when a case has two or more records, and the standard error of the mean of the per-revolution means, with an effective sample size from the autocorrelation, when it has one. It is expressed in percent of the experimental value retained for the comparison. The blockage term is the largest relative change of the AeroDyn BEM power and thrust for +1 % and +2 % inflow at fixed rotor speed (the *blockage method* column states whether the BEM or the $U^3$ / $U^2$ bound was used) and the window term is described in B.8.2; the combined term is the root-sum-square of the three.
+
+<!-- BEGIN table:table_uncertainty_full -->
+| seq | U [m/s] | records | repetitions | repeatability method | P repeatability [%] | T repeatability [%] | P blockage bound [%] | T blockage bound [%] | blockage method | P window [%] | T window [%] | P combined [%] | T combined [%] |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| S | 5 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.63 | 0.04 | 7.74 | 4.63 | BEM-estimated blockage sensitivity | 0.04 | 0.02 | 7.77 | 4.63 |
+| S | 6 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.25 | 0.08 | 6.53 | 3.96 | BEM-estimated blockage sensitivity | 0.02 | 0.01 | 6.54 | 3.96 |
+| S | 7 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.36 | 0.17 | 4.19 | 2.43 | BEM-estimated blockage sensitivity | 0.01 | 0.00 | 4.21 | 2.44 |
+| S | 8 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.39 | 0.19 | 3.57 | 1.68 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 3.59 | 1.69 |
+| S | 9 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.02 | 0.01 | 2.73 | 1.26 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 2.73 | 1.26 |
+| S | 10 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.15 | 0.03 | 1.19 | 0.02 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 1.20 | 0.03 |
+| S | 13 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.72 | 0.32 | 4.53 | 0.83 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 4.59 | 0.89 |
+| S | 15 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 3.21 | 3.00 | 10.91 | 1.82 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 11.37 | 3.51 |
+| S | 20 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.39 | 1.51 | 9.22 | 3.73 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 9.23 | 4.03 |
+| S | 25 | 1 | 1 | in-file SEM (per-revolution means, autocorrelation effective sample size) | 0.30 | 0.32 | 8.11 | 4.81 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 8.11 | 4.82 |
+| H | 5 | 4 | 0,1,0,1 | file-to-file (n=4 files, sample standard deviation) | 1.20 | 1.20 | 7.74 | 4.63 | BEM-estimated blockage sensitivity | 0.04 | 0.02 | 7.83 | 4.78 |
+| H | 6 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 1.38 | 0.66 | 6.53 | 3.96 | BEM-estimated blockage sensitivity | 0.02 | 0.01 | 6.67 | 4.01 |
+| H | 7 | 4 | 0,1,0,1 | file-to-file (n=4 files, sample standard deviation) | 1.63 | 0.79 | 4.19 | 2.43 | BEM-estimated blockage sensitivity | 0.01 | 0.00 | 4.50 | 2.56 |
+| H | 8 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.14 | 0.12 | 3.56 | 1.68 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 3.57 | 1.68 |
+| H | 9 | 2 | 0,1 | file-to-file (n=2 files, sample standard deviation) | 0.19 | 0.17 | 2.74 | 1.26 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 2.75 | 1.27 |
+| H | 10 | 4 | 0,1,0,1 | file-to-file (n=4 files, sample standard deviation) | 2.23 | 0.79 | 1.20 | 0.02 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 2.53 | 0.79 |
+<!-- END table:table_uncertainty_full -->
+
+*Table B.25. Terms of the experimental and window uncertainty by case (percent of the experimental value), records used and their repetition numbers in the archive. Source: `figures/phasevi/table_uncertainty_full.csv`.*
+
+<!-- BEGIN table:table_uncertainty_cn -->
+| seq | U [m/s] | records | c_n r/R 0.30 repeatability [%] | c_n r/R 0.47 repeatability [%] | c_n r/R 0.63 repeatability [%] | c_n r/R 0.80 repeatability [%] | c_n r/R 0.95 repeatability [%] |
+|---|---|---|---|---|---|---|---|
+| S | 5 | 2 | 0.07 | 0.19 | 0.02 | 0.00 | 0.03 |
+| S | 6 | 2 | 0.71 | 0.18 | 0.20 | 0.10 | 0.09 |
+| S | 7 | 2 | 0.09 | 0.13 | 0.16 | 0.08 | 0.16 |
+| S | 8 | 2 | 0.52 | 0.28 | 0.36 | 0.17 | 0.27 |
+| S | 9 | 2 | 0.05 | 0.12 | 0.01 | 0.04 | 0.00 |
+| S | 10 | 2 | 0.33 | 0.03 | 0.21 | 0.01 | 0.14 |
+| S | 13 | 2 | 1.46 | 0.37 | 0.81 | 0.92 | 0.07 |
+| S | 15 | 2 | 0.13 | 0.33 | 1.97 | 15.95 | 1.72 |
+| S | 20 | 2 | 0.26 | 0.37 | 0.30 | 11.53 | 3.48 |
+| S | 25 | 1 | 0.42 | 0.31 | 0.30 | 1.75 | 0.79 |
+| H | 5 | 4 | 1.80 | 1.16 | 0.76 | 0.94 | 4.31 |
+| H | 6 | 2 | 0.61 | 0.86 | 0.13 | 0.29 | 0.21 |
+| H | 7 | 4 | 1.71 | 1.64 | 1.13 | 1.89 | 2.66 |
+| H | 8 | 2 | 0.30 | 0.25 | 0.15 | 0.10 | 0.16 |
+| H | 9 | 2 | 0.18 | 0.11 | 0.04 | 0.07 | 0.02 |
+| H | 10 | 4 | 0.31 | 0.44 | 0.41 | 0.30 | 0.10 |
+<!-- END table:table_uncertainty_cn -->
+
+*Table B.26. Repeatability of the measured $c_n$ at the five stations (percent of the retained $c_n$ value), same records. Source: `figures/phasevi/table_uncertainty_cn.csv`.*
+
+### B.8.2 Per-revolution histories and window sensitivity
+
+The per-revolution values are the means of the power coefficient and of the thrust coefficient (`cp` and `cd` of `turbine.csv`) over each revolution of the run histories, read in numerical time order from the cumulative azimuth; a revolution with fewer than half the median number of rows (a run that stopped inside it) is not counted. The production window (revolutions 12–20) is the mean of revolutions 13–20; the other windows keep the end at revolution 20 and move the start. $C_T$ in the first table is the thrust coefficient of `turbine.csv` (hub included), whereas the thrust of the comparison is the blade thrust; the relative changes are those of the coefficient.
+
+<!-- BEGIN table:table_rev_history -->
+| model | case | regime | revolutions | window | C_P range [%] | C_P scatter (sd) [%] | C_T range [%] | C_P drift, last revolution [%/rev] | range < 1 % |
+|---|---|---|---|---|---|---|---|---|---|
+| ALM | S5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ALM | S6 | attached | 20 | 12..20 | 0.08 | 0.03 | 0.05 | -0.00 | yes |
+| ALM | S7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ALM | S8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | S13 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S15 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | S20 | stalled | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.01 | yes |
+| ALM | S25 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | H5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ALM | H6 | attached | 20 | 12..20 | 0.08 | 0.03 | 0.05 | -0.00 | yes |
+| ALM | H7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ALM | H8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.01 | -0.00 | yes |
+| ALM | H9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | H10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | S5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ASM | S6 | attached | 20 | 12..20 | 0.07 | 0.03 | 0.05 | -0.00 | yes |
+| ASM | S7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ASM | S8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | S10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S13 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S15 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S20 | stalled | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.01 | yes |
+| ASM | S25 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | H5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ASM | H6 | attached | 20 | 12..20 | 0.07 | 0.03 | 0.05 | -0.00 | yes |
+| ASM | H7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ASM | H8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | H9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | H10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+<!-- END table:table_rev_history -->
+
+*Table B.27. Per-revolution history of every production run: complete revolutions, window, range ((max − min)/mean) and standard deviation of the per-revolution $C_P$ in the window, range of $C_T$, and the change of $C_P$ at the last revolution; the last column marks runs whose power and thrust ranges are below the 1 % settling criterion. Source: `figures/phasevi/table_rev_history.csv`.*
+
+<!-- BEGIN table:table_window_sensitivity -->
+| model | case | regime | dP, 8..20 [%] | dP, 10..20 [%] | dP, 14..20 [%] | dP, 16..20 [%] | dP, 4..12 [%] | dT, 8..20 [%] | dT, 10..20 [%] | dT, 14..20 [%] | dT, 16..20 [%] | dT, 4..12 [%] |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ALM | S5 | attached | +0.09 | +0.03 | -0.02 | -0.04 | +0.81 | +0.06 | +0.02 | -0.01 | -0.02 | +0.49 |
+| ALM | S6 | attached | +0.05 | +0.02 | -0.01 | -0.02 | +0.51 | +0.03 | +0.01 | -0.01 | -0.01 | +0.31 |
+| ALM | S7 | attached | +0.02 | +0.01 | -0.00 | -0.01 | +0.19 | +0.01 | +0.00 | -0.00 | -0.00 | +0.11 |
+| ALM | S8 | transitional | +0.01 | +0.00 | -0.00 | -0.00 | +0.07 | +0.00 | +0.00 | -0.00 | -0.00 | +0.04 |
+| ALM | S9 | transitional | +0.00 | +0.00 | -0.00 | -0.00 | +0.03 | +0.00 | +0.00 | -0.00 | -0.00 | +0.01 |
+| ALM | S10 | transitional | -0.00 | -0.00 | -0.00 | -0.00 | -0.01 | +0.00 | -0.00 | -0.00 | -0.00 | +0.00 |
+| ALM | S13 | stalled | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | +0.00 | +0.00 | +0.00 |
+| ALM | S15 | stalled | +0.00 | -0.00 | -0.00 | +0.00 | -0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| ALM | S20 | stalled | -0.00 | -0.00 | +0.00 | -0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| ALM | S25 | stalled | -0.00 | +0.00 | +0.00 | -0.00 | +0.00 | -0.00 | -0.00 | -0.00 | -0.00 | +0.00 |
+| ALM | H5 | attached | +0.09 | +0.03 | -0.02 | -0.04 | +0.81 | +0.06 | +0.02 | -0.01 | -0.02 | +0.49 |
+| ALM | H6 | attached | +0.05 | +0.02 | -0.01 | -0.02 | +0.51 | +0.03 | +0.01 | -0.01 | -0.01 | +0.31 |
+| ALM | H7 | attached | +0.02 | +0.01 | -0.00 | -0.01 | +0.19 | +0.01 | +0.00 | -0.00 | -0.00 | +0.11 |
+| ALM | H8 | transitional | +0.01 | +0.00 | -0.00 | -0.00 | +0.07 | +0.00 | +0.00 | -0.00 | -0.00 | +0.04 |
+| ALM | H9 | transitional | +0.00 | +0.00 | -0.00 | -0.00 | +0.03 | +0.00 | +0.00 | -0.00 | -0.00 | +0.01 |
+| ALM | H10 | transitional | -0.00 | -0.00 | +0.00 | -0.00 | -0.01 | +0.00 | +0.00 | -0.00 | -0.00 | +0.00 |
+| ASM | S5 | attached | +0.09 | +0.03 | -0.02 | -0.04 | +0.81 | +0.06 | +0.02 | -0.01 | -0.02 | +0.49 |
+| ASM | S6 | attached | +0.05 | +0.02 | -0.01 | -0.02 | +0.51 | +0.03 | +0.01 | -0.01 | -0.01 | +0.31 |
+| ASM | S7 | attached | +0.02 | +0.01 | -0.00 | -0.01 | +0.19 | +0.01 | +0.00 | -0.00 | -0.00 | +0.11 |
+| ASM | S8 | transitional | +0.01 | +0.00 | -0.00 | -0.00 | +0.08 | +0.00 | +0.00 | -0.00 | -0.00 | +0.04 |
+| ASM | S9 | transitional | +0.00 | +0.00 | -0.00 | -0.00 | +0.03 | +0.00 | +0.00 | -0.00 | -0.00 | +0.01 |
+| ASM | S10 | transitional | -0.00 | -0.00 | +0.00 | +0.00 | -0.01 | +0.00 | -0.00 | +0.00 | +0.00 | +0.00 |
+| ASM | S13 | stalled | -0.00 | +0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | -0.00 | +0.00 |
+| ASM | S15 | stalled | +0.00 | -0.00 | -0.00 | +0.00 | -0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| ASM | S20 | stalled | -0.00 | -0.00 | +0.00 | -0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 | +0.00 |
+| ASM | S25 | stalled | -0.00 | +0.00 | +0.00 | -0.00 | +0.00 | -0.00 | -0.00 | -0.00 | -0.00 | +0.00 |
+| ASM | H5 | attached | +0.09 | +0.03 | -0.02 | -0.04 | +0.81 | +0.06 | +0.02 | -0.01 | -0.02 | +0.49 |
+| ASM | H6 | attached | +0.05 | +0.02 | -0.01 | -0.02 | +0.51 | +0.03 | +0.01 | -0.01 | -0.01 | +0.31 |
+| ASM | H7 | attached | +0.02 | +0.01 | -0.00 | -0.01 | +0.19 | +0.01 | +0.00 | -0.00 | -0.00 | +0.11 |
+| ASM | H8 | transitional | +0.01 | +0.00 | -0.00 | -0.00 | +0.08 | +0.00 | +0.00 | -0.00 | -0.00 | +0.04 |
+| ASM | H9 | transitional | +0.00 | +0.00 | -0.00 | -0.00 | +0.03 | +0.00 | +0.00 | -0.00 | -0.00 | +0.01 |
+| ASM | H10 | transitional | -0.00 | -0.00 | +0.00 | +0.00 | -0.01 | +0.00 | +0.00 | -0.00 | -0.00 | +0.00 |
+<!-- END table:table_window_sensitivity -->
+
+*Table B.28. Change of the mean power (dP) and thrust (dT) coefficient for each alternative window relative to the production window 12..20 (percent). Source: `figures/phasevi/table_window_sensitivity.csv`.*
+
+### B.8.3 $c_n$ error against the element angle of attack
+
+The long table `figures/phasevi/table_alpha_cn_long.csv` holds, for every ALM case and station, the window-mean element angle of attack, the $c_n$ error and whether it is within the band; the angle is interpolated to the station from the two elements that bracket it, as the comparison does for $c_n$.
+
+<!-- BEGIN table:table_alpha_bins -->
+| alpha bin [deg] | points | within band | share within band [%] | median \|dc_n\| [%] | max \|dc_n\| [%] |
+|---|---|---|---|---|---|
+| 0-6 | 22 | 16 | 72.7 | 7.0 | 15.7 |
+| 6-8 | 8 | 8 | 100.0 | 3.0 | 9.0 |
+| 8-10 | 12 | 11 | 91.7 | 2.4 | 11.4 |
+| 10-14 | 13 | 5 | 38.5 | 12.6 | 21.0 |
+| 14-20 | 8 | 2 | 25.0 | 24.0 | 42.5 |
+| >= 20 | 17 | 5 | 29.4 | 20.6 | 58.7 |
+<!-- END table:table_alpha_bins -->
+
+*Table B.29. $c_n$ errors of the five stations pooled by element angle of attack (lower bound included): points, points within ±10 %, their share and the median and maximum absolute error. Source: `figures/phasevi/table_alpha_bins.csv`.*

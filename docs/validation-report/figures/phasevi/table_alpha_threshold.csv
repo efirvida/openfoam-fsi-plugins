@@ -1,0 +1,6 @@
+r/R,points,alpha range [deg],within band up to alpha [deg],first outside at alpha [deg],error at first outside [%],crossing alpha (interpolated) [deg],points inside above first exit,highest alpha inside band [deg]
+0.30,16,2.3-44.3,,2.3,-10.74,,1,8.6
+0.47,16,3.7-43.0,8.38,11.34,-20.96,9.66,1,42.99
+0.63,16,3.6-38.5,,3.61,-10.79,,9,32.16
+0.80,16,3.3-33.6,16.84,20.62,-20.28,17.06,2,33.57
+0.95,16,2.8-29.9,24.09,29.88,58.67,24.45,0,24.09
