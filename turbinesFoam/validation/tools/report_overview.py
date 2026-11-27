@@ -532,8 +532,8 @@ def budget_rows(pv, iea, notes: Notes):
         ("windows/matrix_shift_max_pp",))
     add("pv_mesh", "Phase VI", "numerical", "mesh refinement", None, "pp", "not assessed: the production definition has one mesh")
     add("pv_timestep", "Phase VI", "numerical", "time step", None, "pp", "not assessed: the production definition has one time step")
-    add("pv_epsilon", "Phase VI", "modelling", "projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged)",
-        p("projection/asm_dp_rise_pp"), "pp", "change of the ASM power error across the width study", ("projection/asm_dp_rise_pp",))
+    add("pv_epsilon", "Phase VI", "numerical", "projection width epsilon/h from 1 to 8 (earlier definition, 4 revolutions, unconverged)",
+        p("projection/asm_dp_rise_pp"), "pp", "change of the ASM power error across the width study; the width is the mesh-imposed one, so this is a numerical term", ("projection/asm_dp_rise_pp",))
     n1, n2, n3 = p("neartip/rev4_12_min_pp"), p("neartip/rev4_12_max_pp"), p("neartip/s5_production_minus_v13_pp")
     add("pv_fcl", "Phase VI", "modelling", "near-tip correction F_Cl on / off, attached flow",
         max(abs(n1), abs(n2), abs(n3)) if need("f", n1, n2, n3) else None, "pp",

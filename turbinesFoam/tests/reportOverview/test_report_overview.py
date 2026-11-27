@@ -294,6 +294,17 @@ def test_budget_lists_what_was_not_assessed_without_a_number(tmp_path):
         assert "not assessed" in rows[key]["basis"]
 
 
+def test_projection_width_is_a_numerical_term_listed_with_the_numerical_group(tmp_path):
+    """D7: the projection width is a numerical term (§2.7, §4.6), not a modelling choice; groups stay contiguous."""
+    done, out = run(tmp_path)
+    assert done.returncode == 0, done.stderr
+    rows = list(read_csv(out / "budget.csv"))
+    assert {r["id"]: r["group"] for r in rows}["pv_epsilon"] == "numerical"
+    pv_groups = [r["group"] for r in rows if r["scope"] == "Phase VI"]
+    changes = [g for i, g in enumerate(pv_groups) if i == 0 or g != pv_groups[i - 1]]
+    assert len(changes) == len(set(changes)), f"a group is split in the Phase VI rows: {pv_groups}"
+
+
 def test_budget_row_with_a_missing_input_is_n_a_and_never_invented(tmp_path):
     done, out = run(tmp_path, drop_pv=("projection/asm_dp_rise_pp",))
     assert done.returncode == 0, done.stderr
