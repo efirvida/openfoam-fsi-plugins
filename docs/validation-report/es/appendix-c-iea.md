@@ -1,10 +1,45 @@
-# Apéndice C. IEA 15 MW, 22 MW y 3.4 MW: procedencia, datos, tablas completas y discusión del radio
+# Apéndice C. IEA 3.4 MW, 15 MW y 22 MW: procedencia, datos, tablas completas y discusión del radio
 
-Apéndice de la Sección 3 (`03-iea-numerical.md`). Aquí está todo lo que el cuerpo de la Sección 3 sacó para mantener breve el argumento: procedencia y reproducción (C.1), datos leídos y perdidos (C.2), las tablas completas a nivel de rotor y de malla (C.3), las tablas de pala, mapeo de elementos y polares (C.4), la discusión del radio (C.5), el detalle a lo largo de la envergadura (C.6), la comprobación del almacén de referencia de OLAF (C.7), la tabla por bandas de IEA-22 (C.8) y los casos multigeometría v1.4 de los rotores IEA 3.4, 15 y 22 MW: datos, referencias y convergencia (C.9). Las claves de referencia están definidas en [references.md](references.md).
+Apéndice de la Sección 3 (`03-iea-numerical.md`). Todo lo que el cuerpo de la Sección 3 sacó para mantener breve el argumento está aquí: procedencia y reproducción (C.1), datos leídos y perdidos (C.2), las tablas completas de nivel de rotor, de referencias y de mallas (C.3), las tablas de pala, de mapeo de elementos y de polares (C.4), la discusión del radio (C.5), el detalle a lo largo de la envergadura (C.6), la comprobación del almacén de referencias de OLAF (C.7), la ejecución anterior del IEA-22 (C.8) y las ejecuciones de los tres rotores de §3.7: montaje, datos, referencias y convergencia (C.9). Las claves de referencia están definidas en [references.md](references.md).
+
+**Índice de tablas y figuras.**
+
+| tabla | contenido | sección |
+|---|---|---|
+| C.1 | etiquetas de ejecución y los directorios que las respaldan | C.1 |
+| C.2 | conjuntos de datos buscados por el generador y su estado | C.2 |
+| C.3 | resultados a nivel de rotor de cada ejecución IEA-15 conservada | C.3 |
+| C.4 | referencias numéricas a nivel de rotor del rotor IEA de 15 MW | C.3 |
+| C.5 | cada valor de referencia con su procedencia y los intervalos que abarcan | C.3 |
+| C.6 | diferencia de cada ejecución respecto de cada referencia | C.3 |
+| C.7 | tolerancia de primer orden por inclinación del eje | C.3 |
+| C.8 | coeficientes por revolución en revoluciones seleccionadas | C.3 |
+| C.9 | pares controlados, tabla completa | C.3 |
+| C.10 | cribado de mallas en la revolución 4 | C.3 |
+| C.11 | ajuste del cribado de mallas | C.3 |
+| C.12 | valores de la literatura sobre el mismo rotor | C.3 |
+| C.13 | geometría de la pala en estaciones seleccionadas | C.4 |
+| C.14 | polares en estaciones seleccionadas | C.4 |
+| C.15 | medias por banda a lo largo de la envergadura y razones | C.6 |
+| C.16 | concordancia estación por estación en 0.3 ≤ r/R ≤ 0.9 | C.6 |
+| C.17 | ASM sobre ALM por banda | C.6 |
+| C.18 | contribución al coeficiente de potencia por banda | C.6 |
+| C.19 | ancho de proyección frente a la cuerda local | C.6 |
+| C.20 | comprobación de procedencia del almacén de referencias de OLAF | C.7 |
+| C.21 | ejecución anterior del IEA-22: punto nominal frente a OpenFAST | C.8 |
+| C.22 | ejecución anterior del IEA-22: por banda | C.8 |
+| C.23 | diferencias entre las ejecuciones de los tres rotores y la ejecución de Phase VI | C.9 |
+| C.24 | referencias numéricas de los tres rotores con su procedencia | C.9 |
+| C.25 | convergencia y paso de tiempo de las nueve ejecuciones distintas | C.9 |
+| C.26 | directorios de ejecución y estado de las nueve ejecuciones distintas | C.9 |
+| C.27 | dispersión de las referencias en el punto de operación de la CFD | C.9 |
+| C.28 | cierre de las referencias | C.9 |
+
+Figuras: C.1 brazos de paso de tiempo (C.3); C.2 cuerda, torsión y montaje de la cuerda (C.4); C.3 polares (C.4); C.4–C.6 $c_n$, $c_t$ y ángulo de ataque a lo largo de la envergadura (C.6); C.7 ejecución anterior del IEA-22 (C.8).
 
 ## C.1 Procedencia y reproducción
 
-Toda tabla y figura generada de la Sección 3 y de este apéndice la escribe `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (pruebas: `turbinesFoam/tests/reportIEA/`, 78 pruebas con fixtures sintéticos, sin datos de ejecución). Lee, en solo lectura, la geometría versionada, las polares y el almacén de referencia, las salidas de OpenFAST no versionadas de `reference/olaf-15rev/` y las ejecuciones de CFD conservadas, y escribe `figures/iea/{*.png,*.md,*.csv,summary.json}`; `summary.json` contiene cada escalar citado en el texto. Las tablas y los números en línea se ubican entre marcadores de comentario HTML `BEGIN`/`END` pareados (`table:NAME` o `table:NAME|Table 3.4` con el número mostrado en el pie; `value:PATH|FMT` para los números) y se refrescan con `--update-section`, que es repetible y escribe todos los archivos o ninguno. En el cuerpo una tabla termina con «Procedencia: App. C.1»; en este apéndice termina con el CSV a partir del cual se construyó. Ejecútese, desde la raíz del repositorio del worktree del informe:
+Todas las tablas y figuras generadas de la Sección 3 y de este apéndice las escribe `turbinesFoam/validation/iea15mw/scripts/report_iea.py` (pruebas: `turbinesFoam/tests/reportIEA/`, solo con fixtures sintéticos, sin datos de ejecución; `pytest --collect-only -q turbinesFoam/tests/reportIEA` las lista). Lee, en solo lectura, la geometría, las polares y el almacén de referencias versionados, las salidas de OpenFAST no versionadas de `reference/olaf-15rev/` y las ejecuciones CFD conservadas, y escribe `figures/iea/{*.png,*.md,*.csv,summary.json}`; `summary.json` contiene cada escalar citado en el texto. Las tablas y los números en línea están entre marcadores de comentario HTML `BEGIN`/`END` emparejados (`table:NAME` o `table:NAME|Table 3.4` con el número mostrado en el pie; `value:PATH|FMT` para los números) y se actualizan con `--update-section`, que es repetible y escribe todos los archivos o ninguno. En el cuerpo una tabla termina con «Procedencia: App. C.1»; en este apéndice termina con el CSV a partir del cual se construyó. Ejecútese, desde la raíz del repositorio del worktree del informe:
 
 ```sh
 python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
@@ -26,7 +61,7 @@ El lector a lo largo de la envergadura, la integración del rotor normalizada po
 
 **Registros de decisiones** detrás de las afirmaciones de la Sección 3 (todos bajo `odd/tasks/`): `iea15mw-alm-convergence-series.md` (serie de mallas, las ejecuciones perdidas y la malla más fina que nunca se ejecutó), `iea15mw-blade-geometry-mapping.md` y el README de `turbinesFoam/validation/iea15mw/` (mapeo de la pala, decisión del radio, conversión de polares), `iea15mw-platform-freeze.md` (el criterio de 0.3 % del paso de tiempo), `validation-model-definition.md` (la banda provisional de $C_P$ [0.476, 0.546] y el criterio de 3 % de ASM sobre ALM, ambos escritos antes de las ejecuciones IEA), `v13-adoption-asm.md` e `iea15mw-asm-l2-validation.md` (historial del ASM), `validation-master-plan.md` (cambio del factor de raíz del 2026-10-09), `iea22-case-readiness.md` (definición del caso IEA-22 y el punto abierto del marco de $c_t$ de OLAF).
 
-**Ejecuciones multigeometría (v1.4).** Los casos de la definición de producción de §3.7.2 los lee el mismo generador: `--v14-iea15` (por defecto `<data-root>/runs-v14`; los casos de 15 MW están en `turbinesFoam/validation/iea15mw/runs-v14` de este worktree, no en el checkout principal), `--v14-iea22` (por defecto `<iea22-root>/runs-v14`) y `--v14-iea34` (por defecto `<iea34-root>/runs-v14`); `--iea34-root` (por defecto `<data-root>/../iea34mw`) y `--iea34-runs` (por defecto `<iea34-root>/runs`, donde se lee el `metrics.json` de OLAF de 3.4 MW) completan las entradas de 3.4 MW. Sin ninguno de los tres directorios v1.4 en disco el paso no se ejecuta y todas las demás salidas no cambian; un `--v14-*` explícito que no sea un directorio es un error de entrada (salida 2). La opción `--near-tip-correction` de `turbinesFoam/validation/iea15mw/tools/generate_case.py` (commit 117c60f) renderiza el bloque de punta cercana de la definición de producción. Detalles en C.9.
+**Ejecuciones multigeometría (v1.4).** Los casos de los tres rotores de §3.7 los lee el mismo generador: `--v14-iea15` (por defecto `<data-root>/runs-v14`; los casos de 15 MW están en `turbinesFoam/validation/iea15mw/runs-v14` de este worktree, no en el checkout principal), `--v14-iea22` (por defecto `<iea22-root>/runs-v14`) y `--v14-iea34` (por defecto `<iea34-root>/runs-v14`); `--iea34-root` (por defecto `<data-root>/../iea34mw`) y `--iea34-runs` (por defecto `<iea34-root>/runs`, donde se lee el `metrics.json` de OLAF de 3.4 MW) completan las entradas de 3.4 MW. Si ninguno de los tres directorios v1.4 está en disco, el paso no se ejecuta y todas las demás salidas quedan sin cambios; un `--v14-*` explícito que no sea un directorio es un error de entrada (código de salida 2). La opción `--near-tip-correction` de `turbinesFoam/validation/iea15mw/tools/generate_case.py` (commit 117c60f) genera el bloque de punta cercana de la definición de producción. Detalles en C.9.
 
 **Etiquetas de ejecución.** El cuerpo nombra las ejecuciones solo con etiquetas descriptivas; la Tabla C.1 da el directorio detrás de cada etiqueta (raíces de datos: `<data-root>` = `iea15mw` del checkout principal, `<t19-root>` = `runs-t19` del worktree tip-pitch). Las notas de campañas anteriores usan los nombres cortos de ejecución `m0`–`m3`, `ctrl`, `ds_cont`, `ra`, `asm_g`, `asm_ds_pre`, `t19_alm`, `t19_asm`, `nac_on`, `nac_off` (las claves de `summary.json`) y los niveles de malla «L2», «L3», «M4», «M5»; el glosario (App. D) los asocia con las etiquetas.
 
@@ -99,6 +134,7 @@ El lector a lo largo de la envergadura, la integración del rotor normalizada po
 | IEA 3.4 MW, ASM, ring sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
 | IEA 3.4 MW, ASM, point sampling | turbinesFoam/validation/iea34mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
 | IEA 3.4 MW OLAF (free vortex wake) metrics | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/metrics.json | found |  |
+| IEA 3.4 MW OLAF node forces (force integration) | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/spanwise.csv | found |  |
 | IEA 3.4 MW OpenFAST BEM metrics | turbinesFoam/validation/iea34mw/analysis/bem-rated-metrics.json | found |  |
 | IEA 3.4 MW CCBlade table | turbinesFoam/validation/iea34mw/analysis/ccblade-rated.json | found |  |
 | IEA 15 MW, ALM, ring sampling | turbinesFoam/validation/iea15mw/runs-v14/20rev-alm-v14 | found | revs 1-20 complete |
@@ -110,11 +146,10 @@ El lector a lo largo de la envergadura, la integración del rotor normalizada po
 | IEA 22 MW, ASM, ring sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-ring | found | revs 1-20 complete |
 | IEA 22 MW, ASM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
 | IEA 22 MW OLAF (free vortex wake) metrics | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json | found |  |
+| IEA 22 MW OLAF node forces (force integration) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/spanwise.csv | found |  |
 | IEA 22 MW OpenFAST BEM metrics | turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json | found |  |
-| IEA 3.4 MW OLAF node forces (force integration) | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/spanwise.csv | found |  |
 | IEA 3.4 MW blade table | turbinesFoam/validation/iea34mw/data/iea34mw_blade.csv | found |  |
 | IEA 15 MW blade table | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/iea15mw_blade.csv | found |  |
-| IEA 22 MW OLAF node forces (force integration) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/spanwise.csv | found |  |
 | IEA 22 MW blade table | turbinesFoam/validation/iea22mw/data/iea22mw_blade.csv | found |  |
 
 *Source: `figures/iea/data_availability.csv`.*
@@ -146,7 +181,7 @@ Conjuntos de datos **perdidos** (el generador comprueba que están ausentes y lo
 
 ## C.3 Resultados completos a nivel de rotor, tablas de malla y de literatura
 
-La Tabla C.3 enumera cada ejecución conservada con su modelo y su tratamiento de punta y raíz tal como se leen del `fvOptions` de la ejecución, las revoluciones conservadas y promediadas, los coeficientes, la potencia, el empuje y el torque dimensionales, la deriva en la última revolución y la asíntota de Aitken; $C_Q$ es la columna `ct` del módulo y $C_T$ la columna `cd` del módulo, y $P$, $T$, $Q$ se siguen de los coeficientes con ρ = 1.225 kg/m³ y V = 10.659 m/s. La Tabla C.5 da la diferencia de cada ejecución sobre cada referencia como 100 (ejecución − referencia)/referencia; la columna BEM de OpenFAST es a 10.59 m/s y 7.56 rpm, no en el punto de operación del CFD.
+La Tabla C.3 lista cada ejecución conservada con su modelo, tratamiento de punta y de raíz tal como se leen del `fvOptions` de la ejecución, las revoluciones conservadas y promediadas, los coeficientes, la potencia, el empuje y el torque dimensionales, la deriva en la última revolución y la asíntota de Aitken; $C_Q$ es la columna `ct` del módulo y $C_T$ la columna `cd` del módulo, y $P$, $T$, $Q$ se deducen de los coeficientes con ρ = 1.225 kg/m³ y V = 10.659 m/s. La Tabla C.6 da la diferencia de cada ejecución respecto de cada referencia como 100 (ejecución − referencia)/referencia; la columna del BEM de OpenFAST es a 10.59 m/s y 7.56 rpm, no en el punto de operación de la CFD.
 
 <!-- BEGIN table:long_runs|Table C.3 -->
 **Table C.3. Rotor-level results of the retained runs (mean of revolutions = mean of the last 2 complete revolutions; delta_n = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last simulated revolution n; asymptote (Aitken) = geometric extrapolation of the last three revolution means; C_Q from the module 'ct' column, C_T from 'cd'; P, T, Q from the coefficients with rho = 1.225, V = 10.659)**
@@ -181,8 +216,39 @@ La Tabla C.3 enumera cada ejecución conservada con su modelo y su tratamiento d
 *Source: `figures/iea/rotor_references.csv`.*
 <!-- END table:rotor_references|Table C.4 -->
 
-<!-- BEGIN table:rotor_agreement|Table C.5 -->
-**Table C.5. Rotor-level difference of each run over each reference (100 (run - ref)/ref; the OpenFAST BEM reference is at 10.59 m/s / 7.56 rpm, not the CFD operating point)**
+La Tabla C.5 lista cada valor de referencia del rotor IEA de 15 MW con su procedencia y los intervalos que abarcan, de los cuales la Tabla 3.5 muestra solo los intervalos; la ejecución BEM de OpenFAST está en otro punto de operación y no se usa en ningún intervalo.
+
+<!-- BEGIN table:reference_interval|Table C.5 -->
+**Table C.5. Reference values with their provenance and the intervals they span (coefficients as reported by the code, re-derived from the OpenFAST shaft torque and thrust, or integrated from the OLAF blade forces); the OpenFAST BEM run is at another operating point and is not used in an interval**
+
+| quantity | reference | provenance | value | operating point | used in interval |
+|---|---|---|---|---|---|
+| C_P | WISDEM (published) | reported | 0.4618 | same as CFD | yes |
+| C_P | WISDEM (published) | from shaft loads | 0.4619 | same as CFD | yes |
+| C_P | CCBlade BEM | reported | 0.4910 | same as CFD | yes |
+| C_P | OpenFAST BEM (10.59 m/s / 7.56 rpm) | reported | 0.4816 | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| C_P | OpenFAST BEM (10.59 m/s / 7.56 rpm) | from shaft loads | 0.4642 | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| C_P | OLAF, force-integrated | force-integrated | 0.5063 | same as CFD | yes |
+| C_P | OLAF (free vortex wake) | reported | 0.5312 | same as CFD | yes |
+| C_P | OLAF (free vortex wake) | from shaft loads | 0.5165 | same as CFD | yes |
+| C_P | interval: OLAF | min: OLAF, force-integrated, force-integrated; max: OLAF (free vortex wake), reported | 0.5063 to 0.5312 | same as CFD |  |
+| C_P | interval: all codes at the CFD point | min: WISDEM (published), reported; max: OLAF (free vortex wake), reported | 0.4618 to 0.5312 | same as CFD |  |
+| C_T | WISDEM (published) | reported | 0.7718 | same as CFD | yes |
+| C_T | WISDEM (published) | from shaft loads | 0.7718 | same as CFD | yes |
+| C_T | CCBlade BEM | reported | 0.7934 | same as CFD | yes |
+| C_T | OpenFAST BEM (10.59 m/s / 7.56 rpm) | reported | 0.8026 | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| C_T | OpenFAST BEM (10.59 m/s / 7.56 rpm) | from shaft loads | 0.8745 | 10.59 m/s / 7.56 rpm (not the CFD point) | no |
+| C_T | OLAF, force-integrated | force-integrated | 0.8135 | same as CFD | yes |
+| C_T | OLAF (free vortex wake) | reported | 0.8288 | same as CFD | yes |
+| C_T | OLAF (free vortex wake) | from shaft loads | 0.9008 | same as CFD | yes |
+| C_T | interval: OLAF | min: OLAF, force-integrated, force-integrated; max: OLAF (free vortex wake), from shaft loads | 0.8135 to 0.9008 | same as CFD |  |
+| C_T | interval: all codes at the CFD point | min: WISDEM (published), from shaft loads; max: OLAF (free vortex wake), from shaft loads | 0.7718 to 0.9008 | same as CFD |  |
+
+*Source: `figures/iea/reference_interval.csv`.*
+<!-- END table:reference_interval|Table C.5 -->
+
+<!-- BEGIN table:rotor_agreement|Table C.6 -->
+**Table C.6. Rotor-level difference of each run over each reference (100 (run - ref)/ref; the OpenFAST BEM reference is at 10.59 m/s / 7.56 rpm, not the CFD operating point)**
 
 | run | C_P vs OLAF (free vortex wake) [%] | C_T vs OLAF (free vortex wake) [%] | C_P vs OLAF, force-integrated [%] | C_T vs OLAF, force-integrated [%] | C_P vs CCBlade BEM [%] | C_T vs CCBlade BEM [%] | C_P vs OpenFAST BEM (10.59 m/s / 7.56 rpm) [%] | C_T vs OpenFAST BEM (10.59 m/s / 7.56 rpm) [%] | C_P vs WISDEM (published) [%] | C_T vs WISDEM (published) [%] |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -198,10 +264,10 @@ La Tabla C.3 enumera cada ejecución conservada con su modelo y su tratamiento d
 | ALM, D&S tip, nacelle on (revs 24-26) | +6.3 | -0.7 | +11.5 | +1.2 | +15.0 | +3.8 | +17.2 | +2.6 | +22.2 | +6.7 |
 
 *Source: `figures/iea/rotor_agreement.csv`.*
-<!-- END table:rotor_agreement|Table C.5 -->
+<!-- END table:rotor_agreement|Table C.6 -->
 
-<!-- BEGIN table:tilt_adjusted|Table C.6 -->
-**Table C.6. First-order shaft-tilt allowance: the references carry a 6 deg shaft tilt, the CFD cases none; C_P x cos^3(tilt) is the untilted-rotor estimate of the tilted-rotor C_P (not simulated; first order, and the allowance also applies to C_T, alpha and the spanwise loads)**
+<!-- BEGIN table:tilt_adjusted|Table C.7 -->
+**Table C.7. First-order shaft-tilt allowance: the references carry a 6 deg shaft tilt, the CFD cases none; C_P x cos^3(tilt) is the untilted-rotor estimate of the tilted-rotor C_P (not simulated; first order, and the allowance also applies to C_T, alpha and the spanwise loads)**
 
 | run | C_P | C_P x cos^3(tilt) | vs OLAF [%] | vs OLAF force-integrated [%] |
 |---|---|---|---|---|
@@ -217,10 +283,10 @@ La Tabla C.3 enumera cada ejecución conservada con su modelo y su tratamiento d
 | ALM, D&S tip, nacelle on (revs 24-26) | 0.5644 | 0.5552 | +4.5 | +9.7 |
 
 *Source: `figures/iea/tilt_adjusted.csv`.*
-<!-- END table:tilt_adjusted|Table C.6 -->
+<!-- END table:tilt_adjusted|Table C.7 -->
 
-<!-- BEGIN table:rev_history_selected|Table C.7 -->
-**Table C.7. Per-revolution rotor coefficients at selected revolutions (drift = change of the revolution-mean C_P from the previous revolution, delta_n = (C_P,n - C_P,n-1)/C_P,n-1)**
+<!-- BEGIN table:rev_history_selected|Table C.8 -->
+**Table C.8. Per-revolution rotor coefficients at selected revolutions (drift = change of the revolution-mean C_P from the previous revolution, delta_n = (C_P,n - C_P,n-1)/C_P,n-1)**
 
 | run | rev | C_P | C_T | C_Q | C_P drift [%] |
 |---|---|---|---|---|---|
@@ -254,14 +320,30 @@ La Tabla C.3 enumera cada ejecución conservada con su modelo y su tratamiento d
 | ASM, D&S tip, 20 rev | 20 | 0.6064 | 0.8441 | 0.06803 | -0.077 |
 
 *Source: `figures/iea/rev_history_selected.csv`.*
-<!-- END table:rev_history_selected|Table C.7 -->
+<!-- END table:rev_history_selected|Table C.8 -->
 
 La ejecución ASM D&S de la biblioteca sustituida (cp 0.6187) se lista solo por completitud: antes de la corrección la corrección D&S era inerte en elementos de superficie.
 
+**Pares controlados, tabla completa.** La Tabla C.9 lista cada par; el cuerpo muestra los pares de modelo de pala y de tratamiento de punta (Tabla 3.9). El ALM de Glauert de la biblioteca anterior (<!-- BEGIN value:long_runs/m3/cp|.4f -->0.5365<!-- END value:long_runs/m3/cp|.4f -->) y el control de Glauert con la biblioteca actual (<!-- BEGIN value:long_runs/ctrl/cp|.4f -->0.5461<!-- END value:long_runs/ctrl/cp|.4f -->) difieren por un cambio del factor de raíz (pérdida de cubo) entre las dos versiones de la biblioteca, confinado a r/R < 0.3; la razón de $c_n$ interior respecto de CCBlade muestra el mismo desfase (<!-- BEGIN value:spanwise_bands/m3/0.1-0.3/ccblade/cn_ratio|.3f -->0.776<!-- END value:spanwise_bands/m3/0.1-0.3/ccblade/cn_ratio|.3f --> frente a <!-- BEGIN value:spanwise_bands/t19_alm/0.1-0.3/ccblade/cn_ratio|.3f -->1.034<!-- END value:spanwise_bands/t19_alm/0.1-0.3/ccblade/cn_ratio|.3f -->). Los pares de aumento rotacional y de góndola son los efectos pequeños de §3.8 punto 7.
+
+<!-- BEGIN table:model_pairs|Table C.9 -->
+**Table C.9. Controlled pairs at the rotor level (B over A; mean of the revolutions of B / A)**
+
+| pair | mean of revs B / A | C_P B | C_P A | C_P [%] | C_T [%] | C_Q [%] |
+|---|---|---|---|---|---|---|
+| ASM over ALM, Glauert tip + root | 19-20 / 19-20 | 0.5743 | 0.5365 | +7.05 | +2.19 | +7.05 |
+| ASM over ALM, D&S tip + Glauert root | 19-20 / 19-20 | 0.6066 | 0.5637 | +7.61 | +2.54 | +7.61 |
+| D&S tip over Glauert tip (same library, continuation revs) | 22-23 / 22-23 | 0.5666 | 0.5461 | +3.77 | +5.01 | +3.77 |
+| Du-Selig rotational augmentation on over off | 19-20 / 19-20 | 0.5405 | 0.5365 | +0.74 | +0.84 | +0.74 |
+| nacelle on over off | 25-26 / 25-26 | 0.5644 | 0.5629 | +0.27 | +0.11 | +0.27 |
+
+*Source: `figures/iea/model_pairs.csv`.*
+<!-- END table:model_pairs|Table C.9 -->
+
 Cribado de mallas: la tabla completa con los valores por revolución, y el ajuste de tres parámetros de $C_P$(h) = $C_{P,\infty}$ + C h^p a los cuatro valores de la revolución 4 (un grado de libertad; el exponente es el del refinamiento acoplado espacio–tiempo, la asíntota es una asíntota de ajuste del nivel transitorio de la revolución 4 y no es comparable con el $C_P$ de producción ni con la asíntota de Aitken de las ejecuciones de 20 revoluciones):
 
-<!-- BEGIN table:mesh_series|Table C.8 -->
-**Table C.8. Mesh screening at a common 4-revolution horizon (screening, not a convergence study: transient revolutions, mixed mesh topology, an earlier library; h = dt Omega R / 0.95, dt = median step of the run)**
+<!-- BEGIN table:mesh_series|Table C.10 -->
+**Table C.10. Mesh screening at a common 4-revolution horizon (screening, not a convergence study: transient revolutions, mixed mesh topology, an earlier library; h = dt Omega R / 0.95, dt = median step of the run)**
 
 | mesh | cells | h [m] | dt [s] | steps/rev | C_P rev 1 | C_P rev 2 | C_P rev 3 | C_P rev 4 | C_Q rev 4 | C_T rev 4 | drift δ_4 [%/rev] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -271,10 +353,10 @@ Cribado de mallas: la tabla completa con los valores por revolución, y el ajust
 | mesh M3 (snappy refinement) | 3,449,054 | 1.870 | 0.01870 | 427 | 0.7216 | 0.6288 | 0.5955 | 0.5778 | 0.06482 | 0.7919 | -2.98 |
 
 *Source: `figures/iea/mesh_series.csv`.*
-<!-- END table:mesh_series|Table C.8 -->
+<!-- END table:mesh_series|Table C.10 -->
 
-<!-- BEGIN table:mesh_fit|Table C.9 -->
-**Table C.9. Three-parameter fit C_P(h) = C_P,inf + C h^p to the four rev-4 values (1 degree of freedom; screening, not a convergence study; dt follows h, so p is the exponent of the coupled space-time refinement and C_P,inf a fit asymptote of the transient rev-4 level)**
+<!-- BEGIN table:mesh_fit|Table C.11 -->
+**Table C.11. Three-parameter fit C_P(h) = C_P,inf + C h^p to the four rev-4 values (1 degree of freedom; screening, not a convergence study; dt follows h, so p is the exponent of the coupled space-time refinement and C_P,inf a fit asymptote of the transient rev-4 level)**
 
 | quantity | value |
 |---|---|
@@ -287,7 +369,7 @@ Cribado de mallas: la tabla completa con los valores por revolución, y el ajust
 | successive steps [%] | -2.59 / -0.95 / -0.29 |
 
 *Source: `figures/iea/mesh_fit.csv`.*
-<!-- END table:mesh_fit|Table C.9 -->
+<!-- END table:mesh_fit|Table C.11 -->
 
 **Fig. C.1. Brazos de paso de tiempo en la malla M3.** El brazo de referencia y el brazo de medio paso de tiempo; el brazo de referencia es la media de su revolución 20, el otro brazo la media de las revoluciones 24–25.
 
@@ -295,8 +377,8 @@ Cribado de mallas: la tabla completa con los valores por revolución, y el ajust
 
 Resultado independiente con turbinesFoam en el mismo rotor, tomado de la literatura, en un punto ligeramente distinto (10.59 m/s, TSR 9, con torre y plataforma flotante): [Miroux2024] reportan $C_P$ <!-- BEGIN value:literature/miroux_of/cp|.3f -->0.527<!-- END value:literature/miroux_of/cp|.3f -->, $C_T$ <!-- BEGIN value:literature/miroux_of/ct|.3f -->0.804<!-- END value:literature/miroux_of/ct|.3f --> y un empuje de <!-- BEGIN value:literature/miroux_of/thrust_MN|.2f -->2.50<!-- END value:literature/miroux_of/thrust_MN|.2f --> MN (OpenFAST en la misma tabla: <!-- BEGIN value:literature/miroux_fast/cp|.3f -->0.491<!-- END value:literature/miroux_fast/cp|.3f -->, <!-- BEGIN value:literature/miroux_fast/ct|.3f -->0.806<!-- END value:literature/miroux_fast/ct|.3f -->, <!-- BEGIN value:literature/miroux_fast/thrust_MN|.2f -->2.55<!-- END value:literature/miroux_fast/thrust_MN|.2f --> MN).
 
-<!-- BEGIN table:literature_context|Table C.10 -->
-**Table C.10. Independent literature values on the same rotor (different wind speed, tower and floating platform; the ALM of this section is at 10.659 m/s, TSR 8.913)**
+<!-- BEGIN table:literature_context|Table C.12 -->
+**Table C.12. Independent literature values on the same rotor (different wind speed, tower and floating platform; the ALM of this section is at 10.659 m/s, TSR 8.913)**
 
 | source | V [m/s] | TSR | C_P | C_T | thrust [MN] | ALM, D&S tip: C_P over it [%] | C_T over it [%] | where |
 |---|---|---|---|---|---|---|---|---|
@@ -304,7 +386,7 @@ Resultado independiente con turbinesFoam en el mismo rotor, tomado de la literat
 | [Miroux2024] OpenFAST, same table | 10.59 | 9.04 | 0.491 | 0.806 | 2.55 | +14.8 | +2.2 | same table |
 
 *Source: `figures/iea/literature_context.csv`.*
-<!-- END table:literature_context|Table C.10 -->
+<!-- END table:literature_context|Table C.12 -->
 
 ## C.4 Pala, mapeo de elementos y polares
 
@@ -314,8 +396,8 @@ La tabla de pala (`data/iea15mw_blade.csv`) tiene <!-- BEGIN value:blade/station
 
 ![Cuerda, torsión y anclaje de la cuerda de la tabla de pala de 50 estaciones](../figures/iea/fig01_blade_geometry.png)
 
-<!-- BEGIN table:blade_stations|Table C.11 -->
-**Table C.11. Blade geometry at selected stations (AeroDyn blade table)**
+<!-- BEGIN table:blade_stations|Table C.13 -->
+**Table C.13. Blade geometry at selected stations (AeroDyn blade table)**
 
 | station | r/R | radius [m] | chord [m] | twist [deg] | chordMount | BlAFID | prebend BlCrvAC [m] |
 |---|---|---|---|---|---|---|---|
@@ -328,7 +410,7 @@ La tabla de pala (`data/iea15mw_blade.csv`) tiene <!-- BEGIN value:blade/station
 | 49 | 1.000 | 120.97 | 0.500 | -1.24 | 0.250 | 50 | -3.999 |
 
 *Source: `figures/iea/blade_stations.csv`.*
-<!-- END table:blade_stations|Table C.11 -->
+<!-- END table:blade_stations|Table C.13 -->
 
 El mapeo a los elementos de la línea actuadora sigue el README del directorio del caso y `odd/tasks/iea15mw-blade-geometry-mapping.md`:
 
@@ -344,8 +426,8 @@ Cada una de las 50 estaciones tiene su propia polar (`data/polars/polar_NN.dat`,
 
 ![Cl y Cd de polares de estaciones seleccionadas](../figures/iea/fig02_polars.png)
 
-<!-- BEGIN table:polar_summary|Table C.12 -->
-**Table C.12. profileData polars at selected stations**
+<!-- BEGIN table:polar_summary|Table C.14 -->
+**Table C.14. profileData polars at selected stations**
 
 | station | Re (nominal) | rows | Cl max | alpha at Cl max [deg] | Cd min |
 |---|---|---|---|---|---|
@@ -356,7 +438,7 @@ Cada una de las 50 estaciones tiene su propia polar (`data/polars/polar_NN.dat`,
 | station 49 | 3.00e+06 | 200 | 1.804 | 14.2 | 0.0066 |
 
 *Source: `figures/iea/polar_summary.csv`.*
-<!-- END table:polar_summary|Table C.12 -->
+<!-- END table:polar_summary|Table C.14 -->
 
 ## C.5 Discusión del radio
 
@@ -364,10 +446,10 @@ Para el IEA 15-240-RWT circulan tres radios: un diámetro de rotor de 240 m en e
 
 ## C.6 Detalle a lo largo de la envergadura
 
-La Tabla C.13 da, para la pala 1 de cada ejecución, las medias por banda del ángulo de ataque, $c_n$ y $c_t$ (par en el plano del rotor) y las razones respecto de CCBlade y de OLAF; la Tabla C.14 las estadísticas por estación en 0.3 ≤ r/R ≤ 0.9 con la referencia interpolada a las estaciones de la ejecución; la Tabla C.15 el ASM sobre el ALM por banda.
+La Tabla C.15 da, para la pala 1 de cada ejecución, las medias por banda del ángulo de ataque, $c_n$ y $c_t$ (par en el plano del rotor) y las razones respecto de CCBlade y de OLAF; la Tabla C.16 las estadísticas estación por estación en 0.3 ≤ r/R ≤ 0.9 con la referencia interpolada a las estaciones de la ejecución; la Tabla C.17 el ASM sobre el ALM por banda.
 
-<!-- BEGIN table:spanwise_bands|Table C.13 -->
-**Table C.13. Spanwise band means of blade 1 over the averaging window (mean of the last revolutions); ratios are run / reference (run c_n, c_t = rotor-plane pair; CCBlade = plane pair; OLAF 15-rev rotated from the chord frame by compare_spanwise.plane_components)**
+<!-- BEGIN table:spanwise_bands|Table C.15 -->
+**Table C.15. Spanwise band means of blade 1 over the averaging window (mean of the last revolutions); ratios are run / reference (run c_n, c_t = rotor-plane pair; CCBlade = plane pair; OLAF 15-rev rotated from the chord frame by compare_spanwise.plane_components)**
 
 | run | band r/R | stations | alpha [deg] | c_n | c_t | d alpha vs CCBlade [deg] | c_n / CCBlade | c_t / CCBlade | d alpha vs OLAF [deg] | c_n / OLAF | c_t / OLAF |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -397,10 +479,10 @@ La Tabla C.13 da, para la pala 1 de cada ejecución, las medias por banda del á
 | ASM, Glauert tip, 20 rev | 0.3-0.9 | 91 | 7.67 | 1.3019 | 0.1902 | +0.73 | 1.049 | 1.154 | +0.48 | 1.024 | 1.090 |
 
 *Source: `figures/iea/spanwise_bands.csv`.*
-<!-- END table:spanwise_bands|Table C.13 -->
+<!-- END table:spanwise_bands|Table C.15 -->
 
-<!-- BEGIN table:spanwise_stats|Table C.14 -->
-**Table C.14. Station-wise agreement on 0.3 <= r/R <= 0.9 (reference interpolated onto the run stations; relative difference 100 (run - ref)/ref)**
+<!-- BEGIN table:spanwise_stats|Table C.16 -->
+**Table C.16. Station-wise agreement on 0.3 <= r/R <= 0.9 (reference interpolated onto the run stations; relative difference 100 (run - ref)/ref)**
 
 | run | reference | quantity | stations | mean [%] | RMS [%] | max |dev| [%] | r/R at max | mean alpha diff [deg] |
 |---|---|---|---|---|---|---|---|---|
@@ -430,10 +512,10 @@ La Tabla C.13 da, para la pala 1 de cada ejecución, las medias por banda del á
 | ASM, Glauert tip, 20 rev | OLAF (15 rev) | c_t | 91 | +14.8 | 18.1 | 32.1 | 0.840 |  |
 
 *Source: `figures/iea/spanwise_stats.csv`.*
-<!-- END table:spanwise_stats|Table C.14 -->
+<!-- END table:spanwise_stats|Table C.16 -->
 
-<!-- BEGIN table:asm_vs_alm_bands|Table C.15 -->
-**Table C.15. ASM over ALM by r/R band (compare_spanwise.compare_profiles; alpha difference B - A, c_n and c_t ratios B / A)**
+<!-- BEGIN table:asm_vs_alm_bands|Table C.17 -->
+**Table C.17. ASM over ALM by r/R band (compare_spanwise.compare_profiles; alpha difference B - A, c_n and c_t ratios B / A)**
 
 | pair | band r/R | stations | alpha ALM [deg] | alpha ASM [deg] | d alpha [deg] | c_n ASM/ALM | c_t ASM/ALM |
 |---|---|---|---|---|---|---|---|
@@ -451,10 +533,10 @@ La Tabla C.13 da, para la pala 1 de cada ejecución, las medias por banda del á
 | Glauert tip + root | 0.1-1 | 137 | 9.22 | 9.65 | +0.44 | 1.016 | 1.036 |
 
 *Source: `figures/iea/asm_vs_alm_bands.csv`.*
-<!-- END table:asm_vs_alm_bands|Table C.15 -->
+<!-- END table:asm_vs_alm_bands|Table C.17 -->
 
-<!-- BEGIN table:torque_distribution|Table C.16 -->
-**Table C.16. Power coefficient contribution per r/R band (integral of 3 Ft r dr x Omega / (0.5 rho A V^3)); OLAF uses its AeroDyn node forces rotated into the rotor plane, trapezoid rule**
+<!-- BEGIN table:torque_distribution|Table C.18 -->
+**Table C.18. Power coefficient contribution per r/R band (integral of 3 Ft r dr x Omega / (0.5 rho A V^3)); OLAF uses its AeroDyn node forces rotated into the rotor plane, trapezoid rule**
 
 | run | integrated C_P | band 0-0.3 | band 0.3-0.5 | band 0.5-0.7 | band 0.7-0.9 | band 0.9-1 |
 |---|---|---|---|---|---|---|
@@ -465,12 +547,12 @@ La Tabla C.13 da, para la pala 1 de cada ejecución, las medias por banda del á
 | OLAF (force-integrated) | 0.5063 | 0.0401 | 0.0954 | 0.1383 | 0.1652 | 0.0673 |
 
 *Source: `figures/iea/torque_distribution.csv`.*
-<!-- END table:torque_distribution|Table C.16 -->
+<!-- END table:torque_distribution|Table C.18 -->
 
 El ancho de proyección frente a la cuerda local (la magnitud detrás de los números de ε/c de §3.2.3):
 
-<!-- BEGIN table:epsilon_ratio|Table C.17 -->
-**Table C.17. Projection width of the IEA runs against the local chord: epsilon = 2 m_f h (m_f = meshFactor as rendered, h = finest cell = dt Omega R / 0.95, assuming every element lies in the finest refinement region); the ALM velocity-sampling ring is concentric with the element and has the radius velocitySampleRadius x epsilon**
+<!-- BEGIN table:epsilon_ratio|Table C.19 -->
+**Table C.19. Projection width of the IEA runs against the local chord: epsilon = 2 m_f h (m_f = meshFactor as rendered, h = finest cell = dt Omega R / 0.95, assuming every element lies in the finest refinement region); the ALM velocity-sampling ring is concentric with the element and has the radius velocitySampleRadius x epsilon**
 
 | station | r/R | chord [m] | epsilon [m] | epsilon/c | chord/h |
 |---|---|---|---|---|---|
@@ -483,7 +565,7 @@ El ancho de proyección frente a la cuerda local (la magnitud detrás de los nú
 | 49 | 1.000 | 0.500 | 3.74 | 7.48 | 0.27 |
 
 *Source: `figures/iea/epsilon_ratio.csv`.*
-<!-- END table:epsilon_ratio|Table C.17 -->
+<!-- END table:epsilon_ratio|Table C.19 -->
 
 **Fig. C.4. Coeficiente normal en el plano del rotor $c_n$ a lo largo de la pala.**
 
@@ -499,10 +581,10 @@ El ancho de proyección frente a la cuerda local (la magnitud detrás de los nú
 
 ## C.7 Comprobación del almacén de referencia de OLAF
 
-El bloque `olaf-fvw` de `analysis/spanwise-references.csv` decía «converged 15-revolution run» pero se había importado (`import_olaf_reference.py`, fuente por defecto `reference/olaf-rated/`) de una ejecución de 32 s (4 revoluciones) (`reference/olaf-rated/*.fst`: `TMax 32.0`), cuyo $C_P$ de rotor es 0.5897 (`reference/olaf-rated/rotor_summary.csv`) frente a 0.5312 de la ejecución de 120 s (`reference/olaf-15rev/`, `TMax 120.0`). El 2026-11-24 el bloque se reimportó de `reference/olaf-15rev/spanwise_olaf.csv` (150 filas, 50 estaciones × `alpha_deg`/`cn`/`ct`; ningún otro bloque del almacén cambió). La nota de cada fila indica ahora la fuente verdadera, derivada por el importador del directorio de la ejecución y no escrita a mano: ejecución `TMax 120 s` (15.04 revoluciones a 7.518 rpm), medias a lo largo de la envergadura sobre los últimos 23.943 s (3.00 revoluciones). El bloque defectuoso sobrestimaba la carga: frente al perfil convergido sus medias por banda en r/R 0.3–0.9 diferían en −6.2 % en ángulo de ataque, −4.0 % en el coeficiente normal a la cuerda y −10.6 % en el coeficiente tangencial a la cuerda (registro T8). La Tabla C.18 se conserva como comprobación de procedencia: compara el almacén con la tabla `olaf-15rev` que lee toda comparación de OLAF a lo largo de la envergadura de la Sección 3, y debe mostrar diferencia cero.
+El bloque `olaf-fvw` de `analysis/spanwise-references.csv` declaraba «converged 15-revolution run» pero se había importado (`import_olaf_reference.py`, fuente por defecto `reference/olaf-rated/`) de una ejecución de 32 s (4 revoluciones) (`reference/olaf-rated/*.fst`: `TMax 32.0`), cuyo $C_P$ de rotor es 0.5897 (`reference/olaf-rated/rotor_summary.csv`) frente a 0.5312 de la ejecución de 120 s (`reference/olaf-15rev/`, `TMax 120.0`). El 2026-11-24 el bloque se volvió a importar de `reference/olaf-15rev/spanwise_olaf.csv` (150 filas, 50 estaciones × `alpha_deg`/`cn`/`ct`; ningún otro bloque del almacén cambió). La nota de cada fila indica ahora la fuente real, derivada por el importador del directorio de ejecución y no escrita a mano: ejecución `TMax 120 s` (15.04 revoluciones a 7.518 rpm), medias a lo largo de la envergadura sobre los últimos 23.943 s (3.00 revoluciones). El bloque defectuoso sobrestimaba la carga: frente al perfil convergido sus medias por banda en r/R 0.3–0.9 diferían en −6.2 % en el ángulo de ataque, −4.0 % en el coeficiente normal a la cuerda y −10.6 % en el coeficiente tangencial a la cuerda (registro T8). La Tabla C.20 se conserva como comprobación de procedencia: compara el almacén con la tabla de `olaf-15rev` que lee cada comparación de OLAF a lo largo de la envergadura de la Sección 3, y debe mostrar diferencia nula.
 
-<!-- BEGIN table:olaf_store_vs_15rev|Table C.18 -->
-**Table C.18. Provenance check: 'olaf-fvw' block of the reference store against the 15-revolution OLAF table (reference/olaf-15rev) it is imported from; band means**
+<!-- BEGIN table:olaf_store_vs_15rev|Table C.20 -->
+**Table C.20. Provenance check: 'olaf-fvw' block of the reference store against the 15-revolution OLAF table (reference/olaf-15rev) it is imported from; band means**
 
 | band r/R | store alpha [deg] | store cx | store cy | 15rev alpha [deg] | 15rev cx | 15rev cy | alpha diff [%] | cx diff [%] | cy diff [%] |
 |---|---|---|---|---|---|---|---|---|---|
@@ -514,14 +596,34 @@ El bloque `olaf-fvw` de `analysis/spanwise-references.csv` decía «converged 15
 | 0.3-0.9 | 7.191 | 1.271 | 0.175 | 7.191 | 1.271 | 0.175 | +0.0 | +0.0 | +0.0 |
 
 *Source: `figures/iea/olaf_store_vs_15rev.csv`.*
-<!-- END table:olaf_store_vs_15rev|Table C.18 -->
+<!-- END table:olaf_store_vs_15rev|Table C.20 -->
 
 Las razones a lo largo de la envergadura citadas en notas de campañas anteriores frente a `olaf-fvw` (por ejemplo «$c_n$ 0.96–1.06», «$c_t$ no comparable») se calcularon frente al bloque defectuoso y no deben reutilizarse; las razones de la Sección 3 y toda ejecución posterior de `compare_spanwise.py --references` o `band_ratio_vs_reference.py --source olaf-fvw` en un checkout que contenga el almacén corregido usan el perfil convergido. El almacén corregido es un commit de la rama del informe (`docs/validation-report`); el checkout principal, en `feat/phasevi-paper-yaw-pilot`, conserva el bloque anterior hasta que esa rama incorpore el commit, de modo que el generador se ejecuta con `--store` apuntando al archivo corregido (C.1).
 
-## C.8 Tabla por bandas de IEA-22
+## C.8 Ejecución anterior del IEA-22 en la configuración IEA
 
-<!-- BEGIN table:iea22_bands|Table C.19 -->
-**Table C.19. IEA-22 ALM against OpenFAST by r/R band (mean of revs 22-23; c_n ratio keeps the historical chord-frame definition of the committed CSV)**
+Este caso se apoya en una malla, una ejecución y ningún estudio de paso de tiempo; ilustra el patrón del IEA-15 y no es evidencia. Replica el caso IEA-15 con la definición del IEA-22 [Zahle2024]: R = 142 m (`TipRad` de OpenFAST, sin proyección de conicidad), punto nominal 11.134927 m/s, 6.853997 rpm, pitch colectivo 4.127462°, sin inclinación del eje, torre activada, proporciones de malla en unidades del radio del rotor iguales a la malla M3 del IEA-15 (3,357,872 celdas, dt 0.021 s, 60 elementos de torre). La ejecución ALM es la de punta D&S con raíz de Glauert, <!-- BEGIN value:iea22/alm/drift_rev|d -->23<!-- END value:iea22/alm/drift_rev|d --> revoluciones completas (deriva δ = <!-- BEGIN value:iea22/alm/drift_pct_per_rev|+.3f -->-0.016<!-- END value:iea22/alm/drift_pct_per_rev|+.3f --> %/rev en la última). Las referencias son OpenFAST en doble precisión: BEM (1 revolución promediada) y OLAF (convergido, 2 revoluciones promediadas), ambos con el mismo montaje sin inclinación y con torre que la CFD, de modo que no se aplica tolerancia de inclinación (Tabla C.21, Fig. C.7). En la Tabla C.21 las columnas marcadas «reported» son los coeficientes que reporta el propio módulo AeroDyn; los demás $C_P$ y $C_T$ de OpenFAST se recalculan a partir de sus cargas de rotor con la normalización de la CFD (§3.1).
+
+<!-- BEGIN table:iea22_rotor|Table C.21 -->
+**Table C.21. IEA-22-280-RWT rated point (11.134927 m/s, 6.853997 rpm, pitch 4.127462 deg, tilt off), illustrative only (one mesh, one run, no time-step study): ALM against the OpenFAST references (C_P, C_T and C_Q of the ALM are the module outputs, those of OpenFAST are re-derived from its rotor loads with the CFD normalisation; 'reported' = the coefficients the AeroDyn module itself reports)**
+
+| case | C_P | C_T | C_Q | C_P (reported) | C_T (reported) |
+|---|---|---|---|---|---|
+| OpenFAST OLAF (double precision) | 0.4560 | 0.6529 | 0.04982 | 0.4639 | 0.6629 |
+| OpenFAST BEM | 0.4524 | 0.6417 | 0.04943 | 0.4602 | 0.6516 |
+| ALM, D&S tip | 0.4968 | 0.6577 | 0.05427 |  |  |
+
+*Source: `figures/iea/iea22_rotor.csv`.*
+<!-- END table:iea22_rotor|Table C.21 -->
+
+El $C_P$ del ALM queda <!-- BEGIN value:iea22/alm_vs/olaf/cp_pct|+.1f -->+8.9<!-- END value:iea22/alm_vs/olaf/cp_pct|+.1f --> % por encima de OLAF y <!-- BEGIN value:iea22/alm_vs/bem/cp_pct|+.1f -->+9.8<!-- END value:iea22/alm_vs/bem/cp_pct|+.1f --> % por encima de BEM; $C_T$ queda <!-- BEGIN value:iea22/alm_vs/olaf/ct_pct|+.1f -->+0.7<!-- END value:iea22/alm_vs/olaf/ct_pct|+.1f --> % y <!-- BEGIN value:iea22/alm_vs/bem/ct_pct|+.1f -->+2.5<!-- END value:iea22/alm_vs/bem/ct_pct|+.1f --> % respectivamente. El ángulo de ataque concuerda con OLAF con una diferencia de <!-- BEGIN value:iea22/bands/OLAF/0.1-0.3/d_alpha|+.2f -->+0.44<!-- END value:iea22/bands/OLAF/0.1-0.3/d_alpha|+.2f -->° en cada banda y $c_n$ con una razón de <!-- BEGIN value:iea22/bands/OLAF/0.3-0.5/cn_ratio|.3f -->1.006<!-- END value:iea22/bands/OLAF/0.3-0.5/cn_ratio|.3f -->–<!-- BEGIN value:iea22/bands/OLAF/0.8-0.95/cn_ratio|.3f -->1.029<!-- END value:iea22/bands/OLAF/0.8-0.95/cn_ratio|.3f --> en r/R 0.3–0.95 (razón del $c_n$ en el plano del rotor del ALM respecto del $c_n$ en el sistema de la cuerda de AeroDyn, de ahí que esté a cos θ de una razón coherente entre sistemas; tabla por bandas: Tabla C.22); la banda interior 0.1–0.3 es la excepción (<!-- BEGIN value:iea22/bands/OLAF/0.1-0.3/cn_ratio|.3f -->0.942<!-- END value:iea22/bands/OLAF/0.1-0.3/cn_ratio|.3f -->). Aparece la misma firma que en el IEA-15 (empuje y carga normal próximos, potencia alta); como el ángulo de ataque y $c_n$ concuerdan, se infiere que el exceso es tangencial, pero no se usaron las razones de $c_t$ versionadas porque el sistema de referencia del $c_t$ de OLAF de este caso es un punto abierto. El IEA-22 no tiene ejecución ASM, ni estudio de malla ni de paso de tiempo, ni variantes de punta.
+
+**Fig. C.7. ALM del IEA-22 frente a OpenFAST (solo ilustrativa).** Izquierda: razón del $c_n$ del ALM respecto del $c_n$ de AeroDyn; derecha: diferencia de ángulo de ataque.
+
+![ALM del IEA-22 frente a OpenFAST: razón de c_n y diferencia de alpha](../figures/iea/fig12_iea22_spanwise.png)
+
+<!-- BEGIN table:iea22_bands|Table C.22 -->
+**Table C.22. IEA-22 ALM against OpenFAST by r/R band (mean of revs 22-23; c_n ratio keeps the historical chord-frame definition of the committed CSV)**
 
 | reference | band r/R | stations | d alpha [deg] | c_n ratio |
 |---|---|---|---|---|
@@ -537,23 +639,40 @@ Las razones a lo largo de la envergadura citadas en notas de campañas anteriore
 | BEM | 0.95-1 | 9 | +1.35 | 1.202 |
 
 *Source: `figures/iea/iea22_bands.csv`.*
-<!-- END table:iea22_bands|Table C.19 -->
+<!-- END table:iea22_bands|Table C.22 -->
 
 La razón de $c_n$ es el coeficiente normal en el plano del rotor del ALM sobre el coeficiente normal a la cuerda de AeroDyn y conserva la definición histórica en el marco de la cuerda del CSV versionado, por lo que dista cerca de cos θ de la razón consistente en el marco. Las razones de $c_t$ versionadas no se usaron por el punto abierto del marco de $c_t$ de OLAF del registro del caso IEA-22.
 
-## C.9 Casos multigeometría (v1.4): datos, referencias y convergencia
+## C.9 Ejecuciones de los tres rotores (v1.4): montaje, datos, referencias y convergencia
 
-**Casos.** Doce casos de 20 revoluciones cada uno: los rotores IEA 3.4-130-RWT, 15-240-RWT y 22-280-RWT, ALM y ASM, muestreo de velocidad en anillo y puntual (§3.7.2). Están en `turbinesFoam/validation/iea15mw/runs-v14/` (`20rev-{alm,asm}-v14` para el par en anillo, `20rev-{alm,asm}-point-v14` para el par puntual), `turbinesFoam/validation/iea22mw/runs-v14/` y `turbinesFoam/validation/iea34mw/runs-v14/` (`20rev-{alm,asm}-{ring,point}` en ambos) del worktree del informe; los datos no están versionados (ignorados por git) y cada directorio tiene un README con los comandos de renderizado. Los doce se ejecutaron en 96 rangos con la biblioteca de producción `lib-m20-c542af8` (los scripts de Slurm de los tres paquetes); las mallas son las mallas de nivel 2 de snappyHexMesh de la plataforma IEA-15 en unidades del radio del rotor (3,853,584 celdas para el rotor de 3.4 MW, 3,449,054 para el de 15 MW, 3,357,872 para el de 22 MW; los README de los tres directorios `runs-v14`). Los casos escriben solo salida a nivel de rotor (`postProcessing/turbines/0/turbine.csv`): no hay archivos por elemento, por tanto no hay resultado a lo largo de la envergadura para estos casos.
+**Casos.** Doce casos de 20 revoluciones cada uno: los rotores IEA 3.4-130-RWT, 15-240-RWT y 22-280-RWT, ALM y ASM, muestreo de velocidad en anillo y puntual (§3.7). Están en `turbinesFoam/validation/iea15mw/runs-v14/` (`20rev-{alm,asm}-v14` para el par en anillo, `20rev-{alm,asm}-point-v14` para el par puntual), `turbinesFoam/validation/iea22mw/runs-v14/` y `turbinesFoam/validation/iea34mw/runs-v14/` (`20rev-{alm,asm}-{ring,point}` en ambos) del worktree del informe; los datos no están versionados (ignorados por git) y cada directorio tiene un README con los comandos de generación. Los doce se ejecutaron en 96 rangos con la biblioteca de producción `lib-m20-c542af8` (los scripts de Slurm de los tres paquetes); las mallas son las mallas snappyHexMesh de nivel 2 de la plataforma IEA-15 en unidades del radio del rotor (3,853,584 celdas para el rotor de 3.4 MW, 3,449,054 para el de 15 MW, 3,357,872 para el de 22 MW; los README de los tres directorios `runs-v14`). Los casos escriben solo salida a nivel de rotor (`postProcessing/turbines/0/turbine.csv`): no hay archivos por elemento y, por tanto, no hay resultado a lo largo de la envergadura para estos casos.
 
-**Qué cuenta como resultado.** Un caso está *completo* cuando la última fila de su historia está dentro de 0.1 % de <!-- BEGIN value:multigeom/required_revs|d -->20<!-- END value:multigeom/required_revs|d --> revoluciones de azimut acumulado; un caso con menos está *pendiente* (pending) y uno que no está en disco está *ausente* (missing). Ninguno lleva número en ninguna tabla ni figura, y `summary.json` no tiene `cp` para él. La meseta es la media de las últimas <!-- BEGIN value:multigeom/window_revs|d -->2<!-- END value:multigeom/window_revs|d --> revoluciones completas, y la deriva y la asíntota de Aitken son las definiciones de §3.3.3 (`plateau`, `rev_history.per_revolution`). **Estado en el momento de la redacción:** <!-- BEGIN value:multigeom/n_complete|d -->12<!-- END value:multigeom/n_complete|d --> completos, <!-- BEGIN value:multigeom/n_pending|d -->0<!-- END value:multigeom/n_pending|d --> pendiente (el caso 3.4 MW ALM con muestreo puntual, §3.7.2), <!-- BEGIN value:multigeom/n_missing|d -->0<!-- END value:multigeom/n_missing|d --> ausentes. Una nueva ejecución simple del generador, una vez que termine el caso pendiente, completa sus filas y las figuras.
+**Rotores.** Leídos de los casos generados, los rotores son el IEA 3.4-130-RWT (un rotor terrestre; [Bortolotti2019]; $R$ = <!-- BEGIN value:multigeom/iea34/rotor/R|.2f -->64.91<!-- END value:multigeom/iea34/rotor/R|.2f --> m, $V$ = <!-- BEGIN value:multigeom/iea34/rotor/V|.3f -->9.813<!-- END value:multigeom/iea34/rotor/V|.3f --> m/s, <!-- BEGIN value:multigeom/iea34/rotor/rpm|.3f -->11.558<!-- END value:multigeom/iea34/rotor/rpm|.3f --> rpm), el IEA 15-240-RWT ($R$ = <!-- BEGIN value:multigeom/iea15/rotor/R|.2f -->120.68<!-- END value:multigeom/iea15/rotor/R|.2f --> m, $V$ = <!-- BEGIN value:multigeom/iea15/rotor/V|.3f -->10.659<!-- END value:multigeom/iea15/rotor/V|.3f --> m/s, <!-- BEGIN value:multigeom/iea15/rotor/rpm|.3f -->7.518<!-- END value:multigeom/iea15/rotor/rpm|.3f --> rpm) y el IEA 22-280-RWT ($R$ = <!-- BEGIN value:multigeom/iea22/rotor/R|.2f -->142.00<!-- END value:multigeom/iea22/rotor/R|.2f --> m, $V$ = <!-- BEGIN value:multigeom/iea22/rotor/V|.3f -->11.135<!-- END value:multigeom/iea22/rotor/V|.3f --> m/s, <!-- BEGIN value:multigeom/iea22/rotor/rpm|.3f -->6.854<!-- END value:multigeom/iea22/rotor/rpm|.3f --> rpm), cada uno en el punto nominal de sus archivos de referencia, sin inclinación, con la torre. Cada caso ejecuta 20 revoluciones desde un arranque nuevo en una malla por rotor (las proporciones de malla de la plataforma IEA-15 en unidades del radio del rotor) con el paso de tiempo de la plataforma: <!-- BEGIN value:multigeom/iea34/cases/asm_ring/steps_per_rev|d -->426<!-- END value:multigeom/iea34/cases/asm_ring/steps_per_rev|d -->, <!-- BEGIN value:multigeom/iea15/cases/asm_ring/steps_per_rev|d -->427<!-- END value:multigeom/iea15/cases/asm_ring/steps_per_rev|d --> y <!-- BEGIN value:multigeom/iea22/cases/asm_ring/steps_per_rev|d -->417<!-- END value:multigeom/iea22/cases/asm_ring/steps_per_rev|d --> pasos por revolución (3.4, 15, 22 MW).
 
-<!-- BEGIN table:multigeom_references|Table C.20 -->
-**Table C.20. Numerical reference values of the three rotors with their provenance: 'reported' = the code's own coefficient (AeroDyn RtAeroCp / RtAeroCt, or the published CCBlade and WISDEM values), 'from rotor loads' = OpenFAST rotor power and thrust over 0.5 rho pi R^2 V^n (3.4 and 22 MW), 'from shaft loads' = ElastoDyn torque and thrust over the same normalisation (15 MW), 'force-integrated' = the OLAF blade forces integrated; only values at the CFD operating point enter the intervals**
+**Diferencias respecto de la ejecución de Phase VI** (declaradas, no ocultas; Tabla C.23):
+
+**Tabla C.23. Diferencias entre las ejecuciones de los tres rotores y la ejecución de Phase VI**
+
+| elemento | Phase VI | ejecuciones de los tres rotores |
+|---|---|---|
+| paso de tiempo | 1 ms | la regla de la plataforma IEA: la punta avanza 0.95 de una celda por paso (el 1 ms de Phase VI costaría aquí unas ocho veces más) |
+| torre | ninguna | presente, como en las referencias |
+| malla | estructurada | la malla graduada snappyHexMesh de la plataforma de referencia IEA-15, una malla por rotor, sin estudio de malla ni de paso de tiempo de estos casos |
+| ASM | cinco franjas a lo largo de la cuerda | cinco franjas a lo largo de la cuerda, como el ASM del IEA-15 |
+| polares | la tabla medida de S809 | las polares por estación de los archivos de referencia de cada rotor (los archivos que usa OpenFAST) |
+| promediado | revoluciones 12–20 | las últimas <!-- BEGIN value:multigeom/window_revs|d -->2<!-- END value:multigeom/window_revs|d --> de 20 revoluciones; la deriva en la revolución 20 está en la Tabla C.25 |
+| comparación | mediciones | solo referencias numéricas |
+
+**Qué cuenta como resultado.** Un caso está *completo* cuando la última fila de su historia está a menos de 0.1 % de <!-- BEGIN value:multigeom/required_revs|d -->20<!-- END value:multigeom/required_revs|d --> revoluciones de azimut acumulado; un caso con menos está *pendiente* y uno que no está en disco falta (*missing*). Ninguno lleva un número en ninguna tabla ni figura, y `summary.json` no tiene `cp` para él. El nivel (*plateau*) es la media de las últimas <!-- BEGIN value:multigeom/window_revs|d -->2<!-- END value:multigeom/window_revs|d --> revoluciones completas, y la deriva y la asíntota de Aitken son las definiciones de §3.3.3 (`plateau`, `rev_history.per_revolution`). **Estado al momento de escribir:** <!-- BEGIN value:multigeom/n_complete|d -->12<!-- END value:multigeom/n_complete|d --> completos, <!-- BEGIN value:multigeom/n_pending|d -->0<!-- END value:multigeom/n_pending|d --> pendientes, <!-- BEGIN value:multigeom/n_missing|d -->0<!-- END value:multigeom/n_missing|d --> ausentes. Un caso que sigue en ejecución se muestra como *pendiente*; una nueva ejecución simple del generador cuando termine llena sus filas y las figuras.
+
+<!-- BEGIN table:multigeom_references|Table C.24 -->
+**Table C.24. Numerical reference values of the three rotors with their provenance: 'reported' = the code's own coefficient (AeroDyn RtAeroCp / RtAeroCt, or the published CCBlade and WISDEM values), 'from rotor loads' = OpenFAST rotor power and thrust over 0.5 rho pi R^2 V^n (3.4 and 22 MW), 'from shaft loads' = ElastoDyn torque and thrust over the same normalisation (15 MW), 'force-integrated' = the OLAF blade forces integrated; only values at the CFD operating point enter the intervals**
 
 | turbine | reference | provenance | V [m/s] | rpm | C_P | C_T | class | operating point | used in interval |
 |---|---|---|---|---|---|---|---|---|---|
 | IEA 3.4 MW | OLAF (free vortex wake) | reported | 9.813 | 11.558 | 0.5159 | 0.8481 | OLAF | same as CFD | yes |
 | IEA 3.4 MW | OLAF (free vortex wake) | from rotor loads | 9.813 | 11.558 | 0.5071 | 0.8363 | OLAF | same as CFD | yes |
+| IEA 3.4 MW | OLAF, force-integrated | force-integrated | 9.813 | 11.558 | 0.5071 | 0.8345 | OLAF | same as CFD | yes |
 | IEA 3.4 MW | OpenFAST BEM | reported | 9.813 | 11.558 | 0.4908 | 0.8235 | BEM-class | same as CFD | yes |
 | IEA 3.4 MW | OpenFAST BEM | from rotor loads | 9.813 | 11.558 | 0.4824 | 0.8121 | BEM-class | same as CFD | yes |
 | IEA 3.4 MW | CCBlade BEM | published (its own area) | 9.813 | 11.558 | 0.4716 | 0.8068 | BEM-class | same as CFD | yes |
@@ -568,58 +687,104 @@ La razón de $c_n$ es el coeficiente normal en el plano del rotor del ALM sobre 
 | IEA 15 MW | OLAF (free vortex wake) | from shaft loads | 10.659 | 7.518 | 0.5165 | 0.9008 | OLAF | same as CFD | yes |
 | IEA 22 MW | OLAF (free vortex wake) | reported | 11.135 | 6.854 | 0.4639 | 0.6629 | OLAF | same as CFD | yes |
 | IEA 22 MW | OLAF (free vortex wake) | from rotor loads | 11.135 | 6.854 | 0.4560 | 0.6529 | OLAF | same as CFD | yes |
+| IEA 22 MW | OLAF, force-integrated | force-integrated | 11.135 | 6.854 | 0.4521 | 0.6499 | OLAF | same as CFD | yes |
 | IEA 22 MW | OpenFAST BEM | reported | 11.135 | 6.854 | 0.4602 | 0.6516 | BEM-class | same as CFD | yes |
 | IEA 22 MW | OpenFAST BEM | from rotor loads | 11.135 | 6.854 | 0.4524 | 0.6417 | BEM-class | same as CFD | yes |
 
 *Source: `figures/iea/multigeom_references.csv`.*
-<!-- END table:multigeom_references|Table C.20 -->
+<!-- END table:multigeom_references|Table C.24 -->
 
-**Fuentes de referencia.** 3.4 MW: `iea34mw/analysis/bem-rated-metrics.json` (BEM de AeroDyn de OpenFAST v5.0.0, 1 revolución promediada), `iea34mw/runs/iea34mw-olaf-dp/metrics.json` (OLAF, doble precisión, 2 revoluciones promediadas, convergido; no versionado) e `iea34mw/analysis/ccblade-rated.json` (la tabla publicada de CCBlade en el mismo punto; su normalización usa R = 64.7801 m, 0.2 % por debajo del paquete, de modo que también se listan los valores con el área del paquete). 22 MW: `iea22mw/analysis/bem-rated-metrics.json` y el `iea22mw/runs/iea22mw-olaf-dp/metrics.json` del worktree tip-pitch (no versionado). 15 MW: las fuentes de C.1 y C.2. «Reportado» es el coeficiente de AeroDyn (`RtAeroCp`, `RtAeroCt` para 3.4 y 22 MW) y «a partir de las cargas del rotor» es `RtAeroPwr`, `RtAeroFxh` sobre $\tfrac12\rho\pi R^2V^n$ con R el radio del paquete; los de 15 MW «a partir de las cargas del eje» son el torque y el empuje de ElastoDyn sobre la misma normalización (§3.2.4). Los coeficientes basados en cargas están entre 1.4 y 1.7 % por debajo de los reportados en $C_P$ y $C_T$ para las ejecuciones de OLAF de 3.4 y 22 MW; para la ejecución de OLAF de 15 MW son −2.8 % en $C_P$ y **+8.7 % en $C_T$** (reportado 0.8288, a partir del empuje del eje 0.9008): el signo de la discrepancia de empuje es opuesto al de los otros dos rotores y su causa no está resuelta (§3.2.4, §3.10 punto 2). La ejecución BEM de OpenFAST de 15 MW es a 10.59 m/s y 7.56 rpm y se lista, no se usa. Las referencias de OpenFAST de 3.4 y 22 MW no tienen inclinación del eje, como el CFD; las de 15 MW tienen 6°.
+**Fuentes de las referencias.** 3.4 MW: `iea34mw/analysis/bem-rated-metrics.json` (BEM de AeroDyn de OpenFAST v5.0.0, 1 revolución promediada), `iea34mw/runs/iea34mw-olaf-dp/metrics.json` (OLAF, doble precisión, 2 revoluciones promediadas, convergido; no versionado) y `iea34mw/analysis/ccblade-rated.json` (la tabla publicada de CCBlade en el mismo punto; su normalización usa R = 64.7801 m, 0.2 % por debajo del paquete, de modo que también se listan los valores con el área del paquete). 22 MW: `iea22mw/analysis/bem-rated-metrics.json` y el `iea22mw/runs/iea22mw-olaf-dp/metrics.json` del worktree tip-pitch (no versionado). 15 MW: las fuentes de C.1 y C.2. «Reported» es el coeficiente de AeroDyn (`RtAeroCp`, `RtAeroCt` para 3.4 y 22 MW) y «from rotor loads» es `RtAeroPwr`, `RtAeroFxh` sobre $\tfrac12\rho\pi R^2V^n$ con R el radio del paquete; los «from shaft loads» de 15 MW son el torque y el empuje de ElastoDyn sobre la misma normalización (§3.2.4). Cuán bien cierra cada código es la Tabla C.28; la discrepancia del empuje de OLAF de 15 MW (cuyo signo es opuesto al de las ejecuciones de 3.4 y 22 MW) se discute en §3.2.4. La ejecución BEM de OpenFAST de 15 MW es a 10.59 m/s y 7.56 rpm y se lista, no se usa. Las referencias de OpenFAST de 3.4 y 22 MW no tienen inclinación del eje, como la CFD; las de 15 MW tienen 6°.
 
-<!-- BEGIN table:multigeom_convergence|Table C.21 -->
-**Table C.21. Iterative convergence and time step of the production-definition cases: drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; dt and steps per revolution from the first four revolutions**
+<!-- BEGIN table:multigeom_convergence|Table C.25 -->
+**Table C.25. Iterative convergence and time step of the nine distinct three-rotor runs (the ASM row is 'any sampling'): drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; dt and steps per revolution from the first four revolutions**
 
 | turbine | model | sampling | revs complete | window | drift [%/rev] | C_P asymptote (Aitken) | asymptote vs mean [%] | dt [s] | steps/rev |
 |---|---|---|---|---|---|---|---|---|---|
 | IEA 3.4 MW | ALM | ring | 1-20 | 19-20 | -0.070 | 0.5524 | -0.43 | 0.01220 | 426 |
 | IEA 3.4 MW | ALM | point | 1-20 | 19-20 | -0.081 | 0.6175 | -0.38 | 0.01220 | 426 |
-| IEA 3.4 MW | ASM | ring | 1-20 | 19-20 | -0.075 | 0.5927 | -0.41 | 0.01220 | 426 |
-| IEA 3.4 MW | ASM | point | 1-20 | 19-20 | -0.075 | 0.5927 | -0.41 | 0.01220 | 426 |
+| IEA 3.4 MW | ASM | any | 1-20 | 19-20 | -0.075 | 0.5927 | -0.41 | 0.01220 | 426 |
 | IEA 15 MW | ALM | ring | 1-20 | 19-20 | -0.071 | 0.5602 | -0.43 | 0.01870 | 427 |
 | IEA 15 MW | ALM | point | 1-20 | 19-20 | -0.081 | 0.6182 | -0.42 | 0.01870 | 427 |
-| IEA 15 MW | ASM | ring | 1-20 | 19-20 | -0.077 | 0.6029 | -0.40 | 0.01870 | 427 |
-| IEA 15 MW | ASM | point | 1-20 | 19-20 | -0.077 | 0.6029 | -0.40 | 0.01870 | 427 |
+| IEA 15 MW | ASM | any | 1-20 | 19-20 | -0.077 | 0.6029 | -0.40 | 0.01870 | 427 |
 | IEA 22 MW | ALM | ring | 1-20 | 19-20 | -0.028 | 0.4958 | -0.15 | 0.02100 | 417 |
 | IEA 22 MW | ALM | point | 1-20 | 19-20 | -0.030 | 0.5326 | -0.12 | 0.02100 | 417 |
-| IEA 22 MW | ASM | ring | 1-20 | 19-20 | -0.031 | 0.5229 | -0.16 | 0.02100 | 417 |
-| IEA 22 MW | ASM | point | 1-20 | 19-20 | -0.031 | 0.5229 | -0.16 | 0.02100 | 417 |
+| IEA 22 MW | ASM | any | 1-20 | 19-20 | -0.031 | 0.5229 | -0.16 | 0.02100 | 417 |
 
 *Source: `figures/iea/multigeom_convergence.csv`.*
-<!-- END table:multigeom_convergence|Table C.21 -->
+<!-- END table:multigeom_convergence|Table C.25 -->
 
-<!-- BEGIN table:multigeom_cases|Table C.22 -->
-**Table C.22. Run directory and state of each production-definition case (App. C.9)**
+<!-- BEGIN table:multigeom_cases|Table C.26 -->
+**Table C.26. Run directory and state of the nine distinct three-rotor runs (the ASM row lists the ring and the point directory, whose output is identical)**
 
 | turbine | model | sampling | run directory | status | revolutions complete |
 |---|---|---|---|---|---|
 | IEA 3.4 MW | ALM | ring | 20rev-alm-ring | complete | 1-20 |
 | IEA 3.4 MW | ALM | point | 20rev-alm-point | complete | 1-20 |
-| IEA 3.4 MW | ASM | ring | 20rev-asm-ring | complete | 1-20 |
-| IEA 3.4 MW | ASM | point | 20rev-asm-point | complete | 1-20 |
+| IEA 3.4 MW | ASM | any | 20rev-asm-ring, 20rev-asm-point | complete | 1-20 |
 | IEA 15 MW | ALM | ring | 20rev-alm-v14 | complete | 1-20 |
 | IEA 15 MW | ALM | point | 20rev-alm-point-v14 | complete | 1-20 |
-| IEA 15 MW | ASM | ring | 20rev-asm-v14 | complete | 1-20 |
-| IEA 15 MW | ASM | point | 20rev-asm-point-v14 | complete | 1-20 |
+| IEA 15 MW | ASM | any | 20rev-asm-v14, 20rev-asm-point-v14 | complete | 1-20 |
 | IEA 22 MW | ALM | ring | 20rev-alm-ring | complete | 1-20 |
 | IEA 22 MW | ALM | point | 20rev-alm-point | complete | 1-20 |
-| IEA 22 MW | ASM | ring | 20rev-asm-ring | complete | 1-20 |
-| IEA 22 MW | ASM | point | 20rev-asm-point | complete | 1-20 |
+| IEA 22 MW | ASM | any | 20rev-asm-ring, 20rev-asm-point | complete | 1-20 |
 
 *Source: `figures/iea/multigeom_cases.csv`.*
-<!-- END table:multigeom_cases|Table C.22 -->
+<!-- END table:multigeom_cases|Table C.26 -->
 
-**El ASM ignora la opción de muestreo.** Los `turbine.csv` de los casos ASM en anillo y puntual son idénticos byte a byte en cada uno de los tres rotores (`cmp` de `20rev-asm-v14` y `20rev-asm-point-v14` de 15 MW, y de `20rev-asm-{ring,point}` de los rotores de 22 y 3.4 MW). En el código fuente, `velocitySampleRadius` lo lee solo `actuatorLineElement.C`; `actuatorSurfaceElement::calculateInflowVelocity` (`turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorSurfaceElement.C`) interpola la velocidad en el punto medio de cada una de las franjas de cuerda y promedia, y ningún código bajo `bladeSurface/` hace referencia a la opción. Los casos ASM en anillo renderizados aún llevan las líneas `velocitySampleRadius 3.3` y `nVelocitySamples 16`, que el ASM no usa. Los casos ASM en anillo y puntual son por tanto una sola ejecución en cuanto a la física, ejecutada dos veces; por eso la Tabla 3.13 da `+0.00` para «ASM: puntual sobre anillo».
+**Dispersión de las referencias.**
 
-**Ejecución anterior de IEA-22.** La ejecución de §3.7.1 (`iea22mw/runs/iea22mw-l2-ds` del worktree tip-pitch, 2 de noviembre) se renderizó antes del cambio del generador que hace girar el rotor en el sentido físico: su `fvOptions` tiene `axis (0 -1 0)` y `coneAngle 4` donde los casos de la definición de producción tienen `axis (0 1 0)` y `coneAngle -4`, signos distintos en las coordenadas de torre y de elemento de pala, y no tiene bloque de punta cercana; `blockMeshDict`, `snappyHexMeshDict`, `topoSetDict`, `decomposeParDict`, `fvSchemes` y `fvSolution` son idénticos byte a byte, y por eso se reutilizó su malla (README de `iea22mw/runs-v14`). La comparación de su $C_P$ con el del ALM en anillo en §3.7.2 punto 5 no es por tanto un efecto aislado de punta cercana.
+<!-- BEGIN table:multigeom_spread|Table C.27 -->
+**Table C.27. Spread of the numerical references of each rotor at the CFD operating point: lowest and highest value over all codes and provenances (the references table of App. C.9, 'used'), their spread 100 (highest - lowest)/lowest, and the width of the OLAF interval and of the BEM-class interval on their own; C_P/C_T is the ratio of the two coefficients of each reference**
 
-**Historial de ejecuciones** (Slurm, a partir de los registros de trabajos; nada de ello cambia un resultado). La referencia de OLAF del rotor de 3.4 MW se ejecutó como trabajo 11758956. El ALM de 15 MW con muestreo en anillo (11758817) se canceló por nodos lentos y se reejecutó como 11758945; el ALM de 15 MW con muestreo puntual (11758946) y el ALM de 22 MW con muestreo en anillo (11758948) fallaron al inicio y se reenviaron (11759260, 11759259); el ASM de 22 MW con muestreo en anillo (11758950) falló en `MPI_Init` y se reenvió (11758966); el ASM de 22 MW con muestreo puntual (11758951) y el ALM de 3.4 MW con muestreo en anillo (11758952) se cancelaron por nodos lentos y se reenviaron (11758968, 11758967), con los registros de las ejecuciones canceladas conservados en los directorios de los casos; el ALM de 3.4 MW con muestreo puntual (11758953) se abortó en cerca de 11 revoluciones por una falla de red y se reenvió desde cero (11760212, completo a 20 revoluciones). Solo las historias completas de 20 revoluciones desde un arranque limpio entran en las tablas.
+| turbine | quantity | lowest reference | highest reference | spread [%] | OLAF interval width [%] | BEM-class interval width [%] | lowest is | highest is |
+|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | C_P | 0.4697 | 0.5159 | 9.83 | 1.74 | 4.48 | CCBlade BEM, on pi R^2 | OLAF (free vortex wake), reported |
+| IEA 3.4 MW | C_T | 0.8036 | 0.8481 | 5.54 | 1.63 | 2.48 | CCBlade BEM, on pi R^2 | OLAF (free vortex wake), reported |
+| IEA 3.4 MW | C_P/C_T | 0.5845 | 0.6083 | 4.07 | 0.33 | 1.96 | CCBlade BEM, published (its own area) | OLAF (free vortex wake), reported |
+| IEA 15 MW | C_P | 0.4618 | 0.5312 | 15.03 | 4.92 | 6.32 | WISDEM (published), reported | OLAF (free vortex wake), reported |
+| IEA 15 MW | C_T | 0.7718 | 0.9008 | 16.72 | 10.73 | 2.81 | WISDEM (published), from shaft loads | OLAF (free vortex wake), from shaft loads |
+| IEA 15 MW | C_P/C_T | 0.5734 | 0.6409 | 11.78 | 11.78 | 3.42 | OLAF (free vortex wake), from shaft loads | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_P | 0.4521 | 0.4639 | 2.60 | 2.60 | 1.72 | OLAF, force-integrated, force-integrated | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_T | 0.6417 | 0.6629 | 3.31 | 2.01 | 1.54 | OpenFAST BEM, from rotor loads | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_P/C_T | 0.6956 | 0.7063 | 1.53 | 0.59 | 0.17 | OLAF, force-integrated, force-integrated | OpenFAST BEM, reported |
+
+*Source: `figures/iea/multigeom_spread.csv`.*
+<!-- END table:multigeom_spread|Table C.27 -->
+
+*Lectura.* La dispersión de las referencias en $C_P$ es <!-- BEGIN value:multigeom/iea34/spread/cp/spread_pct|.1f -->9.8<!-- END value:multigeom/iea34/spread/cp/spread_pct|.1f -->, <!-- BEGIN value:multigeom/iea15/spread/cp/spread_pct|.1f -->15.0<!-- END value:multigeom/iea15/spread/cp/spread_pct|.1f --> y <!-- BEGIN value:multigeom/iea22/spread/cp/spread_pct|.1f -->2.6<!-- END value:multigeom/iea22/spread/cp/spread_pct|.1f --> % en los rotores de 3.4, 15 y 22 MW. El intervalo de OLAF solo tiene <!-- BEGIN value:multigeom/iea34/spread/cp/olaf_width_pct|.1f -->1.7<!-- END value:multigeom/iea34/spread/cp/olaf_width_pct|.1f -->, <!-- BEGIN value:multigeom/iea15/spread/cp/olaf_width_pct|.1f -->4.9<!-- END value:multigeom/iea15/spread/cp/olaf_width_pct|.1f --> y <!-- BEGIN value:multigeom/iea22/spread/cp/olaf_width_pct|.1f -->2.6<!-- END value:multigeom/iea22/spread/cp/olaf_width_pct|.1f --> % de ancho.
+
+**Cierre de las referencias.**
+
+<!-- BEGIN table:multigeom_closure|Table C.28 -->
+**Table C.28. Closure of the references: for each code at the CFD operating point, the coefficient it reports, the one re-derived from its own rotor (OpenFAST) or shaft (ElastoDyn) loads over 0.5 rho pi R^2 V^n, and the one integrated from the OLAF blade-node forces (twist and pitch from the blade table, no precone or tilt); gaps in percent; the three values are the provenance set of the OLAF interval on every rotor; n/a = the inputs are not available**
+
+| turbine | code | quantity | reported | from loads | force-integrated | loads vs reported [%] | force-integrated vs reported [%] | force-integrated vs loads [%] |
+|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | OLAF (free vortex wake) | C_P | 0.5159 | 0.5071 | 0.5071 | -1.71 | -1.70 | +0.01 |
+| IEA 3.4 MW | OLAF (free vortex wake) | C_T | 0.8481 | 0.8363 | 0.8345 | -1.39 | -1.61 | -0.22 |
+| IEA 3.4 MW | OpenFAST BEM | C_P | 0.4908 | 0.4824 | n/a | -1.70 | n/a | n/a |
+| IEA 3.4 MW | OpenFAST BEM | C_T | 0.8235 | 0.8121 | n/a | -1.38 | n/a | n/a |
+| IEA 15 MW | WISDEM (published) | C_P | 0.4618 | 0.4619 | n/a | +0.02 | n/a | n/a |
+| IEA 15 MW | WISDEM (published) | C_T | 0.7718 | 0.7718 | n/a | -0.01 | n/a | n/a |
+| IEA 15 MW | OLAF (free vortex wake) | C_P | 0.5312 | 0.5165 | 0.5063 | -2.77 | -4.69 | -1.97 |
+| IEA 15 MW | OLAF (free vortex wake) | C_T | 0.8288 | 0.9008 | 0.8135 | +8.69 | -1.85 | -9.69 |
+| IEA 22 MW | OLAF (free vortex wake) | C_P | 0.4639 | 0.4560 | 0.4521 | -1.69 | -2.54 | -0.86 |
+| IEA 22 MW | OLAF (free vortex wake) | C_T | 0.6629 | 0.6529 | 0.6499 | -1.52 | -1.97 | -0.45 |
+| IEA 22 MW | OpenFAST BEM | C_P | 0.4602 | 0.4524 | n/a | -1.69 | n/a | n/a |
+| IEA 22 MW | OpenFAST BEM | C_T | 0.6516 | 0.6417 | n/a | -1.52 | n/a | n/a |
+
+*Source: `figures/iea/multigeom_closure.csv`.*
+<!-- END table:multigeom_closure|Table C.28 -->
+
+*Lectura.* El $C_P$ de OLAF recalculado a partir de las cargas del código queda a <!-- BEGIN value:multigeom/iea34/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-1.71<!-- END value:multigeom/iea34/closure/olaf/cp/loads_vs_reported_pct|+.2f -->, <!-- BEGIN value:multigeom/iea15/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-2.77<!-- END value:multigeom/iea15/closure/olaf/cp/loads_vs_reported_pct|+.2f --> y <!-- BEGIN value:multigeom/iea22/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-1.69<!-- END value:multigeom/iea22/closure/olaf/cp/loads_vs_reported_pct|+.2f --> % del valor reportado en los rotores de 3.4, 15 y 22 MW. El $C_P$ integrado de las fuerzas en los nodos de la pala de OLAF queda a <!-- BEGIN value:multigeom/iea34/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-1.70<!-- END value:multigeom/iea34/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->, <!-- BEGIN value:multigeom/iea15/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-4.69<!-- END value:multigeom/iea15/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f --> y <!-- BEGIN value:multigeom/iea22/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-2.54<!-- END value:multigeom/iea22/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f --> % del valor reportado.
+
+**El ASM ignora el ajuste de muestreo.** El `turbine.csv` del caso ASM en anillo y el del caso ASM puntual son idénticos byte a byte en cada uno de los tres rotores (`cmp` de `20rev-asm-v14` y `20rev-asm-point-v14` de 15 MW, y de `20rev-asm-{ring,point}` de los rotores de 22 y 3.4 MW). En el código fuente, `velocitySampleRadius` lo lee solo `actuatorLineElement.C`; `actuatorSurfaceElement::calculateInflowVelocity` (`turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorSurfaceElement.C`) interpola la velocidad en el punto medio de cada una de las franjas de cuerda y promedia, y ningún código bajo `bladeSurface/` hace referencia al ajuste. Los casos ASM en anillo generados siguen llevando las líneas `velocitySampleRadius 3.3` y `nVelocitySamples 16`, que el ASM no usa. Los casos ASM en anillo y puntual son, por tanto, una sola ejecución cada uno en la física, ejecutada dos veces; por eso la Tabla 3.13 no lista contraste ASM puntual sobre anillo y las Tablas C.25 y C.26 dan una fila para el ASM de cada rotor.
+
+**Corrección de punta cercana (punto 5 de la lectura de §3.7).** El par en anillo del IEA-15 de §3.4 (sin $F_{Cl}$) y el par en anillo de aquí difieren en el bloque nearTipCorrection, las rutas de inclusión de las polares y la versión de la biblioteca: $C_P$ cambia en <!-- BEGIN value:multigeom/iea15/cases/alm_ring/cp_vs_t19_pct|+.2f -->-0.20<!-- END value:multigeom/iea15/cases/alm_ring/cp_vs_t19_pct|+.2f --> % (ALM) y <!-- BEGIN value:multigeom/iea15/cases/asm_ring/cp_vs_t19_pct|+.2f -->-0.21<!-- END value:multigeom/iea15/cases/asm_ring/cp_vs_t19_pct|+.2f --> % (ASM), $C_T$ en <!-- BEGIN value:multigeom/iea15/cases/alm_ring/ct_vs_t19_pct|+.2f -->-0.21<!-- END value:multigeom/iea15/cases/alm_ring/ct_vs_t19_pct|+.2f --> % y <!-- BEGIN value:multigeom/iea15/cases/asm_ring/ct_vs_t19_pct|+.2f -->-0.22<!-- END value:multigeom/iea15/cases/asm_ring/ct_vs_t19_pct|+.2f --> %. Esto es coherente con una corrección que actúa en el 3.6 % exterior del radio (6 de 147 elementos). Su efecto en la banda de punta de $c_t$, donde §3.5 encontró el ALM a 1.27 de OLAF, no se mide porque los casos de la definición de producción no escribieron salida por elemento.
+
+**Convergencia iterativa (punto 6 de la lectura de §3.7).** La deriva de $C_P$ en la revolución 20 es <!-- BEGIN value:multigeom/iea34/cases/alm_ring/drift_pct_per_rev|+.3f -->-0.070<!-- END value:multigeom/iea34/cases/alm_ring/drift_pct_per_rev|+.3f --> (3.4 MW ALM en anillo), <!-- BEGIN value:multigeom/iea15/cases/alm_ring/drift_pct_per_rev|+.3f -->-0.071<!-- END value:multigeom/iea15/cases/alm_ring/drift_pct_per_rev|+.3f --> (15 MW) y <!-- BEGIN value:multigeom/iea22/cases/alm_ring/drift_pct_per_rev|+.3f -->-0.028<!-- END value:multigeom/iea22/cases/alm_ring/drift_pct_per_rev|+.3f --> %/rev (22 MW), y la asíntota de Aitken queda a <!-- BEGIN value:multigeom/iea34/cases/alm_ring/asymptote_gap_pct|+.2f -->-0.43<!-- END value:multigeom/iea34/cases/alm_ring/asymptote_gap_pct|+.2f -->, <!-- BEGIN value:multigeom/iea15/cases/alm_ring/asymptote_gap_pct|+.2f -->-0.43<!-- END value:multigeom/iea15/cases/alm_ring/asymptote_gap_pct|+.2f --> y <!-- BEGIN value:multigeom/iea22/cases/alm_ring/asymptote_gap_pct|+.2f -->-0.15<!-- END value:multigeom/iea22/cases/alm_ring/asymptote_gap_pct|+.2f --> % de la media de la ventana (Tabla C.25), frente a desfases de 5 % o más. No se estudió la dependencia de estos casos con la malla y el paso de tiempo; la única evidencia es el cribado del IEA-15 de §3.3 (unas décimas de porcentaje para el paso de tiempo, escalones de 0.3–2.6 % para la malla).
+
+**Ejecución anterior del IEA-22.** La ejecución de C.8 (`iea22mw/runs/iea22mw-l2-ds` del worktree tip-pitch, 2 de noviembre) se generó antes del cambio del generador que hace girar el rotor en el sentido físico: su `fvOptions` tiene `axis (0 -1 0)` y `coneAngle 4` donde los casos de los tres rotores tienen `axis (0 1 0)` y `coneAngle -4`, signos distintos en las coordenadas de la torre y de los elementos de pala, y ningún bloque de punta cercana; `blockMeshDict`, `snappyHexMeshDict`, `topoSetDict`, `decomposeParDict`, `fvSchemes` y `fvSolution` son idénticos byte a byte, y por eso se reutilizó su malla (README de `iea22mw/runs-v14`). La comparación de su $C_P$ con el del ALM en anillo (§3.7) no es, por tanto, un efecto aislado de la punta cercana.
+
+**Historial de ejecuciones** (Slurm, a partir de los registros de trabajos; nada de ello cambia un resultado). La referencia de OLAF del rotor de 3.4 MW se ejecutó como trabajo 11758956. El ALM de 15 MW con muestreo en anillo (11758817) se canceló en nodos lentos y se relanzó como 11758945; el ALM de 15 MW con muestreo puntual (11758946) y el ALM de 22 MW con muestreo en anillo (11758948) fallaron al arrancar y se relanzaron (11759260, 11759259); el ASM de 22 MW con muestreo en anillo (11758950) falló en `MPI_Init` y se relanzó (11758966); el ASM de 22 MW con muestreo puntual (11758951) y el ALM de 3.4 MW con muestreo en anillo (11758952) se cancelaron en nodos lentos y se relanzaron (11758968, 11758967), conservando en los directorios de caso los registros de las ejecuciones canceladas; el ALM de 3.4 MW con muestreo puntual (11758953) abortó en el paso 4909 de 8510 (unas 11 revoluciones) por un fallo de red de un nodo (un error de finalización de UCX en `MPI_Waitall`, no del solver) y, como el script del trabajo no tiene reinicio, se relanzó desde cero (11760212, completo a 20 revoluciones; el registro del primer intento se conserva en el directorio del caso). Solo las historias completas de 20 revoluciones desde un arranque nuevo entran en las tablas.

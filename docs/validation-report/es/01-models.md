@@ -1,21 +1,21 @@
 # 1 Modelos: las formulaciones de línea actuadora y superficie actuadora de turbinesFoam
 
-**Pregunta y respuesta.** *¿Qué modelo físico del rotor incorpora el solver de flujo, y cómo se configura para los casos de las
-Secciones 2 y 3?* El rotor se sustituye por una fuerza de cuerpo en la ecuación de cantidad de movimiento: cada elemento de pala
-devuelve una fuerza seccional a partir de una polar bidimensional tabulada evaluada con la velocidad de CFD en el elemento, y la
-fuerza se reparte en la malla con una gaussiana de ancho $\epsilon$ (modelo de línea actuadora, ALM) o en cinco franjas a lo largo
-de la cuerda (modelo de superficie actuadora, ASM). La **definición de producción** añade dos correcciones de punta derivadas (no
-ajustadas), Dag–Sørensen y Trigaux $F_{Cl}$, y la pérdida de Prandtl en el cubo en la raíz; se resume en la Tabla 1.2 junto con la
-configuración de las ejecuciones IEA. Esta sección describe la física y la numérica tal como están implementadas en este
-repositorio; no contiene resultados. Todo número que depende de una ejecución está en la Sección 2 (NREL UAE Phase VI) o en la
-Sección 3 (IEA 15 MW); aquí solo aparecen *entradas* del modelo (constantes, anchos, valores de tablas). El historial de la
-definición, las desviaciones de la implementación, la tabla comparativa completa y la procedencia de cada afirmación (registros de
-decisiones, commits, ubicaciones en el código) están en el App. A.
+**Pregunta y respuesta.** *¿Qué modelo físico del rotor incorpora el solver de flujo y cómo se configura para los casos de las
+Secciones 2 y 3?* El rotor se sustituye por una fuerza de volumen en la ecuación de cantidad de movimiento: cada elemento de pala
+devuelve una fuerza seccional a partir de una polar bidimensional evaluada con la velocidad de CFD en el elemento, y la fuerza se
+reparte en la malla con una gaussiana de ancho $\epsilon$ (modelo de línea actuadora, ALM) o en cinco franjas a lo largo de la cuerda
+(modelo de superficie actuadora, ASM). La **definición de producción** (Tabla 1.2) añade dos correcciones de punta derivadas,
+Dag–Sørensen y Trigaux $F_{Cl}$, y la pérdida de cubo de Prandtl en la raíz; las ejecuciones IEA se diferencian de ella en los puntos
+de la Tabla 1.3. Esta sección describe la física y la numérica tal como están implementadas y no contiene resultados: aquí solo
+aparecen *entradas* del modelo (constantes, anchos, valores de tablas). El historial, las desviaciones respecto de las formulaciones
+citadas, la tabla comparativa completa y la procedencia de cada afirmación están en App. A.
 
-**Redacción utilizada en todo el informe.** La definición de producción se fijó *después* de comparar variantes con los mismos
-datos S y H de Phase VI (App. A.2): los resultados de Phase VI de la Sección 2 son comprobaciones de consistencia de una elección
-a posteriori de la configuración, no predicciones a ciegas. Lo que no se ajustó se indica donde aparece (§1.5.3); los conjuntos
-reservados (hold-out) son las secuencias de pitch de Phase VI, la guiñada y los casos IEA.
+**Vocabulario usado en todo el informe.** La *definición de producción* es la configuración de la Tabla 1.2, con muestreo puntual de
+la velocidad y las dos correcciones de punta. Se fijó *después* de comparar variantes con los mismos datos S y H de Phase VI
+(App. A.2): los resultados de Phase VI de la Sección 2 son comprobaciones de consistencia de una elección a posteriori, no
+predicciones a ciegas. Los casos IEA de §3.2–§3.6 usan la *configuración IEA* (muestreo en anillo, sin corrección de punta cercana);
+§3.7 ejecuta la definición de producción en los rotores IEA de 3.4, 15 y 22 MW. Lo que no se ajustó se indica donde aparece (§1.5.3).
+Los conjuntos reservados (hold-out), las secuencias de pitch de Phase VI y la guiñada, no se han ejecutado.
 
 ---
 
@@ -52,43 +52,57 @@ polar S809); TSR relación de velocidad de punta $\lambda=\Omega R/U_\infty$. La
 
 | nombre | clase de OpenFOAM | descripción en una línea |
 | --- | --- | --- |
-| **ALM** | `actuatorLineElement` dentro de `actuatorLineSource` | una fuerza de cuerpo suavizada gaussianamente por elemento de pala, flujo muestreado en un punto (Phase VI) o en un anillo a su alrededor (ejecuciones IEA) |
+| **ALM** | `actuatorLineElement` dentro de `actuatorLineSource` | una fuerza de volumen suavizada con una gaussiana por elemento de pala, flujo muestreado en un punto (definición de producción) o en un anillo a su alrededor (opcional, Tabla 1.3) |
 | **ASM** | `actuatorSurfaceElement` (derivada de `actuatorLineElement`) | la misma fuerza del elemento repartida en $N=5$ franjas a lo largo de la cuerda, flujo promediado en la cuerda |
 
-Una tercera representación (una fuerza depositada en nodos de la superficie de la pala, «ASM+mesh») se investigó y se descartó por
-decisión de la propietaria o propietario del proyecto; no se describe ni se evalúa en este informe.
+Una tercera representación (una fuerza depositada en nodos de la superficie de la pala, «ASM+mesh») se investigó y se descartó para
+este informe; no se describe ni se evalúa aquí.
 
-**Tabla 1.2 — configuración de producción (Phase VI) y configuración de las ejecuciones IEA.** La *definición de producción* es la
-configuración de Phase VI; la *configuración IEA* es con la que realmente se renderizaron las ejecuciones IEA-15 MW de la Sección 3.
-Las ejecuciones IEA **no** son la definición de producción: usan muestreo en anillo, no usan corrección de punta cercana y, para la
-serie de mallas, una versión anterior de la biblioteca con el factor de punta de Glauert activado.
+**Tabla 1.2 — definición de producción.** Es la configuración de las ejecuciones de Phase VI de la Sección 2 y de los casos de
+muestreo puntual de §3.7; la Tabla 1.3 indica en qué se diferencian las ejecuciones IEA.
 
-| parámetro | definición de producción (Phase VI) | configuración IEA (Sección 3) | valor por defecto del solver | justificación / referencia |
-| --- | --- | --- | --- | --- |
-| referencia de pitch | cuerda de punta | tabla de pala de AeroDyn ($\text{pitch}=-(\text{twist}+\text{collective})$) | n/a (generador) | [Hand2001] p. 20 |
-| polar | S809 OSU $Re=10^6$, resistencia total | polares de 50 estaciones (tablas de AeroDyn), nominal $Re=3\times10^6$ | ninguna | la potencia medida incluye la fricción superficial |
-| reescalado de $Re$ de la sustentación (`liftReCorrExp`) | 0 (sustentación sin reescalar) | 0 (sustentación sin reescalar) | 0.23 | §1.4.4 |
-| reescalado de $Re$ de la resistencia | activo (declarado $Re=10^6$) | activo (declarado $Re=3\times10^6$) | activo si se declara $Re$ | §1.4.4 |
-| muestreo de velocidad | punto en el elemento | **muestreo en anillo**: radio $3.3\,\epsilon$, 16 puntos, solo ALM (el ASM siempre usa franjas de cuerda) | punto | §1.4.2; [Zormpa2024] |
-| ancho del ALM | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | misma fórmula, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
-| ancho del ASM / franjas | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | igual, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
-| $\epsilon/c$ | 0.9 en la parte interna hasta 1.65 en la punta (§1.4.6) | $\epsilon\approx2\,h\approx3.7$ m frente a una cuerda de punta de 0.5 m: $\epsilon/c\approx7.5$ en la cuerda de punta (0.65 en la cuerda máxima, 1.57 en $r/R=0.88$; Tabla 3.2) | — | §1.4.6 |
-| factor de punta de Glauert | desactivado | desactivado en el brazo D&S; **activado** en las ejecuciones de cribado de malla | activado | §1.5.4 |
-| pérdida de raíz (cubo) | activada, `hubRadius 0.5083` | activada, `hubRadius 3.97` | desactivada | §1.5.5 |
-| corrección de punta de Dag–Sørensen | activada: 2 vueltas, pasos de 2$^\circ$, $\epsilon=0$ (el propio del elemento) | activada en el brazo D&S (línea base neutra: desactivada) | desactivada | [DagSorensen2020] |
-| $F_{Cl}$ de punta cercana (Trigaux, 3-D, $\sigma=c/4$) | activado (solo $F_{Cl}$) | **desactivado** en §3.1–3.6; **activado** en los casos de la definición de producción de §3.7.2 | desactivado | [Trigaux2024Thesis] |
-| aumento rotacional, pérdida dinámica, masa añadida | desactivados | desactivados (una ejecución A/B con RA) | desactivados | §1.4.7 |
-| disposición de la pala | equiespaciada, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elementos por pala, unos 0.8 m de separación | n/a | [Jha2014] Ec. 9 |
-| torre, góndola | ninguna | torre como línea actuadora; góndola opcional | n/a | §1.4.8 |
+| parámetro | definición de producción | valor por defecto del solver | justificación / referencia |
+| --- | --- | --- | --- |
+| referencia de pitch | cuerda de la punta | n/a (generador) | [Hand2001] p. 20 |
+| polar | S809 OSU $Re=10^6$, resistencia total | ninguna | la potencia medida incluye la fricción superficial |
+| reescalado de $Re$ de la sustentación (`liftReCorrExp`) | 0 (sustentación sin reescalar) | 0.23 | §1.4.4 |
+| reescalado de $Re$ de la resistencia | activo ($Re=10^6$ declarado) | activo si se declara $Re$ | §1.4.4 |
+| muestreo de velocidad | punto en el elemento | punto | §1.4.2; [Zormpa2024] |
+| ancho del ALM | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
+| ancho del ASM / franjas | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
+| $\epsilon/c$ | de <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> en el interior a <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> en la punta (Tabla 1.5) | — | §1.4.6 |
+| factor de punta de Glauert | desactivado | activado | §1.5.4 |
+| pérdida de raíz (cubo) | activada, `hubRadius 0.5083` | desactivada | §1.5.5 |
+| corrección de punta de Dag–Sørensen | activada: 2 vueltas, pasos de 2$^\circ$, $\epsilon=0$ (el propio del elemento) | desactivada | [DagSorensen2020] |
+| $F_{Cl}$ de punta cercana (Trigaux, 3-D, $\sigma=c/4$) | activada (solo $F_{Cl}$) | desactivada | [Trigaux2024Thesis] |
+| aumento rotacional, pérdida dinámica, masa añadida | desactivados | desactivados | §1.4.7 |
+| disposición de la pala | equiespaciada, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | n/a | [Jha2014] Ec. 9 |
+| torre, góndola | ninguna | n/a | §1.4.8 |
 
-**Tabla 1.3 — etiquetas de versión.** Las etiquetas de versión de las definiciones anteriores aparecen solo en el Apéndice A; la
-tabla siguiente es el único lugar del cuerpo del texto donde se asocian con la definición de producción.
+**Tabla 1.3 — en qué se diferencian las ejecuciones IEA de la definición de producción.** Todo lo no listado es como en la Tabla 1.2.
+Los *casos en anillo* son el ALM con muestreo en anillo; los *casos puntuales* son la definición de producción en los rotores IEA (§3.7).
+
+| parámetro | definición de producción | ejecuciones IEA | usado en |
+| --- | --- | --- | --- |
+| referencia de pitch | cuerda de la punta | tabla de pala de AeroDyn ($\text{pitch}=-(\text{twist}+\text{collective})$) | todas las ejecuciones IEA |
+| polar | S809 OSU $Re=10^6$, resistencia total | polares por estación de las tablas de AeroDyn, $Re$ nominal $3\times10^6$ (declarado para el reescalado de la resistencia) | todas las ejecuciones IEA |
+| muestreo de velocidad | punto | anillo: radio $3.3\,\epsilon$, <!-- BEGIN value:iea/configuration/iea/sampling_points|d -->16<!-- END value:iea/configuration/iea/sampling_points|d --> puntos, solo ALM (el ASM usa siempre franjas de cuerda) | §3.2–§3.6 y los casos en anillo de §3.7 |
+| $\epsilon/c$ | <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> a <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> | $\epsilon=2h$; <!-- BEGIN value:overview/scaling/iea15/eps_over_c_min|.2f -->0.68<!-- END value:overview/scaling/iea15/eps_over_c_min|.2f --> a <!-- BEGIN value:overview/scaling/iea15/eps_over_c_max|.2f -->1.82<!-- END value:overview/scaling/iea15/eps_over_c_max|.2f --> en r/R 0.30–0.95 y <!-- BEGIN value:overview/scaling/iea15/eps_over_c_tip|.1f -->7.5<!-- END value:overview/scaling/iea15/eps_over_c_tip|.1f --> en la cuerda de la punta (15 MW; Tabla 1.5) | todas las ejecuciones IEA |
+| factor de punta de Glauert | desactivado | **activado** en las ejecuciones de cribado de malla (biblioteca anterior) | §3.3 |
+| pérdida de raíz (cubo) | `hubRadius 0.5083` | `hubRadius` del rotor (3.97 m en el rotor de 15 MW) | todas las ejecuciones IEA |
+| $F_{Cl}$ de punta cercana | activada | **desactivada** | §3.2–§3.6 (activada en todos los casos de §3.7) |
+| paso de tiempo | 1 ms, 835 pasos por revolución | <!-- BEGIN value:iea/configuration/iea/dt_rule|.2f -->0.95<!-- END value:iea/configuration/iea/dt_rule|.2f --> celdas por paso de punta (la regla IEA), <!-- BEGIN value:iea/configuration/iea/steps_per_rev|d -->427<!-- END value:iea/configuration/iea/steps_per_rev|d --> pasos por revolución a 15 MW | todas las ejecuciones IEA |
+| disposición de la pala | equiespaciada, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elementos por pala, separación de unos 0.8 m (15 MW) | todas las ejecuciones IEA |
+| torre, góndola | ninguna | torre como línea actuadora; góndola opcional | todas las ejecuciones IEA (góndola: §3.5) |
+
+**Tabla 1.4 — etiquetas de versión.** Las etiquetas de versión de las definiciones anteriores aparecen solo en el Apéndice A; la
+tabla siguiente es el único lugar del cuerpo donde se las relaciona con la definición de producción.
 
 | etiqueta | qué la distingue de la siguiente | usada para |
 | --- | --- | --- |
-| v1.0 / v1.1 | D&S + muestreo en anillo declarados; las ejecuciones de Phase VI usaron en realidad punta de Glauert + muestreo puntual | no usada para resultados |
-| v1.2 | punta de Glauert activada, polar de resistencia de presión, 3° de pitch añadidos en la estación de torsión cero | evolución de versiones de la Sección 2 |
-| v1.3 | D&S activado, punta de Glauert desactivada, polar de resistencia total, referencia de pitch en la cuerda de punta | evolución de versiones de la Sección 2; el brazo D&S de IEA tiene este tratamiento de punta, con muestreo en anillo (Tabla 1.2) |
+| v1.0 / v1.1 | D&S + muestreo en anillo declarados; las ejecuciones de Phase VI usaron en realidad punta de Glauert + muestreo puntual | no se usa para resultados |
+| v1.2 | punta de Glauert activada, polar de resistencia de presión, 3° de pitch añadidos en la estación de torsión nula | evolución de versiones de la Sección 2 |
+| v1.3 | D&S activada, punta de Glauert desactivada, polar de resistencia total, referencia de pitch en la cuerda de la punta | evolución de versiones de la Sección 2; el brazo D&S de IEA tiene este tratamiento de punta, con muestreo en anillo (Tabla 1.3) |
 | **v1.4 = definición de producción** | v1.3 + $F_{Cl}$ de punta cercana | resultados principales de la Sección 2 |
 
 ---
@@ -195,15 +209,15 @@ $$
 
 y se añade la corrección de inducción a nivel de rotor de §1.5.2 ($\mathbf{U}_{\infty,e}=\mathbf{U}_s'+\mathbf{w}_{corr}$).
 
-**Muestreo en anillo en las ejecuciones IEA (advertencia).** El código ofrece también un anillo de `nVelocitySamples` puntos sobre
-una circunferencia de radio `velocitySampleRadius` $\times\,\epsilon$ en el plano normal a la cuerda, siendo la velocidad la media
-sobre el anillo. Las ejecuciones IEA-15 MW de la Sección 3 se renderizaron con esta rama (radio $3.3\,\epsilon$, 16 puntos; el radio
-está en unidades del ancho de proyección, de modo que son varios metros hasta cerca de diez metros en las mallas IEA, es decir, una
-muestra fuera de la gaussiana de la fuerza según [Zormpa2024]); las ejecuciones de Phase VI usan muestreo puntual. El anillo se
-aplica solo al ALM; el ASM muestrea en franjas de cuerda (§1.6). Las dos definiciones de muestreo no son intercambiables: los
-resultados IEA **no** son por tanto resultados de la definición de producción, y por eso el informe habla de la «configuración IEA»
-(Tabla 1.2). Existen otros enfoques de muestreo integral o lagrangiano ([Churchfield2017], [Xie2021], [Muscari2024], [Zormpa2024])
-que no están implementados.
+**Muestreo en anillo (opcional).** El código ofrece también un anillo de `nVelocitySamples` puntos sobre una circunferencia de radio
+`velocitySampleRadius` $\times\,\epsilon$ en el plano normal a la cuerda, siendo la velocidad la media sobre el anillo. Las ejecuciones IEA de
+§3.2–§3.6 y los casos en anillo de §3.7 lo usan (radio $3.3\,\epsilon$, <!-- BEGIN value:iea/configuration/iea/sampling_points|d -->16<!-- END value:iea/configuration/iea/sampling_points|d --> puntos). El radio está
+en unidades del ancho de proyección, de modo que vale <!-- BEGIN value:overview/scaling/iea34/ring_radius_m|.1f -->6.7<!-- END value:overview/scaling/iea34/ring_radius_m|.1f -->, <!-- BEGIN value:overview/scaling/iea15/ring_radius_m|.1f -->12.3<!-- END value:overview/scaling/iea15/ring_radius_m|.1f --> y
+<!-- BEGIN value:overview/scaling/iea22/ring_radius_m|.1f -->14.9<!-- END value:overview/scaling/iea22/ring_radius_m|.1f --> m en las mallas de 3.4, 15 y 22 MW: una muestra bien fuera de la gaussiana de fuerza, según
+[Zormpa2024]. La definición de producción usa muestreo puntual. El anillo se aplica solo al ALM; el ASM muestrea en franjas de cuerda
+(§1.6). Las dos definiciones de muestreo no son intercambiables, por lo que los resultados IEA de §3.2–§3.6 se llaman la *configuración
+IEA* (Tabla 1.3) y por lo que §3.7 presenta ambas. Existen otros enfoques de muestreo integral o lagrangiano ([Churchfield2017],
+[Xie2021], [Muscari2024], [Zormpa2024]) que no están implementados.
 
 ### 1.4.3 Velocidad relativa y ángulo de ataque
 
@@ -290,20 +304,43 @@ valor por defecto del solver $m_f=2$ es la rama de malla $4\sqrt[3]{V}$ de [Mass
 $2\sqrt[3]{V}$, igual que el término de malla del ALM.
 
 **Magnitud: $\epsilon/c\approx1$ a $1.65$.** En las mallas de producción **el término de malla es el activo** en toda la pala. En la
-malla de Phase VI (D/32, $h=0.314$ m, $\epsilon=2h=0.63$ m) la cuerda local va de unos 0.71 m en la parte interna a 0.381 m en la
-punta, de modo que $\epsilon/c$ es de unos **0.9 en la parte interna y 1.65 en la punta**: la línea tiene un ancho de **1.2–2.3
-celdas** en la cuerda. La pauta $\epsilon/c\ge0.25$ es solo una cota inferior, y los anchos óptimos de [MartinezTossas2017]
-($0.14$–$0.25\,c$) son de cuatro a doce veces menores que el ancho que impone la malla; alcanzarlos exigiría un tamaño de celda del
-orden de $c/8$ (unos 0.05 m en la punta), con el cual se activarían los pisos de cuerda y de resistencia. Con tales anchos una
-gaussiana no puede representar la estructura de la cuerda, los vórtices ligados y desprendidos suavizados inducen menos velocidad
-en el elemento y la carga de punta se sobrestima: este es el origen de las correcciones de §1.5. En las mallas IEA $\epsilon$ es
-todavía mayor en comparación con la cuerda de punta (Tabla 1.2). $\epsilon$ se almacena y lo lee la corrección de Dag–Sørensen en
-la pasada siguiente. El único estudio de $\epsilon$ del informe (Sección 2) es sobre una definición temprana y pocas revoluciones;
-es la principal incertidumbre numérica del modelo y no se repite aquí.
+malla de Phase VI (D/32, $h=<!-- BEGIN value:overview/scaling/pv/h_m|.3f -->0.314<!-- END value:overview/scaling/pv/h_m|.3f -->$ m, $\epsilon=2h=<!-- BEGIN value:overview/scaling/pv/epsilon_m|.3f -->0.629<!-- END value:overview/scaling/pv/epsilon_m|.3f -->$ m) la cuerda local va
+de unos 0.71 m en el interior a 0.381 m en la punta, de modo que $\epsilon/c$ es **<!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> en el interior y
+<!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> en la punta**: la línea tiene <!-- BEGIN value:overview/scaling/pv/chord_cells_min|.1f -->1.2<!-- END value:overview/scaling/pv/chord_cells_min|.1f -->–<!-- BEGIN value:overview/scaling/pv/chord_cells_max|.1f -->2.3<!-- END value:overview/scaling/pv/chord_cells_max|.1f -->
+celdas de ancho en la cuerda. Las mallas IEA usan la misma regla, $\epsilon=2h$ (Tabla 1.5, Fig. 1.2). De ello se siguen tres consecuencias.
+
+1. La pauta $\epsilon/c\ge0.25$ es solo una cota inferior, y los anchos óptimos de [MartinezTossas2017] ($0.14$–$0.25\,c$) son entre cuatro y
+   doce veces menores que el ancho que impone la malla; alcanzarlos exigiría un tamaño de celda del orden de $c/8$ (unos 0.05 m en
+   la punta de Phase VI), con el cual se activarían los pisos de cuerda y de resistencia.
+2. Con tales anchos una gaussiana no puede representar la estructura de la cuerda, los vórtices ligados y desprendidos suavizados inducen menos velocidad en
+   el elemento y la carga de punta se sobrepredice: este es el origen de las correcciones de §1.5. En las mallas IEA $\epsilon$ es todavía mayor
+   en comparación con la cuerda de la punta (<!-- BEGIN value:overview/scaling/iea15/eps_over_c_tip|.1f -->7.5<!-- END value:overview/scaling/iea15/eps_over_c_tip|.1f --> en la cuerda de la punta de 15 MW).
+3. $\epsilon/h=2$ queda por debajo de $\epsilon/\Delta_{grid}\gtrsim4$ que [Jha2014] dan junto con $\epsilon/c=0.25$ (punto 1). Cumplirlo en
+   estas mallas exigiría $\epsilon\ge4h$, el doble de los anchos de la Tabla 1.5 y todavía más ancho frente a la cuerda. Este informe no lo ejecuta:
+   el único estudio de $\epsilon$ (Sección 2, una definición temprana, pocas revoluciones) es la principal incertidumbre numérica del modelo.
+
+$\epsilon$ se almacena y la corrección de Dag–Sørensen lo lee en la pasada siguiente.
+
+![Ancho de proyección frente a cuerda y tamaño de celda](../figures/overview/fig_epsilon_resolution.png)
+
+*Figura 1.2. Izquierda: $\epsilon/c$ a lo largo de la pala; derecha: cuerda en celdas, $c/h$, para el rotor de Phase VI (marcadores: las cinco estaciones de medición) y los tres rotores IEA, todos con $\epsilon=2h$. Línea discontinua: 1. Procedencia: `figures/overview/`.*
+
+<!-- BEGIN table:scaling_regimes|Table 1.5 -->
+**Table 1.5. Projection width against the chord and the cell size (r/R 0.30 to 0.95; the last column is the tip chord of the blade table)**
+
+| case | h [m] | epsilon [m] | epsilon / h | epsilon / c | chord in cells | epsilon / c at the tip chord |
+|---|---|---|---|---|---|---|
+| Phase VI (production definition) | 0.314 | 0.629 | 2.0 | 0.88 to 1.65 | 1.21 to 2.26 | n/a |
+| IEA 3.4 MW | 1.009 | 2.018 | 2.0 | 0.48 to 1.45 | 1.38 to 4.19 | 10.1 |
+| IEA 15 MW | 1.870 | 3.740 | 2.0 | 0.68 to 1.82 | 1.10 to 2.93 | 7.5 |
+| IEA 22 MW | 2.253 | 4.506 | 2.0 | 0.67 to 2.58 | 0.78 to 3.00 | 11.3 |
+
+*Source: `figures/overview/scaling_regimes.csv`.*
+<!-- END table:scaling_regimes|Table 1.5 -->
 
 ### 1.4.7 Correcciones implementadas pero fuera de la definición de producción
 
-**Tabla 1.4.**
+**Tabla 1.6.**
 
 | corrección | interruptor | estado | motivo |
 | --- | --- | --- | --- |
@@ -369,7 +406,7 @@ el ángulo de flujo relativo en el punto de desprendimiento, discretizadas en se
 pasos de 2$^\circ$ (comportamiento «cuasi-estacionario», pues el paso sigue el ángulo de flujo local); el flujo corregido se usa
 entonces para el ángulo de ataque. Implementación:
 
-**Tabla 1.5 — corrección de Dag–Sørensen en turbinesFoam.**
+**Tabla 1.7 — corrección de Dag–Sørensen en turbinesFoam.**
 
 | ingrediente | implementación | diferencia con el artículo |
 | --- | --- | --- |
@@ -401,35 +438,35 @@ $$
 $$
 
 con la forma cerrada $\ell\,\ln(c_2/c_1)/(c_2-c_1)$ por tramo de cuerda con variación lineal. $F_{Cl}$ se lee de la tabla versionada
-(tesis, App. C Tabla C.3, suavizado 3-D, $\sigma=c/4$) por interpolación lineal en $d/c$ y es cero más allá de la última fila
-tabulada (cerca de $d/c=3.5$); se evalúa **una sola vez en la construcción**, porque la geometría de una pala rígida es estática.
-En la estación de Phase VI $r/R=0.95$ la distancia efectiva es $d/c\approx0.68$ y $F_{Cl}\approx0.18$; en $r/R=0.80$, $d/c\approx2.5$
-y $F_{Cl}\approx0.03$.
+(tabla C.3 del apéndice de [Trigaux2024Thesis], suavizado 3-D, $\sigma=c/4$) por interpolación lineal en $d/c$ y es cero más allá de la última fila tabulada
+(unos $d/c=3.5$); se evalúa **una sola vez en la construcción**, porque la geometría de una pala rígida es estática. En la estación
+de Phase VI $r/R=0.95$ la distancia efectiva es $d/c\approx0.68$ y $F_{Cl}\approx0.18$; en $r/R=0.80$, $d/c\approx2.5$ y $F_{Cl}\approx0.03$.
 
 **Solo se aplica $F_{Cl}$, no $F_{\alpha_e}$:** la corrección de Dag–Sørensen ya restituye la pérdida por suavizado, y aplicar el
-$F_l$ completo la contaría dos veces (una evaluación fuera de línea halló que el modo completo sobrecorrige). El factor multiplica
-la sustentación de la polar antes del factor de efecto de extremo y antes de formar la circulación de Dag–Sørensen, de modo que la
-cadena de correcciones es consistente: $F_{Cl}$ reduce $C_l^{*}$, por tanto $\Gamma$, por tanto las intensidades de estela y
-$\mathbf{w}_{corr}$. **Ningún coeficiente se ajusta a Phase VI** (la tabla está publicada), pero la adopción de la corrección se
-motivó por la sobrecarga de punta observada en los datos de Phase VI (§1.1, App. A.2). El valor es independiente de $\alpha$ (una
-fracción fija de $C_l$ en cada estación), y por eso es una extrapolación en pérdida (§1.8).
+$F_l$ completo la contaría dos veces (una evaluación fuera de línea encontró que el modo completo sobrecorrige). El factor multiplica la sustentación
+de la polar antes del factor de efecto de extremo y antes de formar la circulación de Dag–Sørensen, de modo que la cadena de correcciones es coherente: $F_{Cl}$ reduce
+$C_l^{*}$, por tanto $\Gamma$, por tanto las intensidades de la estela y $\mathbf{w}_{corr}$. **No se ajusta ningún coeficiente a Phase VI** (la tabla está
+publicada), pero la adopción de la corrección se motivó por la sobrecarga de punta observada en los datos de Phase VI (App. A.2). El
+valor es independiente de $\alpha$ (una fracción fija de $C_l$ en cada estación), y por eso es una extrapolación en pérdida
+(§1.8).
 
-**Aplicabilidad: $\sigma=c/4$ frente a $\epsilon/c\approx1$–$1.65$.** La tabla se derivó con un ancho de suavizado $\sigma=c/4$ y se
-lee con ese ancho en producción, mientras que el ancho que realmente impone la malla es $\epsilon/c\approx1$–$1.65$ (§1.4.6), es
-decir, de cuatro a seis veces el $\sigma$ tabulado (de unas tres a cinco veces si $\sigma$ y $\epsilon$ difieren por el $\sqrt2$
-habitual de la normalización de la gaussiana; la convención de $\sigma$ en la tesis no se reverificó aquí). Tres puntos influyen en
-cuánto importa esto. (i) $F_{Cl}$ es la parte de la corrección que *no* depende del suavizado: en la tesis es la misma, con
-diferencias de pocas milésimas, para $\sigma=c/4$, $c/2$ y $c$ y para los núcleos 2-D y 3-D; en las seis variantes tabuladas la
-dispersión en las dos estaciones donde más importa ($d/c\approx0.68$ y $2.5$) es de 0.004 como máximo. (ii) La parte que depende
-del ancho, $F_{\alpha_e}$, no se usa; el suavizado lo maneja la corrección de Dag–Sørensen, que se expresa en el $\epsilon$
-realmente utilizado por el núcleo (`epsilon 0`). (iii) Lo que la tesis no probó es el efecto *conjunto* de un ancho superior al
-mayor tabulado ($\sigma=c$) con una corrección de Dag–Sørensen en una pala de rotor con cuerda variable y torsión, con $\epsilon/c$
-hasta 1.65: es una extrapolación de la tabla y del argumento de doble conteo, y la carga de punta de la definición de producción es
-por consiguiente un resultado de consistencia, no una prueba de que la corrección sea correcta con este ancho. Un estudio con un
-$\epsilon$ de punta más fino (celdas más pequeñas en la punta) es la prueba directa y no se ha ejecutado. En la pala IEA-15 la
-corrección actúa solo sobre el 3.6 % exterior del radio (6 de 147 elementos, $F_{Cl}=0.02$–$0.18$); las ejecuciones
-correspondientes son los casos de la definición de producción de §3.7.2, donde activarla cambia el $C_P$ del rotor IEA-15 en
-−0.20 % y el $C_T$ en −0.21 % (ALM, muestreo en anillo).
+**Aplicabilidad: $\sigma=c/4$ frente a $\epsilon/c\approx1$–$1.65$.** La tabla se derivó con un ancho de suavizado $\sigma=c/4$ y
+se lee con ese ancho en producción, mientras que el ancho que impone la malla es $\epsilon/c\approx1$–$1.65$ (§1.4.6): de cuatro a seis veces
+el $\sigma$ tabulado, o de tres a cinco veces si $\sigma$ y $\epsilon$ difieren en el habitual $\sqrt2$ de la normalización de la gaussiana (la
+convención de $\sigma$ en la tesis no se volvió a verificar aquí). Tres puntos condicionan cuánto importa esto.
+
+- *La parte usada no depende del ancho.* $F_{Cl}$ es la parte de la corrección que no depende del suavizado: en
+  la tesis es la misma, con diferencias de unas milésimas, para $\sigma=c/4$, $c/2$ y $c$ y para los núcleos 2-D y 3-D; en las seis
+  variantes tabuladas la dispersión en las dos estaciones donde más importa ($d/c\approx0.68$ y $2.5$) es como máximo 0.004.
+- *La parte que depende del ancho no se usa.* Se omite $F_{\alpha_e}$; el suavizado lo maneja la corrección de Dag–Sørensen,
+  que se expresa en el $\epsilon$ que realmente usa el núcleo (`epsilon 0`).
+- *El efecto conjunto no está probado.* La tesis no probó un ancho superior al mayor tabulado ($\sigma=c$) junto con una
+  corrección de Dag–Sørensen en una pala de rotor ahusada y alabeada con $\epsilon/c$ de hasta 1.65. Es una extrapolación de la tabla y del
+  argumento del doble conteo, de modo que la carga de punta de la definición de producción es un resultado de consistencia, no una prueba de que la corrección sea
+  correcta con este ancho. Un estudio con $\epsilon$ más fino en la punta (celdas menores en la punta) es la prueba directa y no se ha ejecutado.
+
+En la pala IEA-15 la corrección actúa solo en el 3.6 % exterior del radio (6 de 147 elementos, $F_{Cl}=0.02$–$0.18$); su efecto medido
+sobre la potencia y el empuje del rotor está en §3.7.
 
 ### 1.5.4 Pérdida de punta de Glauert/Prandtl y de Shen (implementada, **desactivada** en la definición de producción)
 
@@ -441,15 +478,14 @@ f_{tip}=\frac{2}{\pi}\arccos\!\Big(e^{-\frac{B}{2}\frac{R-r}{r\sin\phi}}\Big)\qu
 f_{tip}^{code}=\frac{2}{\pi}\arccos\!\Big(\exp\!\big[-\tfrac{B}{2}\big(\tfrac{1}{r^*}-1\big)/\sin\phi\big]\Big),
 $$
 
-con $\phi=\operatorname{atan2}(\mathbf{U}_{rel}\!\cdot\hat{\mathbf{a}},\,-\hat{\mathbf{v}}\!\cdot\mathbf{U}_{rel})$ el ángulo de flujo
-respecto del plano del rotor. `endEffectsModel Shen` multiplica el exponente de Prandtl por $g=\exp[-c_1(B\lambda-c_2)]+0.1$ con
-$c_1=0.125$, $c_2=21$, de [Shen2005] Ec. 26 («a simple curve fit shows that $c_1\approx0.125$ and $c_2=21$»; ajustado allí a datos
-del NREL y de WG 500). Estos factores multiplican **solo la sustentación**, y su coordenada normalizada $r^*$ en el código es la
-**fracción de arco de pala desde la raíz**, no $r/R$; ambas coinciden solo para radio de cubo nulo (App. A.5). Una definición
-anterior de Phase VI usaba Glauert con el factor de punta activado (Tabla 1.3); la definición de producción lo desactiva junto con
-la introducción de la corrección de Dag–Sørensen, porque ambos abordan la misma inducción ausente y el factor de punta subcarga
-donde la corrección sobrecarga (App. A.2). El uso de las constantes de Shen en el rotor Phase VI se probó fuera de línea y se
-rechazó, y un $c_2$ reajustado queda excluido por la regla del proyecto contra los coeficientes ajustados.
+con $\phi=\operatorname{atan2}(\mathbf{U}_{rel}\!\cdot\hat{\mathbf{a}},\,-\hat{\mathbf{v}}\!\cdot\mathbf{U}_{rel})$ el ángulo de flujo respecto del plano
+del rotor. `endEffectsModel Shen` multiplica el exponente de Prandtl por $g=\exp[-c_1(B\lambda-c_2)]+0.1$ con $c_1=0.125$, $c_2=21$, de
+[Shen2005] Ec. 26 («un ajuste de curva sencillo muestra que $c_1\approx0.125$ y $c_2=21$»; ajustado allí a datos de NREL y WG 500). Estos factores
+multiplican **solo la sustentación**, y su coordenada normalizada $r^*$ en el código es la **fracción de arco de pala desde la raíz**, no $r/R$; las dos
+coinciden solo para radio de cubo nulo (App. A.5). Una definición anterior de Phase VI usaba Glauert con el factor de punta activado (Tabla 1.4); la
+definición de producción lo desactiva junto con la introducción de la corrección de Dag–Sørensen, porque ambos abordan la misma
+inducción ausente y el factor de punta subcarga donde la corrección sobrecarga (App. A.2). El uso de las constantes de Shen en el
+rotor de Phase VI se probó fuera de línea y se rechazó, y un $c_2$ reajustado queda excluido por la regla del proyecto contra los coeficientes ajustados.
 
 ### 1.5.5 Tratamiento de la raíz
 
@@ -527,7 +563,7 @@ Glauert desactivada— con dos consecuencias que son físicas, no accidentales:
   la comparación de la Sección 2 entre ASM y ALM en los mismos puntos de operación lo cuantifica. **El ASM está implementado y es
   equivalente al ALM en Phase VI por construcción; ninguna medición lo ha distinguido del ALM.**
 
-**Tabla 1.6 — comparación entre ALM y ASM.**
+**Tabla 1.8 — comparación entre ALM y ASM.**
 
 | aspecto | ALM | ASM |
 | --- | --- | --- |
@@ -596,7 +632,7 @@ construido para LES de capa límite atmosférica (ABL) de parques eólicos. La d
 
 ### 1.7.2 Comparación de formulaciones
 
-**Tabla 1.7 — comparación de formulaciones (ocho filas; la tabla completa con ALM y ASM por separado y las filas de costo y
+**Tabla 1.9 — comparación de formulaciones (ocho filas; la tabla completa con ALM y ASM por separado y las filas de costo y
 acoplamiento está en App. A.6).**
 
 | aspecto | turbinesFoam ALM / ASM (definición de producción) | BEM de AeroDyn | OLAF | SOWFA ALM |
@@ -647,27 +683,23 @@ los puntos de operación evaluados son adheridos y estacionarios; los regímenes
 
 ## 1.8 Limitaciones de la formulación tal como está implementada
 
-1. **Solo flujo adherido.** La definición de producción se evalúa para flujo adherido: en Phase VI a 5–7 m/s la potencia y el empuje
-   concuerdan con la medición dentro del criterio de aceptación (±10 %) para S y H; a 8–10 m/s solo en parte (se desarrolla pérdida
-   en la parte interna); el régimen en pérdida queda fuera del criterio (Secciones 2 y 4). Por encima del rango adherido la polar es
-   el límite principal; $F_{Cl}$ es un factor fijo de $C_l$ derivado para $\alpha=3$–$7^\circ$ y es una extrapolación en pérdida.
-   Las tablas en pérdida se reportan con $F_{Cl}$ activado y desactivado lado a lado.
-2. **Raíz.** Ningún modelo rotacional 3-D (retraso de pérdida) está activo, por lo que la estación interna se sobrestima en flujo
-   adherido y se subestima una vez que la raíz entra en pérdida; está documentado, no ajustado, y queda fuera del alcance para las
-   cargas de FSI.
-3. **Punta.** La corrección de Dag–Sørensen supone una estela helicoidal prescrita y axisimétrica y se desactiva en flujo con
-   guiñada o inclinación; $F_{Cl}$ se derivó en un ala traslacional estacionaria con un suavizado de $\sigma=c/4$ (frente al
-   $\epsilon/c\approx1$–1.65 de la malla de producción, §1.5.3) y se evalúa una sola vez a partir de la geometría sin deformar. Para
-   una pala flexible bajo FSI la distancia efectiva a la punta debe actualizarse a partir de la cadena de elementos en movimiento;
-   esto **no se hace**.
-4. **Ancho.** En la malla de producción $\epsilon$ (0.63 m) supera la cuerda local en toda la pala ($\epsilon/c\approx0.9$–1.65), de
-   modo que la línea no puede resolver la estructura a lo largo de la cuerda; el ASM no lo elimina.
+1. **Solo flujo adherido.** La definición de producción se evalúa en flujo adherido (el rango en que está validada es la Tabla 4.1).
+   Por encima del rango adherido la polar es el límite principal; $F_{Cl}$ es un factor fijo de $C_l$ derivado para $\alpha=3$–$7^\circ$ y es una
+   extrapolación en pérdida. Las tablas de pérdida se presentan con $F_{Cl}$ activado y desactivado lado a lado.
+2. **Raíz.** No hay ningún modelo rotacional 3-D (de retraso de la pérdida) activo, de modo que la estación interior se sobrepredice en flujo adherido y
+   se subpredice cuando la raíz entra en pérdida; está documentado, no ajustado, y queda fuera del alcance de las cargas FSI.
+3. **Punta.** La corrección de Dag–Sørensen supone una estela helicoidal prescrita y axisimétrica y se desactiva en flujo con guiñada o inclinación;
+   $F_{Cl}$ se derivó en un ala trasladante estacionaria con un suavizado de $\sigma=c/4$ (frente al $\epsilon/c\approx1$–1.65 de la
+   malla de producción, §1.5.3) y se evalúa una vez con la geometría sin deformar. Para una pala flexible bajo FSI la distancia
+   efectiva a la punta debe actualizarse a partir de la cadena de elementos en movimiento; esto **no se hace**.
+4. **Ancho.** En la malla de Phase VI $\epsilon$ (<!-- BEGIN value:overview/scaling/pv/epsilon_m|.2f -->0.63<!-- END value:overview/scaling/pv/epsilon_m|.2f --> m) supera la cuerda local en toda la pala
+   ($\epsilon/c$ = <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f -->–<!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f -->), de modo que la línea no puede resolver la estructura de la cuerda; el ASM no
+   lo elimina.
 5. **Retraso.** El factor de efecto de extremo y la corrección de Dag–Sørensen son explícitos y están retrasados una pasada.
-6. **Muestreo y configuración.** Las ejecuciones IEA usan muestreo en anillo y no usan corrección de punta cercana; no son la
-   definición de producción (Tabla 1.2), y el reescalado del Reynolds de la resistencia está activo en ambas (§1.4.4) con un efecto
-   sobre las cargas que no se ha cuantificado.
-7. **No modelado en Phase VI:** paredes del túnel (bloqueo), torre y góndola (§1.4.8), guiñada (el renderizador de casos no genera
-   flujo con guiñada).
+6. **Muestreo y configuración.** Las ejecuciones IEA de §3.2–§3.6 usan muestreo en anillo y ninguna corrección de punta cercana (Tabla 1.3); las dos definiciones
+   de muestreo dan una potencia del rotor distinta (§3.7). El reescalado del Reynolds de la resistencia está activo en todas las ejecuciones (§1.4.4) con un efecto sobre las cargas
+   que no se ha cuantificado.
+7. **No modelado en Phase VI:** paredes del túnel (bloqueo), torre y góndola (§1.4.8), guiñada (el generador de casos no produce flujo con guiñada).
 
 La lista de desviaciones del código respecto de las formulaciones citadas, con el estado «por corregir o cuantificar», es el App. A.5.
 
@@ -675,19 +707,18 @@ La lista de desviaciones del código respecto de las formulaciones citadas, con 
 
 ## Resumen
 
-- Ambos modelos son representaciones del rotor mediante fuerzas de cuerpo de elemento de pala: una polar 2-D evaluada con la
-  velocidad de CFD en el elemento, con la fuerza proyectada mediante una gaussiana de ancho $\epsilon=2\sqrt[3]{V}$ (ALM: un punto;
-  ASM: cinco franjas de cuerda, mismo ancho). La Tabla 1.2 da la definición de producción y la configuración IEA lado a lado.
-- El ancho que impone la malla es grande en comparación con la cuerda ($\epsilon/c\approx0.9$ a $1.65$ en la malla de Phase VI), de
-  modo que la inducción suavizada y la curvatura virtual del modelo de línea sobrecargan la punta; dos correcciones derivadas
-  (Dag–Sørensen, Trigaux $F_{Cl}$) las abordan, el factor de punta de Glauert está desactivado y la pérdida de Prandtl en el cubo
-  está activada.
-- $F_{Cl}$ está tabulado para $\sigma=c/4$ y se aplica en $\epsilon/c\approx1$–1.65: la corrección no tiene parámetros libres pero su
-  transferencia a este ancho es una extrapolación.
-- Las ejecuciones IEA de la Sección 3 no son la definición de producción (muestreo en anillo, sin $F_{Cl}$); la polar de
-  sustentación no se reescala en Reynolds en ningún caso, la de resistencia sí.
-- Frente al BEM de AeroDyn, OLAF y SOWFA, el modelo añade la estela resuelta y la física del ancho actuador; las formulaciones
-  comparten la limitación de línea sustentadora, de modo que una referencia con la misma polar prueba la implementación, no la
-  polar. El ASM está implementado y es equivalente al ALM en Phase VI por construcción.
+- Ambos modelos son representaciones de fuerza de volumen por elemento de pala: una polar 2-D evaluada con la velocidad de CFD en el elemento, la
+  fuerza proyectada con una gaussiana de ancho $\epsilon=2\sqrt[3]{V}$ (ALM: un punto; ASM: cinco franjas a lo largo de la cuerda, mismo ancho). La Tabla 1.2
+  da la definición de producción y la Tabla 1.3 los puntos en que se diferencian las ejecuciones IEA.
+- El ancho que impone la malla es grande frente a la cuerda ($\epsilon/c$ = <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> a <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> en la malla de Phase VI, $\epsilon/h=2$ en todas las mallas), de modo que la
+  inducción suavizada y la curvatura virtual del modelo de línea sobrecargan la punta; dos correcciones derivadas (Dag–Sørensen, $F_{Cl}$ de
+  Trigaux) las abordan, el factor de punta de Glauert está desactivado y la pérdida de cubo de Prandtl activada.
+- $F_{Cl}$ está tabulado para $\sigma=c/4$ y se aplica con $\epsilon/c\approx1$–1.65: la corrección no tiene parámetros libres, pero su transferencia a
+  este ancho es una extrapolación.
+- Las ejecuciones IEA de §3.2–§3.6 no son la definición de producción (muestreo en anillo, sin $F_{Cl}$); §3.7 la ejecuta en tres rotores. La polar de
+  sustentación no se reescala por Reynolds en ningún caso; la de resistencia sí.
+- Frente al BEM de AeroDyn, OLAF y SOWFA, el modelo añade la estela resuelta y la física del ancho de la actuadora; las formulaciones comparten la
+  limitación de la línea sustentadora, de modo que una referencia con la misma polar prueba la implementación, no la polar. El ASM está implementado y es
+  equivalente al ALM en Phase VI por construcción.
 
 *Bibliografía: references.md. Historial, desviaciones, la tabla comparativa completa y procedencia: App. A.*
