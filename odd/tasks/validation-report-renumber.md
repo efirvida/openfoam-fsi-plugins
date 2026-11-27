@@ -64,3 +64,22 @@ Body figures: 2.0a->2.1; 2.1->2.2; 2.2->2.3; 2.3->2.4; 2.3a->2.5; 2.4->2.6; 2.5-
 
 App. B tables: B.1-B.10 unchanged; new B.11 (bem_decomposition); B.11->B.12; new B.13
 (spanwise_cn); B.n (n = 12..29) -> B.(n+2). App. B figures B.1-B.13 unchanged.
+
+## Section 1 / Section 4 (T22)
+
+Section 1 tables: new 1.3 (IEA differences), version labels 1.3 -> 1.4, new 1.5 (width vs chord),
+1.4 -> 1.6, 1.5 -> 1.7, 1.6 -> 1.8, 1.7 -> 1.9; new Fig. 1.2. Table 1.2 unchanged.
+Section 4: entirely new text, sections 4.1-4.8, Tables 4.1-4.9 (4.1 stays the verdict/readiness
+table, cited by 02/03/B/C), Figs 4.1-4.3; new Table 5.1 (claim/evidence/status). references.md:
+§4.4 -> §4.8, §2.7.2 -> §2.6.2.
+
+T23 notes from the T22 writer: run the three App. D.4 generator commands with the es files; marker
+blocks must match the English byte for byte; `value:` paths in es/README, 01, 04, App. D must
+resolve (the overview command refuses unknown paths). es/02 (~451) and es/appendix-b (~69) still
+hold a `table_stall` block, which makes the Phase VI command fail on es-02. Conventions: "within
+criterion" = +/-10 %; "over the top of the OLAF interval"; statuses "ready / conditional / not
+supported / not tested" (translate consistently). references.md and reference-audit.md are
+English-only; report_refs.py understands Tabla/Figura/Apéndice. Run report_refs.py on es/ at the end.
+Open judgement points for T24: 04 Table 4.1 statuses; 01 Table 1.3 row "Glauert tip: on in §3.3
+mesh-screening runs" (not re-verified); Fig. 4.1 right panel has no reference-spread band;
+`pv_window_shift` includes start-up, `pv_blockage` is the BEM bound at 5 m/s.
