@@ -115,4 +115,4 @@ Works that a reader will expect and that the report does not cite or cites only 
 - M. Churchfield et al. (2012), "A Large-Eddy Simulation of Wind-Plant Aerodynamics", 50th AIAA Aerospace Sciences Meeting, DOI 10.2514/6.2012-537: the SOWFA actuator line description (taken from the reference list of [Mohammadi2024]).
 - Prandtl and Glauert, primary sources of the tip and hub loss factors (reached through [Shen2005] and [Moriarty2005]).
 - Lindenburg (2004), ECN-RX--04-131 (rotational augmentation), Ramsay et al. (1995), NREL/TP-442-7817 and Somers (1997), NREL/SR-440-6918 (S809 airfoil and polar sources).
-- Published Phase VI CFD and actuator-line computations over the full wind-speed range, and the Phase VI tunnel-blockage literature (open searches, §4.4 item 4).
+- Published Phase VI CFD and actuator-line computations over the full wind-speed range, and the Phase VI tunnel-blockage literature (open searches, §4.4 item 3).

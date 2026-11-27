@@ -115,4 +115,4 @@ Obras que un lector esperará y que el informe no cita o cita solo de segunda ma
 - M. Churchfield et al. (2012), "A Large-Eddy Simulation of Wind-Plant Aerodynamics", 50th AIAA Aerospace Sciences Meeting, DOI 10.2514/6.2012-537: la descripción de la línea actuadora de SOWFA (tomada de la lista de referencias de [Mohammadi2024]).
 - Prandtl y Glauert, fuentes primarias de los factores de pérdida de punta y de cubo (alcanzadas a través de [Shen2005] y [Moriarty2005]).
 - Lindenburg (2004), ECN-RX--04-131 (aumento rotacional), Ramsay et al. (1995), NREL/TP-442-7817 y Somers (1997), NREL/SR-440-6918 (fuentes del perfil S809 y de su polar).
-- Cálculos publicados de CFD y de línea actuadora de Phase VI en todo el rango de velocidades del viento, y la bibliografía sobre el bloqueo del túnel en Phase VI (búsquedas abiertas, §4.4 punto 4).
+- Cálculos publicados de CFD y de línea actuadora de Phase VI en todo el rango de velocidades del viento, y la bibliografía sobre el bloqueo del túnel en Phase VI (búsquedas abiertas, §4.4 punto 3).

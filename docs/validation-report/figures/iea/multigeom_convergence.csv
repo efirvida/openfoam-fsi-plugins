@@ -1,6 +1,6 @@
 turbine,model,sampling,revs complete,window,drift [%/rev],C_P asymptote (Aitken),asymptote vs mean [%],dt [s],steps/rev
 IEA 3.4 MW,ALM,ring,1-20,19-20,-0.070,0.5524,-0.43,0.01220,426
-IEA 3.4 MW,ALM,point,pending (1 of 20 rev),pending,pending,pending,pending,pending,pending
+IEA 3.4 MW,ALM,point,1-20,19-20,-0.081,0.6175,-0.38,0.01220,426
 IEA 3.4 MW,ASM,ring,1-20,19-20,-0.075,0.5927,-0.41,0.01220,426
 IEA 3.4 MW,ASM,point,1-20,19-20,-0.075,0.5927,-0.41,0.01220,426
 IEA 15 MW,ALM,ring,1-20,19-20,-0.071,0.5602,-0.43,0.01870,427

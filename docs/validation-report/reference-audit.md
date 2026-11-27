@@ -88,7 +88,7 @@ Details removed from the reader entry because they were not verified: [MartinezT
 
 ## Needed for positioning, not yet cited
 
-These works are needed to place the results in the literature (spec S5; §2.7.2, §4.4 item 4). They are **not cited** in the report and **not listed with a DOI**, because neither a PDF in `turbinesFoam/articles/` nor a verified entry in `REFERENCES.md` exists for them (the registry records Simms2001, Somers1997, Ramsay1995 and the Bachant2016 Zenodo DOI as "not verified").
+These works are needed to place the results in the literature (spec S5; §2.7.2, §4.4 item 3). They are **not cited** in the report and **not listed with a DOI**, because neither a PDF in `turbinesFoam/articles/` nor a verified entry in `REFERENCES.md` exists for them (the registry records Simms2001, Somers1997, Ramsay1995 and the Bachant2016 Zenodo DOI as "not verified").
 
 1. **Sørensen and Shen (2002)**, "Numerical modeling of wind turbine wakes", *J. Fluids Eng.* (bibliographic details to be confirmed): the original actuator line paper; the report reaches it second-hand through [Jha2014] and [Churchfield2017].
 2. **Simms et al. (2001)**, the NREL blind comparison of Phase VI predictions: not in `articles/`; the registry marks it "not verified". Needed to judge where the −3.7 % mean power error at 5–7 m/s and the stalled errors rank among published predictions.

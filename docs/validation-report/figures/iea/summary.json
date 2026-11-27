@@ -278,9 +278,9 @@
     },
     {
       "dataset": "IEA 3.4 MW, ALM, point sampling",
-      "detail": "1 of 20 revolutions complete",
+      "detail": "revs 1-20 complete",
       "path": "turbinesFoam/validation/iea34mw/runs-v14/20rev-alm-point",
-      "status": "pending"
+      "status": "found"
     },
     {
       "dataset": "IEA 3.4 MW, ASM, ring sampling",
@@ -1235,9 +1235,36 @@
     "iea34": {
       "cases": {
         "alm_point": {
+          "P_MW": 4.747969481776346,
+          "T_MN": 0.6876781427128895,
+          "asymptote": 0.6174832449983763,
+          "asymptote_gap_pct": -0.3817398182801057,
+          "cp": 0.6198494571898631,
+          "cp_position": "above",
+          "cp_position_bem": "above",
+          "cp_position_olaf": "above",
+          "cp_vs_bem_bottom_pct": 31.966848348819017,
+          "cp_vs_bem_top_pct": 26.302715218326632,
+          "cp_vs_olaf_bottom_pct": 22.242985246179902,
+          "cp_vs_olaf_top_pct": 20.150464138317957,
+          "cq": 0.07742059859503454,
+          "ct": 0.8809493935691776,
+          "ct_vs_bem_bottom_pct": 9.628961541822616,
+          "ct_vs_bem_top_pct": 6.979833505550851,
+          "ct_vs_olaf_bottom_pct": 5.3346766283745675,
+          "ct_vs_olaf_top_pct": 3.873051909297886,
           "dir": "20rev-alm-point",
-          "revs_done": 1,
-          "status": "pending"
+          "drift_pct_per_rev": -0.08078087613123293,
+          "drift_rev": 20,
+          "dt_s": 0.012199999999999989,
+          "revs": [
+            19,
+            20
+          ],
+          "revs_complete": "1-20",
+          "revs_done": 20,
+          "status": "complete",
+          "steps_per_rev": 426
         },
         "alm_ring": {
           "P_MW": 4.249407075252421,
@@ -1337,6 +1364,14 @@
         }
       },
       "contrasts": {
+        "alm_point_over_ring": {
+          "cp_pct": 11.732516976955202,
+          "ct_pct": 3.5011471359711543
+        },
+        "asm_over_alm_point": {
+          "cp_pct": -3.9811580295410285,
+          "ct_pct": -1.5849506344052702
+        },
         "asm_over_alm_ring": {
           "cp_pct": 7.284268905718858,
           "ct_pct": 1.8607050478228477
@@ -1384,12 +1419,10 @@
       }
     },
     "n_cases": 12,
-    "n_complete": 11,
+    "n_complete": 12,
     "n_missing": 0,
-    "n_pending": 1,
-    "pending": [
-      "iea34/alm_point"
-    ],
+    "n_pending": 0,
+    "pending": [],
     "required_revs": 20,
     "window_revs": 2
   },

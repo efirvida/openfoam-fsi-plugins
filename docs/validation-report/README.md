@@ -4,7 +4,7 @@
 
 ## Abstract
 
-turbinesFoam represents a rotor in OpenFOAM by blade-element body forces: one Gaussian-smeared force per element (ALM) or the same force spread over five chordwise strips (ASM). We assess both against the NREL Phase VI wind-tunnel rotor and, code-to-code, against OpenFAST, OLAF and CCBlade on the IEA 15 MW rotor. At 5–7 m/s power and thrust agree with the measurement within the ±10 % engineering criterion (12 of 12 independent comparisons); 8–10 m/s agrees only partly, and stalled flow (≥ 13 m/s) does not. The configuration was chosen on the same data, so this is consistency after an a-posteriori choice, not a blind prediction. On the IEA 15 MW rotor thrust and normal load agree with OLAF, power lies 6 % above the OLAF interval, and the ASM is 7 % above the ALM. The production definition run on the IEA 3.4, 15 and 22 MW rotors (ALM and ASM, ring and point velocity sampling) reproduces the same pattern across geometries: thrust inside or within a few percent of the OLAF interval, power 6 to 8 % above its top with ring sampling and 15 to 23 % above with the Phase VI point sampling (15 and 22 MW). One of the twelve cases is pending.
+turbinesFoam represents a rotor in OpenFOAM by blade-element body forces: one Gaussian-smeared force per element (ALM) or the same force spread over five chordwise strips (ASM). We assess both against the NREL Phase VI wind-tunnel rotor and, code-to-code, against OpenFAST, OLAF and CCBlade on the IEA 15 MW rotor. At 5–7 m/s power and thrust agree with the measurement within the ±10 % engineering criterion (12 of 12 independent comparisons); 8–10 m/s agrees only partly, and stalled flow (≥ 13 m/s) does not. The configuration was chosen on the same data, so this is consistency after an a-posteriori choice, not a blind prediction. On the IEA 15 MW rotor thrust and normal load agree with OLAF, power lies 6 % above the OLAF interval, and the ASM is 7 % above the ALM. The production definition run on the IEA 3.4, 15 and 22 MW rotors (ALM and ASM, ring and point velocity sampling) reproduces the same pattern across geometries: thrust inside or within a few percent of the OLAF interval, power 6 to 8 % above its top with ring sampling and 15 to 23 % above with the Phase VI point sampling.
 
 ## Structure and reading guide
 
@@ -35,8 +35,8 @@ Read §4.1 (Table 4.1) first for the result, §1.2 for the configuration, then t
 | IEA 15 MW power | $C_P$ 0.5637: +6.1 % over the top and +11.3 % over the bottom of the OLAF interval (0.5063–0.5312); +4.4 % with a tilt allowance | above the reference range; 91 % of the excess at r/R ≥ 0.7, tangential | §3.4, §3.5, Tables 3.7, 3.10 |
 | IEA 15 MW, ASM against ALM | $C_P$ +7.61 % (D&S tip), +7.05 % (Glauert tip); the 3 % equivalence criterion is not met | no finer-mesh ASM run | §3.6, Table 3.8 |
 | IEA 22 MW, IEA configuration | ALM $C_P$ +8.9 % over OLAF | illustrative only: one mesh, one run | §3.7.1, Table 3.11 |
-| IEA 3.4, 15, 22 MW, production definition: thrust | ALM ring: $C_T$ +0.4 to +1.8 % (3.4 MW), −8.8 to +1.0 % (15 MW), −0.8 to +0.8 % (22 MW) against the OLAF interval | code-to-code; one mesh and one time-step rule per rotor; 11 of 12 cases complete | §3.7.2, Table 3.12 |
-| IEA 3.4, 15, 22 MW, production definition: power | ALM ring $C_P$ +7.5, +5.9, +7.0 % over the top of the OLAF interval; point sampling +16.9 % (15 MW), +15.0 % (22 MW); ASM +7.3, +7.6, +5.5 % over the ring ALM, −2.5 and −1.8 % against the point ALM (the ASM ignores the sampling setting) | above the references on every rotor and setting; no element output | §3.7.2, Tables 3.12, 3.13 |
+| IEA 3.4, 15, 22 MW, production definition: thrust | ALM ring: $C_T$ +0.4 to +1.8 % (3.4 MW), −8.8 to +1.0 % (15 MW), −0.8 to +0.8 % (22 MW) against the OLAF interval | code-to-code; one mesh and one time-step rule per rotor; all twelve cases complete | §3.7.2, Table 3.12 |
+| IEA 3.4, 15, 22 MW, production definition: power | ALM ring $C_P$ +7.5, +5.9, +7.0 % over the top of the OLAF interval; point sampling +20.2 % (3.4 MW), +16.9 % (15 MW), +15.0 % (22 MW); ASM +7.3, +7.6, +5.5 % over the ring ALM, −4.0 % (3.4 MW, outside the 3 % bound), −2.5 and −1.8 % against the point ALM (the ASM ignores the sampling setting) | above the references on every rotor and setting; no element output | §3.7.2, Tables 3.12, 3.13 |
 
 Full table with the validity statement: §4.1, Table 4.1.
 
@@ -49,7 +49,7 @@ Full table with the validity statement: §4.1, Table 4.1.
 
 ## Open items
 
-Eleven items are merged in §4.4. First: the 3.4 MW ALM case with point sampling, the one of the twelve production-definition cases on the IEA 3.4, 15 and 22 MW rotors that has not finished (§3.7.2); its row fills on regeneration. Then a mesh and time-step study of the production definition on Phase VI (§2.8.1), the experimental uncertainty and tunnel effect (§2.2.3), and like-for-like IEA references (§3.10).
+Ten items are merged in §4.4. First, a mesh and time-step study of the production definition on Phase VI (§2.8.1), the experimental uncertainty and tunnel effect (§2.2.3), and like-for-like IEA references (§3.10).
 
 ## Reproduction
 

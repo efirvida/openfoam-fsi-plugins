@@ -3,7 +3,7 @@
 | turbine | model | sampling | C_P | P [MW] | C_T | T [MN] | C_P vs OLAF [%] | C_T vs OLAF [%] | C_P vs BEM [%] | C_T vs BEM [%] |
 |---|---|---|---|---|---|---|---|---|---|---|
 | IEA 3.4 MW | ALM | ring | 0.5548 | 4.25 | 0.8511 | 0.664 | +7.5 to +9.4 (above) | +0.4 to +1.8 (above) | +13.0 to +18.1 (above) | +3.4 to +5.9 (above) |
-| IEA 3.4 MW | ALM | point | pending | pending | pending | pending | pending | pending | pending | pending |
+| IEA 3.4 MW | ALM | point | 0.6198 | 4.75 | 0.8809 | 0.688 | +20.2 to +22.2 (above) | +3.9 to +5.3 (above) | +26.3 to +32.0 (above) | +7.0 to +9.6 (above) |
 | IEA 3.4 MW | ASM | ring | 0.5952 | 4.56 | 0.8670 | 0.677 | +15.4 to +17.4 (above) | +2.2 to +3.7 (above) | +21.3 to +26.7 (above) | +5.3 to +7.9 (above) |
 | IEA 3.4 MW | ASM | point | 0.5952 | 4.56 | 0.8670 | 0.677 | +15.4 to +17.4 (above) | +2.2 to +3.7 (above) | +21.3 to +26.7 (above) | +5.3 to +7.9 (above) |
 | IEA 15 MW | ALM | ring | 0.5626 | 19.09 | 0.8216 | 2.616 | +5.9 to +11.1 (above) | -8.8 to +1.0 (inside) | +14.6 to +21.8 (above) | +3.6 to +6.5 (above) |
