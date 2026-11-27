@@ -157,3 +157,19 @@ banned by the conventions (`odd/tasks/validation-report-conventions.md`).
     file outside the reader path (README does not list it), "cited in" generated or removed.
 13. `README:7` abstract names only the IEA 15 MW rotor: three rotors.
 14. `01:198` "about ten metres" vs 12.3 m ring radius (`01:73`, `04:51`).
+
+## Follow-ups found during T20 (assigned)
+
+- **D5 (T21a)** — OLAF interval provenance must be the same on all rotors: the 15 MW interval
+  includes the force-integrated value, the 3.4/22 MW intervals do not (T20a risk note). Include
+  the force-integrated value in the 3.4/22 MW intervals as well (it reproduces the loads-based
+  C_P to 0.01 % and 0.9 %), regenerate, and state the provenance set once in the Table 3.12
+  caption. BEM/WISDEM/CCBlade rows without a force-integrated value stay n/a.
+- **T21a** — Tables C.21/C.22 still list 12 directories: merge to nine runs like 3.12/3.13.
+- **T21b** — new tables carry letter suffixes (2.3a, 2.6a, 2.11a, 2.15a, 2.18a; Fig. 2.0a,
+  2.3a, 2.6a): renumber in reading order. `02:253` attributes Table 2.6's 1.7 pp to the window
+  alone; P2 shows the window moves power ≤ 0.8 % on the production runs: correct the attribution.
+- **T22** — App. D: the Phase VI command needs `--archive-root`, `--openfast-env <prefix>` and the
+  es/ `--update-section` files (without `--openfast-env` the blockage bound falls back to U³/U²
+  and the committed numbers differ); the IEA command needs the es/ files. Register the new
+  analyses and tools in `turbinesFoam/validation/tools/README.md`; root `CHANGELOG.md` entry.
