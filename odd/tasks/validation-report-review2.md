@@ -173,3 +173,17 @@ banned by the conventions (`odd/tasks/validation-report-conventions.md`).
   es/ `--update-section` files (without `--openfast-env` the blockage bound falls back to U³/U²
   and the committed numbers differ); the IEA command needs the es/ files. Register the new
   analyses and tools in `turbinesFoam/validation/tools/README.md`; root `CHANGELOG.md` entry.
+- **T21a** — native review of the T20a code (lineage review-4de521273572966e) approved with two
+  non-blocking findings to fix: (R3-errorbar-yerr) `report_iea.py:2565-2566` clamp the error-bar
+  half-lengths at 0 or centre them on the window mean (matplotlib raises on negative yerr);
+  (R3-unguarded-analyses) `report_iea.py:2116` a present but malformed optional input (OLAF
+  spanwise.csv / metrics.json without pitch, U or rpm / blade tables) must be skipped with a
+  'missing' note, not abort the report; add tests for an unreadable and an incomplete file.
+- **T21b** — native review of the T20b code (lineage review-3dc2b0ae6efb7281) approved with two
+  non-blocking findings to fix: (R3-manifest-fallback-untested) `quantifyUncertainty.py:255-256`
+  add a test for the no-`manifest.csv` fallback (stem decoding via `archive_files`) and for a
+  manifest row whose parquet file is missing; (R3-manifest-speed-truncation)
+  `quantifyUncertainty.py:261-262` compare the manifest speed as a float (a 7.5 m/s row must not
+  count as 7 m/s), with a test.
+- **T21a/T21b** — return an old → new map of every renumbered section, table and figure, so T22
+  can fix the cross-references of 01, 04, README and App. D and T23 can align es/.
