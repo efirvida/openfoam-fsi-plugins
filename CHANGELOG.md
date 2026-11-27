@@ -2,6 +2,22 @@
 
 ## [Unreleased] — 2026-11-14
 
+### Fixes
+
+#### Validation-report overview: generated ASM breach rotors and cost-record robustness
+
+**Files:** `turbinesFoam/validation/tools/{report_overview,report_refs}.py`, `turbinesFoam/tests/reportOverview/`,
+`turbinesFoam/validation/tools/README.md`, `docs/validation-report/{README,04-validity-and-conclusions}.md` and their `es/` copies.
+
+**Problem:** the rotors on which the ASM breaches the 3 % equivalence criterion were hand-written next to a generated range (and
+the README named only 3.4 MW although ring sampling breaches on all three rotors); `run_cost.csv` written before a column was
+added raised a `KeyError`; a rotor key given twice to `--iea-runs`/`--olaf-log` silently kept one run; the record mode ignored the
+umask; `report_refs.py` no longer checked `Tables 2.1 and 3`.
+
+**Fix:** `overview/asm_breach` derives the rotors per sampling from the per-rotor contrasts and the prose carries them as
+markers (EN and es identical); older records read with empty cells, a record without an identity column or a repeated rotor key
+exits 2; the record mode is `0666 & ~umask`; a bare integer after a dotted label is checked unless a count noun follows.
+
 ### Features
 
 #### Viability view and overview generator of the validation report

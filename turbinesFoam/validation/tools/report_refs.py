@@ -62,12 +62,18 @@ def is_bare_integer(label: str) -> bool:
     return label[:1].isdigit() and "." not in label
 
 
-def continues_list(first: str, label: str) -> bool:
+COUNT_NOUN = re.compile(r"\s+[a-z]")      # "and 3 runs", "and 4 cases", "and 2 more": a count, not a label
+
+
+def continues_list(first: str, label: str, after: str = "") -> bool:
     """Whether ``label`` after a list word (``and``, ``,``) cites a table or figure like ``first`` does.
 
-    A dotted or lettered label (``2.2``, ``B.13``) always does; a bare integer only after a bare integer, so that
-    ``Table 2.1 and 3 runs`` does not cite a ``Table 3``."""
-    return not is_bare_integer(label) or is_bare_integer(first)
+    A dotted or lettered label (``2.2``, ``B.13``) always does, and so does a bare integer after a bare integer; a bare
+    integer after a dotted or lettered label does unless a lowercase word follows it (``after``, the rest of the line), so
+    that ``Tables 2.1 and 3.`` cites a ``Table 3`` and ``Table 2.1 and 3 runs`` does not."""
+    if not is_bare_integer(label) or is_bare_integer(first):
+        return True
+    return not COUNT_NOUN.match(after)
 
 
 def kind_of(word: str) -> str:
@@ -99,8 +105,10 @@ def scan(path: Path):
                 if EXTERNAL.search(line[:match.start()]):
                     continue
                 first = match.group(1)
-                for label in [first] + [x for x in LIST_ITEM.findall(match.group(2) or "") if continues_list(first, x)]:
-                    references.append((kind, label, number))
+                references.append((kind, first, number))
+                for item in LIST_ITEM.finditer(match.group(2) or ""):
+                    if continues_list(first, item.group(0), line[match.start(2) + item.end():]):
+                        references.append((kind, item.group(0), number))
         for match in APP_REF.finditer(line):
             if EXTERNAL.search(line[:match.start()]):
                 continue

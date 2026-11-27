@@ -267,6 +267,13 @@ def test_a_bare_integer_after_a_dotted_label_is_not_a_table_reference(tmp_path):
     assert problems == []
 
 
+def test_a_bare_integer_after_a_dotted_label_is_checked_unless_a_count_noun_follows(tmp_path):
+    """T27 (L34): ``Tables 1.1 and 3.`` cites a Table 3; ``Table 1.1 and 3 runs`` counts runs."""
+    text = FILES["01-models.md"] + "\nTables 1.1 and 3. Figs. 2.1, 4; Table 1.1 and 5 runs.\n"
+    problems, _ = report_refs.check(build(tmp_path, **{"01-models.md": text}))
+    assert sorted(p.split(": ", 1)[1] for p in problems) == ["Fig. 4 does not exist", "Table 3 does not exist"]
+
+
 def test_continuation_labels_of_the_same_form_are_still_checked(tmp_path):
     text = FILES["01-models.md"] + "\nTables 1.1, 2.1 and 2.9; Figs. 2.1, 2.1 and 2.7.\n"
     problems, _ = report_refs.check(build(tmp_path, **{"01-models.md": text}))

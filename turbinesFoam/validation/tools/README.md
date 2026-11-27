@@ -113,7 +113,7 @@ quantity they affect, against the +-10 % criterion, with what was not assessed l
 two section generators and this one; an unknown table or value, an unbalanced marker or a missing file is an error (exit 2) and no
 file is written. `run_cost.csv` is the durable per-run cost record: rows read from the given logs are merged into it by run
 key (new rows win), it never shrinks, a log option that finds no log keeps the earlier record with a `missing:` note, and it is
-written atomically; without log options the committed record is reused. The `regime_summary` verdict (above / inside / below /
+written atomically with the mode the umask gives; a column an older record lacks reads as empty, a record without one of the identity columns (`kind`, `key`, `model`, `run`) is an error (exit 2, the record is kept), and a rotor key given twice to `--iea-runs` or `--olaf-log` is an error; without log options the committed record is reused. `overview/asm_breach` names the rotors on which the ASM differs from the ALM by more than the 3 % equivalence criterion, per sampling, for the README and Section 4 prose. The `regime_summary` verdict (above / inside / below /
 mixed) is derived from the headline ranges, `n/a` with a `missing:` note when one is absent. Run it after `reportPhaseVI.py` and `report_iea.py` (App. D.4 of the report has the commands). Tests
 `turbinesFoam/tests/reportOverview`.
 
@@ -129,7 +129,7 @@ python3 turbinesFoam/validation/tools/report_refs.py docs/validation-report --in
 
 Prints `file:line: message` for a section, table, figure or appendix reference without its heading or caption, for a label
 defined twice and for a bibliography key cited but not defined (or defined but never cited) in `references.md`; a reference after
-a `.pdf` file name points into that document and is not checked. `--index` prints, for every key, the files that cite it.
+a `.pdf` file name points into that document and is not checked. In a list (`Tables 2.1 and 3`) a bare integer after a dotted or lettered label is checked unless a lowercase word follows it (`Table 2.1 and 3 runs` counts runs). `--index` prints, for every key, the files that cite it.
 
 Exit codes: `1` at least one problem, `2` the directory is missing.
 

@@ -783,9 +783,22 @@ def write_cost(w: Writer, rows, table, summary):
     w.figure(fig, "fig_cost")
 
 
+COST_IDENTITY = ("kind", "key", "model", "run")    # the columns a record row cannot be merged or read without
+
+
 def read_cost_record(path: Path):
+    """The record rows with every ``COST_FIELDS`` column: a column an older record lacks reads as empty (not computed).
+
+    A record without one of the ``COST_IDENTITY`` columns cannot be merged by run key and is a ``SectionError``.
+    """
     with path.open(newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+        reader = csv.DictReader(fh)
+        header = reader.fieldnames or []
+        lacking = [f for f in COST_IDENTITY if f not in header]
+        if lacking:
+            raise SectionError(f"cost record {path} has no column {', '.join(map(repr, lacking))}; "
+                               "it cannot be merged by run key (fix or move the file)")
+        return [{f: row.get(f) or "" for f in COST_FIELDS} for row in reader]
 
 
 def run_key(row):
@@ -801,6 +814,12 @@ def merge_cost_rows(earlier, new):
     return list(merged.values())
 
 
+def current_umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def write_cost_record(path: Path, rows):
     """Write the record to a temporary file beside ``path`` and replace ``path`` with it: never a half-written record."""
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
@@ -811,7 +830,7 @@ def write_cost_record(path: Path, rows):
             writer.writerows(rows)
             fh.flush()
             os.fsync(fh.fileno())
-        os.chmod(temporary, 0o644)
+        os.chmod(temporary, 0o666 & ~current_umask())       # mkstemp creates 0600; give the mode a plain open() would
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):
@@ -966,10 +985,15 @@ def main(argv=None) -> int:
             return 2
         args.blade_tables[key] = path
     for option, pairs in (("--iea-runs", args.iea_runs), ("--olaf-log", args.olaf_log)):
+        seen = set()
         for key, _ in pairs:
             if key not in dict(ROTORS):
                 print(f"error: {option}: unknown rotor key {key!r}", file=sys.stderr)
                 return 2
+            if key in seen:                                 # two runs of one rotor would collapse to one record row
+                print(f"error: {option}: rotor key {key!r} given twice", file=sys.stderr)
+                return 2
+            seen.add(key)
     args.iea_runs, args.olaf_logs = dict(args.iea_runs), dict(args.olaf_log)
 
     notes = Notes()
@@ -999,7 +1023,11 @@ def main(argv=None) -> int:
 
     records = collect_cost(args, args.phasevi_dir, iea, notes)
     cost_csv = args.out / "run_cost.csv"
-    earlier = read_cost_record(cost_csv) if cost_csv.is_file() else []
+    try:
+        earlier = read_cost_record(cost_csv) if cost_csv.is_file() else []
+    except SectionError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     if records:                                                              # the record never shrinks: new rows are merged in
         write_cost_record(cost_csv, merge_cost_rows(earlier, cost_rows_from_records(records)))
         cost_rows = read_cost_record(cost_csv)                               # round trip: tables come from the record file

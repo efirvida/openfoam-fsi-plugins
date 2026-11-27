@@ -17,6 +17,7 @@ import csv
 import hashlib
 import json
 import math
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -767,6 +768,66 @@ def test_the_cost_record_is_written_atomically(tmp_path):
     assert cost_command(tmp_path, out, "--phasevi-runs", pv_runs).returncode == 0
     assert (out / "run_cost.csv").stat().st_ino != inode                          # replaced (os.replace), not truncated in place
     assert sorted(p.name for p in out.iterdir() if p.suffix == ".tmp" or p.name.startswith(".")) == []
+
+
+def rewrite_record_without(path: Path, column: str):
+    rows = read_csv(path)
+    header = [c for c in rows[0] if c != column]
+    write_csv(path, header, [[r[c] for c in header] for r in rows])
+
+
+def test_an_earlier_record_with_an_older_header_is_read_and_merged(tmp_path):
+    """T27 (L34): a record written before a column was added gives empty cells, not a KeyError."""
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, pv_runs = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    rewrite_record_without(out / "run_cost.csv", "s_per_step_per_mcell")
+    done = cost_command(tmp_path, out)                                   # reuse path: no log option
+    assert done.returncode == 0 and "Traceback" not in done.stderr, done.stderr
+    done = cost_command(tmp_path, out, "--phasevi-runs", pv_runs)       # merge path: new rows into the older record
+    assert done.returncode == 0 and "Traceback" not in done.stderr, done.stderr
+    rows = read_csv(out / "run_cost.csv")
+    assert "s_per_step_per_mcell" in rows[0]
+    assert {r["kind"] for r in rows} == {"pv", "iea", "olaf"}            # nothing of the earlier record was lost
+
+
+def test_an_earlier_record_without_an_identity_column_is_an_error_and_is_kept(tmp_path):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, pv_runs = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    rewrite_record_without(out / "run_cost.csv", "run")
+    before = (out / "run_cost.csv").read_bytes()
+    done = cost_command(tmp_path, out, "--phasevi-runs", pv_runs)
+    assert done.returncode == 2 and "Traceback" not in done.stderr, done.stderr
+    assert "'run'" in done.stderr and "run_cost.csv" in done.stderr
+    assert (out / "run_cost.csv").read_bytes() == before
+
+
+@pytest.mark.parametrize("option", ["--olaf-log", "--iea-runs"])
+def test_a_rotor_key_given_twice_to_a_log_option_is_an_error(tmp_path, option):
+    """T27 (L34): two runs of one rotor would collapse to one record row; the option refuses a repeated key."""
+    build(tmp_path)
+    out = tmp_path / "out"
+    done = cost_command(tmp_path, out, option, f"iea15={tmp_path / 'a'}", option, f"iea15={tmp_path / 'b'}")
+    assert done.returncode == 2 and "Traceback" not in done.stderr, done.stderr
+    assert f"{option}: rotor key 'iea15' given twice" in done.stderr
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("umask", [0o002, 0o077])
+def test_the_cost_record_mode_follows_the_umask(tmp_path, umask):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, _ = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    cmd = [sys.executable, str(TOOL), "--phasevi-dir", str(tmp_path / "pv"), "--iea-dir", str(tmp_path / "iea"), "--out", str(out),
+           "--tables-only"] + [str(a) for a in args]
+    assert subprocess.run(cmd, capture_output=True, text=True, umask=umask).returncode == 0
+    assert stat.S_IMODE((out / "run_cost.csv").stat().st_mode) == 0o666 & ~umask
 
 
 def test_without_any_record_and_no_log_found_no_empty_record_is_written(tmp_path):
