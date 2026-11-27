@@ -4,40 +4,42 @@
 > was moved out of it: the model-version history (v1.0 to v1.4), the history of the actuator surface element, the levers
 > examined and not adopted, the list of implementation deviations (status "to be fixed or quantified"), the full
 > formulation-comparison table and the provenance pointers (decision records under `odd/tasks/`, log entries `L<n>`, commit
-> hashes, `file:line` code pointers). Reference keys are defined in [references.md](references.md).
+> hashes, class and function names of the code). Reference keys are defined in [references.md](references.md).
 
 ## A.1 Provenance of the statements of Section 1
 
-`code:` pointers are `file:line` in this worktree (sources under `turbinesFoam/src/fvOptions/`; `ALE` = `actuatorLineElement.C`,
-`ALS` = `actuatorLineSource.C`, `AFT` = `axialFlowTurbineALSource.C`, `ASE` = `actuatorSurfaceElement.C`); `evidence:` pointers are
-`odd/tasks/*.md` records or `CHANGELOG.md` sections. Records are cited as `<file>.md` (all under `odd/tasks/`).
+`code:` pointers are class and function names under `turbinesFoam/src/fvOptions/` (`actuatorLineElement`, `actuatorLineSource`,
+`axialFlowTurbineALSource` and `actuatorSurfaceElement` in `actuatorLineSource/`, `axialFlowTurbineALSource/`; `profileData` in
+`actuatorLineSource/actuatorLineElement/profileData/`), checked at commit `c542af8`, the last commit that changed `turbinesFoam/src`; they
+do not carry line numbers because those move with every edit. `evidence:` pointers are `odd/tasks/*.md` records or `CHANGELOG.md`
+sections. Records are cited as `<file>.md` (all under `odd/tasks/`).
 
 | Section 1 statement | code | evidence / data |
 | --- | --- | --- |
-| §1.1 production definition: Model Definition v1.4, adopted 2026-11-11 | `turbinesFoam/validation/phaseVI/config/model-definition.yaml` | `validation-model-definition-v1-4-record.md` |
-| scope: asm-mesh discarded by owner decision, 2026-11-24 | — | `validation-report.md` L1 (spec S6); `asm-mesh-power-deficit.md` |
-| §1.3.1 force sign ("forceField is opposite forceVector"); source term `eqn += forceField_` | `ALE:736-760` (`applyForceField`); `ALS:1108` | — |
-| §1.3.2 kernel, projection radius `projectionRadius`; conservation of the integral | `ALE:736-760` | `p1-1-conservation-tests.md` |
-| §1.3.3 algorithm of a time step | `AFT:1440-1535` (steps A–C and sums); `ALE:1155-1300` (D–F); `ALE:736-760` (G) | explicit lag of rotor-level corrections: register item I16, `model-improvements-register.md` |
-| §1.3.4 rotor kinematics, torque, coefficients | `AFT:1364-1440`; `AFT:1517-1528`; element CSV `ALE:1089-1135` | — |
-| §1.4.1 blade discretisation, chord mount | `ALS:394-590` (`createElements`); renderer `turbinesFoam/validation/phaseVI/tools/element_data.py`; `case/system/fvOptions.ALM` | equispaced layout: Model Definition v1.1, `p1-5-equispaced-blade.md`; pitch reference: v1.3 record |
-| §1.4.2 point sampling (`velocitySampleRadius <= 0`) and ring branch; span-component removal; `w_corr` addition | `ALE:767-860` (ring `:809-855`); `ALE:1181-1185`; `ALE:1188` | ring variant `ring-sampling`, register items I4, I17 (`model-improvements-register.md`) |
-| §1.4.3 α, Re, geometric angle, flow-curvature corrections | `ALE:1191-1198`, `:1199-1207`, `:676-715` | — |
-| §1.4.4 polar lookup; Reynolds rescaling | `profileData.C:630-650`; `profileData.C:690-745` (`updateRe`); `turbinesFoam/validation/phaseVI/tools/generate_case.py:926-933` (cylinder placeholder) | lift-side effect: `quantifyPolarReScaling.py`; polar file `data/polars/S809_OSU_Re1M_total.dat` |
-| §1.4.5 sectional force; order inside `calculateForce` | `ALE:1155-1300` | — |
-| §1.4.6 width ε (ALM) | `ALE:596-674` (`calcProjectionEpsilon`); stored `projectionEpsilon_` at `ALE:670` | coarse mesh ε = 0.63 m: `validation-model-definition.md` |
-| §1.5.2 Dag–Sørensen correction | `AFT:900-1285` (`calcTipCorrection`); circulation `:958-975`; width `:971-973`; Γ smoothing `:983-1020`; wake geometry `:931-940`, `:1133`; axial-flow guard `:918-925`; entry `ALE:1188` | offline replay `tip-model-analysis.md` T7/L6, commit `fd3150d` |
-| §1.5.3 near-tip correction $F_{Cl}$ | closed form `ALS:55-85`, `:442-454`; table read `ALS:190-215`; use `ALE:1271-1278` | table `validation/phaseVI/data/near-tip-functions/trigaux2024_tableC.csv`, `PROVENANCE.md`; "Full mode double counts": `tip-model-analysis.md` L10; record `validation-model-definition-v1-4-record.md` |
-| §1.5.4 Glauert/Prandtl, Shen tip loss; coordinate $r^*$ | `AFT:746-870`; `rootDistance` at `ALS:565` | Shen constants rejected: register I10; refit forbidden: I9 |
-| §1.5.5 root treatment | `AFT:801-846`; abort without `hubRadius` `:821-835` | correction made before the Phase VI freeze, commit `4c49dc3`, `validation-model-definition.md`; "Not levers": `model-improvements-register.md` |
-| §1.4.7 corrections not in the definition | rotational augmentation `ALE:331-595` | `alm-correction-flags.md` L7; register I7, I8; variants `checkModelDefinition.py --variant`, `config/model-variants.yaml` |
-| §1.4.8 hub, nacelle, tower | `AFT:590-676` (`createTower`); `nacelleSurface/` | `turbinesFoam/validation/phaseVI/README.md` (validation limits); `turbinesFoam/validation/iea15mw/README.md`; `nacelle-onoff-study.md` |
-| §1.6 actuator surface element | `ASE` (whole file): sampling `:53-60`, `:374-452`; deposition `:268-372`; width `:161-207`, stored `:203` | equivalence guard `turbinesFoam/tests/test_asm_alm_equivalence.py`, `v13-adoption-asm.md` L33 |
-| §1.6.4 chordwise pressure shape (opt-in) | `ASE:63-150`, `:209-250`; class `chordwisePressureTable` | `asm-chordwise-pressure.md` L12, L15–L17; status in `turbinesFoam/validation/phaseVI/README.md`, "Validation status (v1.4)" |
-| §1.8 limits 3 (no refresh of the effective tip distance; axial-flow guard) | `ALS:394-402`; `AFT:918-925` | root: `tip-model-analysis.md` S4 |
-| Table 1.1 values | `config/model-definition.yaml`, checked for every quoted run by `checkModelDefinition.py` | `validation-model-definition.md` R5; `validation-model-definition-v1-3-record.md`; IEA generator `turbinesFoam/validation/iea15mw/tools/generate_case.py` (`DEFAULT_MESH_FACTOR`, `DEFAULT_VELOCITY_SAMPLE_RADIUS`, `--near-tip-correction`) |
-| Table 1.1 IEA column: ring sampling `velocitySampleRadius 3.3`, `nVelocitySamples 16` | `ALE` ring branch (radius = `velocitySampleRadius` × `calcProjectionEpsilon()`); rendered in `iea15mw-l2-ds/system/fvOptions` and `iea15mw-screen-m3-l2/system/fvOptions` | generator comment: ring radius $3.3\,\epsilon$ after [Zormpa2024] ($r_s/r_g=1.1$, $r_g=3\epsilon$); report Section 3, §3.2 and App. C |
-| §1.5.3 IEA-15: $F_{Cl}$ acts on the outer 3.6 % of $R$ only (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); option `--near-tip-correction` of the IEA generator | — | `validation-report.md` L9; generator commit `117c60f`; runs Slurm 11758945 (ALM) and 11758818 (ASM), results §3.7.2 |
+| §1.2 production definition: Model Definition v1.4, adopted 2026-11-11 | `config/model-definition.yaml` (`turbinesFoam/validation/phaseVI/config/`) | `validation-model-definition-v1-4-record.md` |
+| scope: asm-mesh discarded as a scope decision, 2026-11-24 | — | `validation-report.md` L1 (spec S6); `asm-mesh-power-deficit.md` |
+| §1.3.1 force sign ("forceField is opposite forceVector"); source term `eqn += forceField_` | `actuatorLineElement::applyForceField`; `actuatorLineSource::addSup` | — |
+| §1.3.2 kernel, projection radius `projectionRadius`; conservation of the integral | `actuatorLineElement::applyForceField` (member `projectionRadius`) | `p1-1-conservation-tests.md` |
+| §1.3.3 algorithm of a time step | `axialFlowTurbineALSource::addSup` (steps A–C and the sums); `actuatorLineElement::calculateForce` (D–F); `actuatorLineElement::applyForceField` (G) | explicit lag of rotor-level corrections: register item I16, `model-improvements-register.md` |
+| §1.3.4 rotor kinematics, torque, coefficients | `axialFlowTurbineALSource::rotate`, `rotateBladesAndHub`, `addSup` (torque and thrust sums); `actuatorLineElement::writePerf` and the `*RefCoefficient` functions (element CSV) | — |
+| §1.4.1 blade discretisation, chord mount | `actuatorLineSource::createElements`; renderer `turbinesFoam/validation/phaseVI/tools/element_data.py`; `case/system/fvOptions.ALM` | equispaced layout: Model Definition v1.1, `p1-5-equispaced-blade.md`; pitch reference: v1.3 record |
+| §1.4.2 point sampling (`velocitySampleRadius <= 0`) and ring branch; span-component removal; `w_corr` addition | `actuatorLineElement::calculateInflowVelocity` (point branch and ring branch); `actuatorLineElement::calculateForce` (span-component removal, `w_corr` addition) | ring variant `ring-sampling`, register items I4, I17 (`model-improvements-register.md`) |
+| §1.4.3 α, Re, geometric angle, flow-curvature corrections | `actuatorLineElement::calculateForce`; `actuatorLineElement::correctFlowCurvature` | — |
+| §1.4.4 polar lookup; Reynolds rescaling | `profileData::dragCoefficient`, `profileData::updateRe`; `turbinesFoam/validation/phaseVI/tools/generate_case.py` (cylinder placeholder) | lift-side effect: `quantifyPolarReScaling.py`; polar file `data/polars/S809_OSU_Re1M_total.dat` |
+| §1.4.5 sectional force; order inside `calculateForce` | `actuatorLineElement::calculateForce` | — |
+| §1.4.6 width ε (ALM) | `actuatorLineElement::calcProjectionEpsilon` (stored member `projectionEpsilon_`) | coarse mesh ε = 0.63 m: `validation-model-definition.md` |
+| §1.5.2 Dag–Sørensen correction | `axialFlowTurbineALSource::calcTipCorrection` (circulation from the stored element state, element width for `epsilon 0`, smoothing of Γ, wake geometry, axial-flow guard); applied in `actuatorLineElement::calculateForce` through `inducedVelocityCorrection` | offline replay `tip-model-analysis.md` T7/L6, commit `fd3150d` |
+| §1.5.3 near-tip correction $F_{Cl}$ | closed form and table reader at the top of `actuatorLineSource.C` (comment "closed form of Trigaux thesis eq. 3.31"); per-element value set in `actuatorLineSource::createElements`; applied in `actuatorLineElement::calculateForce` | table `validation/phaseVI/data/near-tip-functions/trigaux2024_tableC.csv`, `PROVENANCE.md`; "Full mode double counts": `tip-model-analysis.md` L10; record `validation-model-definition-v1-4-record.md` |
+| §1.5.4 Glauert/Prandtl, Shen tip loss; coordinate $r^*$ | `axialFlowTurbineALSource::calcEndEffects`; `rootDistance` set in `actuatorLineSource::createElements` | Shen constants rejected: register I10; refit forbidden: I9 |
+| §1.5.5 root treatment | `axialFlowTurbineALSource::calcEndEffects` (hub loss; aborts without `hubRadius`) | correction made before the Phase VI freeze, commit `4c49dc3`, `validation-model-definition.md`; "Not levers": `model-improvements-register.md` |
+| §1.4.7 corrections not in the definition | `actuatorLineElement::correctRotationalAugmentation`, `correctChaviaropoulosHansenRotationalAugmentation`, `correctLindenburgRotationalAugmentation` | `alm-correction-flags.md` L7; register I7, I8; variants `checkModelDefinition.py --variant`, `config/model-variants.yaml` |
+| §1.4.8 hub, nacelle, tower | `axialFlowTurbineALSource::createTower`, `createNacelle`; `nacelleSurface/` | `turbinesFoam/validation/phaseVI/README.md` (validation limits); `turbinesFoam/validation/iea15mw/README.md`; `nacelle-onoff-study.md` |
+| §1.6 actuator surface element | `actuatorSurfaceElement`: `chordPoint`, `calculateInflowVelocity` (chord-strip sampling), `applyForceField` (deposition), `calcProjectionEpsilon` (stored width) | equivalence guard `turbinesFoam/tests/test_asm_alm_equivalence.py`, `v13-adoption-asm.md` L33 |
+| §1.6.4 chordwise pressure shape (opt-in) | `actuatorSurfaceElement::readChordwisePressure`, `createChordwiseFile`, `sampleShiftFraction`, `shapedStripForces`; class `chordwisePressureTable` | `asm-chordwise-pressure.md` L12, L15–L17; status in `turbinesFoam/validation/phaseVI/README.md`, "Validation status (v1.4)" |
+| §1.8 limits 3 (no refresh of the effective tip distance; axial-flow guard) | `actuatorLineSource::createElements` (tip distance evaluated once); `axialFlowTurbineALSource::calcTipCorrection` (axial-flow guard) | root: `tip-model-analysis.md` S4 |
+| Table 1.2 values | `config/model-definition.yaml`, checked for every quoted run by `checkModelDefinition.py` | `validation-model-definition.md` R5; `validation-model-definition-v1-3-record.md`; IEA generator `turbinesFoam/validation/iea15mw/tools/generate_case.py` (`DEFAULT_MESH_FACTOR`, `DEFAULT_VELOCITY_SAMPLE_RADIUS`, `--near-tip-correction`) |
+| Table 1.3 ring sampling (IEA runs) `velocitySampleRadius 3.3`, `nVelocitySamples 16` | `actuatorLineElement::calculateInflowVelocity` ring branch (radius = `velocitySampleRadius` × `calcProjectionEpsilon()`); rendered in `iea15mw-l2-ds/system/fvOptions` and `iea15mw-screen-m3-l2/system/fvOptions` | generator comment: ring radius $3.3\,\epsilon$ after [Zormpa2024] ($r_s/r_g=1.1$, $r_g=3\epsilon$); report Section 3, §3.2 and App. C |
+| §1.5.3 IEA-15: $F_{Cl}$ acts on the outer 3.6 % of $R$ only (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); option `--near-tip-correction` of the IEA generator | — | `validation-report.md` L9; generator commit `117c60f`; results §3.7 |
 
 ## A.2 Model-version history (v1.0 to v1.4)
 
@@ -57,7 +59,7 @@ Repository-level records of the same changes: `CHANGELOG.md` sections "Phase VI:
 
 **Reading of the chain.** (i) The mollification deficit and the virtual-camber deficit are two different effects; the Glauert factor, a BEM construct, under-loads the Phase VI tip where the Dag–Sørensen correction over-loads it, and each is replaced by a physically derived correction rather than by a calibrated one. (ii) The geometry fix of v1.3 (pitch reference), not a polar or tip-model change, removed most of the speed dependence of the error. (iii) With the Dag–Sørensen correction on, the remaining tip over-load is shared by every lifting-line-class model run with the same polar, which is what motivated $F_{Cl}$. The numerical evolution of the errors across these versions, from the retained data, is in App. B. Raw run directories of the older versions were largely removed in the 2026-11-17 disk clean-up; any dataset that is no longer available is stated as such in App. B.
 
-**Model-selection history (referee comment M1).** The definition was iterated v1.0 → v1.4 against the same Phase VI S and H data: the v1.2 pressure-drag polar was adopted because it gave the best H 7 m/s power; the pitch-reference fix, the polar change, the Dag–Sørensen tip and $F_{Cl}$ were each introduced after their effect on the S5–S10 and H7 cases had been read. $F_{Cl}$ is "not fitted" in the sense that its coefficients are the published table; its adoption was nevertheless motivated by the tip over-load seen in this data set. Section 1 and Section 2 therefore speak of consistency with the measurements after an a-posteriori configuration choice, not of a blind prediction; hold-out sets are the Phase VI pitch sequences I/T/U/J, yaw, and the IEA cases.
+**Model-selection history.** The definition was iterated v1.0 → v1.4 against the same Phase VI S and H data: the v1.2 pressure-drag polar was adopted because it gave the best H 7 m/s power; the pitch-reference fix, the polar change, the Dag–Sørensen tip and $F_{Cl}$ were each introduced after their effect on the S5–S10 and H7 cases had been read. $F_{Cl}$ is "not fitted" in the sense that its coefficients are the published table; its adoption was nevertheless motivated by the tip over-load seen in this data set. Section 1 and Section 2 therefore speak of consistency with the measurements after an a-posteriori configuration choice, not of a blind prediction; hold-out sets are the Phase VI pitch sequences I/T/U/J, yaw, and the IEA cases.
 
 ## A.3 Actuator surface element history
 
@@ -83,7 +85,7 @@ Repository-level records of the same changes: `CHANGELOG.md` sections "Phase VI:
 
 ## A.6 Full formulation comparison (ALM, ASM, AeroDyn BEM, OLAF, SOWFA)
 
-The body (Table 1.3) reduces this table to eight rows and merges ALM and ASM; the rows "cost" and "coupling" are given here only.
+The body (Table 1.9) reduces this table to eight rows and merges ALM and ASM; the rows "cost" and "coupling" are given here only.
 
 | aspect | turbinesFoam ALM (production definition) | turbinesFoam ASM | AeroDyn BEM | OLAF | SOWFA ALM |
 | --- | --- | --- | --- | --- | --- |
@@ -107,7 +109,7 @@ OpenFAST option table used for the Phase VI reference runs (`turbinesFoam/valida
 
 **Reynolds rescaling of the drag polar: worked factors.** With $f(Re)=(\ln Re-0.407)^{-2.64}$ the drag factor $f(Re)/f(Re_{ref})$ evaluates to 1.017 at $Re=0.92\times10^6$, 0.950 at $1.3\times10^6$ and 0.875 at $2\times10^6$ for the Phase VI declared $Re_{ref}=10^6$, and to 0.810 at $Re=10^7$ for the IEA polars declared at $3\times10^6$ (formula evaluation, not a run result). Whether the rescaling improves or worsens the loads has not been quantified; the lift-side effect is in `quantifyPolarReScaling.py`.
 
-**Dag–Sørensen ingredients with code locations.** Circulation from the stored element state, `AFT:958-975`; width `epsilon 0` → element's own $\epsilon_e$, `AFT:971-973`; Gaussian smoothing of $\Gamma$ along the blade before differencing, `AFT:983-1020`; helix pitch $r\tan\phi$, $n_{seg}=\text{wakeTurns}\cdot360/\text{step}=360$ segments, sweep sign `AFT:931-940`, `:1133` (sign fixed empirically against a test); entry into the inflow `ALE:1188`; axial-flow guard `AFT:918-925`. The offline replay of the solver correction with a switch for each deviation reproduces the solver's own diagnostic and shows that the code's deviations do not explain the tip residual (`tip-model-analysis.md` T7/L6, commit `fd3150d`).
+**Dag–Sørensen ingredients with code locations.** All inside `axialFlowTurbineALSource::calcTipCorrection`: circulation from the stored element state; width `epsilon 0` → element's own $\epsilon_e$; Gaussian smoothing of $\Gamma$ along the blade before differencing; helix pitch $r\tan\phi$, $n_{seg}=\text{wakeTurns}\cdot360/\text{step}=360$ segments and the sweep sign (fixed empirically against a test); axial-flow guard. The correction enters the inflow in `actuatorLineElement::calculateForce` through `inducedVelocityCorrection`. The offline replay of the solver correction with a switch for each deviation reproduces the solver's own diagnostic and shows that the code's deviations do not explain the tip residual (`tip-model-analysis.md` T7/L6, commit `fd3150d`).
 
 **Chordwise-pressure opt-in: guards and sample shift.** The table holds $C_p^{upper}(x/c)$, $C_p^{lower}(x/c)$ per $\alpha$ (and per $Re$) from a 2-D viscous–inviscid solver and the airfoil coordinates, never from the Phase VI taps. Strip weights are the exact fractions of $\int\Delta C_p$ in each strip, interpolated linearly in $\alpha$ and $\ln Re$; the last strip carries the remainder so that the strips sum to the element force to round-off. Guards (angle of attack outside the table range or a gap larger than 1$^\circ$ between table rows, total $|\int\Delta C_p|<0.1$, non-finite values) fall back to the uniform split, counted by reason. An optional `sampleShift` moves the sampling points by $(x_c-\tfrac12)c$, with $x_c=\sum_k w_k(k+\tfrac12)/N$, because a deposited shape without the shift lowers the sampled angle of attack (the force centroid moves from $0.5c$ towards $0.3c$ while the sampling centroid stays at $0.5c$; `asm-chordwise-pressure.md` L12, L15–L17). The default is bitwise unchanged.
 

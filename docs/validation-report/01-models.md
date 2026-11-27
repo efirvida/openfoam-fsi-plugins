@@ -2,19 +2,19 @@
 
 **Question and answer.** *What physical model of the rotor does the flow solver carry, and how is it configured for the cases of
 Sections 2 and 3?* The rotor is replaced by a body force in the momentum equation: each blade element returns a sectional force
-from a tabulated two-dimensional polar evaluated at the CFD velocity at the element, and the force is spread over the grid with a
-Gaussian of width $\epsilon$ (actuator line model, ALM), or over five chordwise strips (actuator surface model, ASM). The
-**production definition** adds two derived (un-fitted) tip corrections, Dag–Sørensen and Trigaux $F_{Cl}$, and the Prandtl hub
-loss at the root; it is summarised in Table 1.2 together with the configuration of the IEA runs. This section describes the
-physics and the numerics as implemented in this repository; it contains no results. Every number that depends on a run is in
-Section 2 (NREL UAE Phase VI) or Section 3 (IEA 15 MW); only *inputs* of the model (constants, widths, table entries) appear here.
-The history of the definition, the implementation deviations, the full comparison table and the provenance of every statement
-(decision records, commits, code locations) are in App. A.
+from a two-dimensional polar evaluated at the CFD velocity at the element, and the force is spread over the grid with a Gaussian of
+width $\epsilon$ (actuator line model, ALM) or over five chordwise strips (actuator surface model, ASM). The **production
+definition** (Table 1.2) adds two derived tip corrections, Dag–Sørensen and Trigaux $F_{Cl}$, and the Prandtl hub loss at the root;
+the IEA runs differ from it in the points of Table 1.3. This section describes the physics and the numerics as implemented and
+contains no results: only *inputs* of the model (constants, widths, table entries) appear here. History, deviations from the cited
+formulations, the full comparison table and the provenance of every statement are in App. A.
 
-**Wording used throughout the report.** The production definition was fixed *after* comparing variants on the same Phase VI
-S and H data (App. A.2): the Phase VI results of Section 2 are consistency checks of an a-posteriori configuration choice, not
-blind predictions. What was not tuned is stated where it arises (§1.5.3); the hold-out sets are the Phase VI pitch sequences,
-yaw and the IEA cases.
+**Wording used throughout the report.** The *production definition* is the configuration of Table 1.2, with point velocity
+sampling and both tip corrections. It was fixed *after* comparing variants on the same Phase VI S and H data (App. A.2): the
+Phase VI results of Section 2 are consistency checks of an a-posteriori choice, not blind predictions. The IEA cases of
+§3.2–§3.6 use the *IEA configuration* (ring sampling, no near-tip correction); §3.7 runs the production definition on the IEA 3.4,
+15 and 22 MW rotors. What was not tuned is stated where it arises (§1.5.3). The hold-out sets, the Phase VI pitch sequences and
+yaw, have not been run.
 
 ---
 
@@ -50,43 +50,57 @@ University (source of the S809 polar); TSR tip-speed ratio $\lambda=\Omega R/U_\
 
 | name | OpenFOAM class | one-line description |
 | --- | --- | --- |
-| **ALM** | `actuatorLineElement` inside `actuatorLineSource` | one Gaussian-smeared body force per blade element, inflow sampled at one point (Phase VI) or on a ring around it (IEA runs) |
+| **ALM** | `actuatorLineElement` inside `actuatorLineSource` | one Gaussian-smeared body force per blade element, inflow sampled at one point (production definition) or on a ring around it (optional, Table 1.3) |
 | **ASM** | `actuatorSurfaceElement` (derived from `actuatorLineElement`) | the same element force spread over $N=5$ chordwise strips, chord-averaged inflow |
 
-A third representation (a force deposited on blade-surface nodes, "ASM+mesh") was investigated and discarded by owner decision; it
-is neither described nor evaluated in this report.
+A third representation (a force deposited on blade-surface nodes, "ASM+mesh") was investigated and discarded for this report; it is
+neither described nor evaluated here.
 
-**Table 1.2 — production configuration (Phase VI) and the configuration of the IEA runs.** The *production definition* is the
-Phase VI configuration; the *IEA configuration* is what the IEA-15 MW runs of Section 3 were actually rendered with. The IEA runs
-are **not** the production definition: they use ring sampling, no near-tip correction and, for the mesh series, an older
-library with the Glauert tip factor on.
+**Table 1.2 — production definition.** The configuration of the Phase VI runs of Section 2 and of the point-sampling cases of §3.7;
+Table 1.3 lists where the IEA runs differ.
 
-| knob | production definition (Phase VI) | IEA configuration (Section 3) | solver default | rationale / reference |
-| --- | --- | --- | --- | --- |
-| pitch reference | tip chord | AeroDyn blade table ($\text{pitch}=-(\text{twist}+\text{collective})$) | n/a (generator) | [Hand2001] p. 20 |
-| polar | S809 OSU $Re=10^6$, total drag | 50 station polars (AeroDyn tables), nominal $Re=3\times10^6$ | none | measured power includes skin friction |
-| lift $Re$ rescaling (`liftReCorrExp`) | 0 (lift not rescaled) | 0 (lift not rescaled) | 0.23 | §1.4.4 |
-| drag $Re$ rescaling | active (declared $Re=10^6$) | active (declared $Re=3\times10^6$) | active if $Re$ declared | §1.4.4 |
-| velocity sampling | point at the element | **ring sampling**: radius $3.3\,\epsilon$, 16 points, ALM only (the ASM always uses chord strips) | point | §1.4.2; [Zormpa2024] |
-| ALM width | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | same formula, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
-| ASM width / strips | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | same, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
-| $\epsilon/c$ | 0.9 inboard to 1.65 at the tip (§1.4.6) | $\epsilon\approx2\,h\approx3.7$ m against a tip chord of 0.5 m: $\epsilon/c\approx7.5$ at the tip chord (0.65 at the maximum chord, 1.57 at $r/R=0.88$; Table 3.2) | — | §1.4.6 |
-| Glauert tip factor | off | off in the D&S arm; **on** in the mesh-screening runs | on | §1.5.4 |
-| root (hub) loss | on, `hubRadius 0.5083` | on, `hubRadius 3.97` | off | §1.5.5 |
-| Dag–Sørensen tip correction | on: 2 turns, 2$^\circ$ steps, $\epsilon=0$ (element's own) | on in the D&S arm (neutral baseline: off) | off | [DagSorensen2020] |
-| near-tip $F_{Cl}$ (Trigaux, 3-D, $\sigma=c/4$) | on ($F_{Cl}$ only) | **off** in §3.1–3.6; **on** in the production-definition cases of §3.7.2 | off | [Trigaux2024Thesis] |
-| rotational augmentation, dynamic stall, added mass | off | off (one A/B run with RA) | off | §1.4.7 |
-| blade layout | equispaced, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elements per blade, about 0.8 m spacing | n/a | [Jha2014] Eq. 9 |
-| tower, nacelle | none | tower as actuator line; nacelle optional | n/a | §1.4.8 |
+| knob | production definition | solver default | rationale / reference |
+| --- | --- | --- | --- |
+| pitch reference | tip chord | n/a (generator) | [Hand2001] p. 20 |
+| polar | S809 OSU $Re=10^6$, total drag | none | measured power includes skin friction |
+| lift $Re$ rescaling (`liftReCorrExp`) | 0 (lift not rescaled) | 0.23 | §1.4.4 |
+| drag $Re$ rescaling | active (declared $Re=10^6$) | active if $Re$ declared | §1.4.4 |
+| velocity sampling | point at the element | point | §1.4.2; [Zormpa2024] |
+| ALM width | $\max(2m_f\sqrt[3]{V},c/4,C_dc/2)$, $m_f=1$ | $m_f=2$ | [Troldborg2008], [Jha2014] |
+| ASM width / strips | $2m_f\sqrt[3]{V}$, $m_f=1$; $N=5$ | $m_f=2$; $N=5$ | [Massie2019] |
+| $\epsilon/c$ | <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> inboard to <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> at the tip (Table 1.5) | — | §1.4.6 |
+| Glauert tip factor | off | on | §1.5.4 |
+| root (hub) loss | on, `hubRadius 0.5083` | off | §1.5.5 |
+| Dag–Sørensen tip correction | on: 2 turns, 2$^\circ$ steps, $\epsilon=0$ (element's own) | off | [DagSorensen2020] |
+| near-tip $F_{Cl}$ (Trigaux, 3-D, $\sigma=c/4$) | on ($F_{Cl}$ only) | off | [Trigaux2024Thesis] |
+| rotational augmentation, dynamic stall, added mass | off | off | §1.4.7 |
+| blade layout | equispaced, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | n/a | [Jha2014] Eq. 9 |
+| tower, nacelle | none | n/a | §1.4.8 |
 
-**Table 1.3 — version labels.** Version labels of the earlier definitions appear in Appendix A only; the table below is the one
+**Table 1.3 — where the IEA runs differ from the production definition.** Everything not listed is as in Table 1.2. The *ring
+cases* are the ALM with ring sampling; the *point cases* are the production definition on the IEA rotors (§3.7).
+
+| knob | production definition | IEA runs | used in |
+| --- | --- | --- | --- |
+| pitch reference | tip chord | AeroDyn blade table ($\text{pitch}=-(\text{twist}+\text{collective})$) | all IEA runs |
+| polar | S809 OSU $Re=10^6$, total drag | station polars of the AeroDyn tables, nominal $Re=3\times10^6$ (declared for the drag rescaling) | all IEA runs |
+| velocity sampling | point | ring: radius $3.3\,\epsilon$, <!-- BEGIN value:iea/configuration/iea/sampling_points|d -->16<!-- END value:iea/configuration/iea/sampling_points|d --> points, ALM only (the ASM always uses chord strips) | §3.2–§3.6 and the ring cases of §3.7 |
+| $\epsilon/c$ | <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> to <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> | $\epsilon=2h$; <!-- BEGIN value:overview/scaling/iea15/eps_over_c_min|.2f -->0.68<!-- END value:overview/scaling/iea15/eps_over_c_min|.2f --> to <!-- BEGIN value:overview/scaling/iea15/eps_over_c_max|.2f -->1.82<!-- END value:overview/scaling/iea15/eps_over_c_max|.2f --> over r/R 0.30–0.95 and <!-- BEGIN value:overview/scaling/iea15/eps_over_c_tip|.1f -->7.5<!-- END value:overview/scaling/iea15/eps_over_c_tip|.1f --> at the tip chord (15 MW; Table 1.5) | all IEA runs |
+| Glauert tip factor | off | **on** in the mesh-screening runs (earlier library) | §3.3 |
+| root (hub) loss | `hubRadius 0.5083` | `hubRadius` of the rotor (3.97 m for the 15 MW rotor) | all IEA runs |
+| near-tip $F_{Cl}$ | on | **off** | §3.2–§3.6 (on in every case of §3.7) |
+| time step | 1 ms, 835 steps per revolution | <!-- BEGIN value:iea/configuration/iea/dt_rule|.2f -->0.95<!-- END value:iea/configuration/iea/dt_rule|.2f --> cell per tip step (the IEA rule), <!-- BEGIN value:iea/configuration/iea/steps_per_rev|d -->427<!-- END value:iea/configuration/iea/steps_per_rev|d --> steps per revolution at 15 MW | all IEA runs |
+| blade layout | equispaced, $\Delta s=\min(0.05\,\mathrm{m},h/2)$ | 147 elements per blade, about 0.8 m spacing (15 MW) | all IEA runs |
+| tower, nacelle | none | tower as actuator line; nacelle optional | all IEA runs (nacelle: §3.5) |
+
+**Table 1.4 — version labels.** Version labels of the earlier definitions appear in Appendix A only; the table below is the one
 place in the body where they are mapped to the production definition.
 
 | label | what distinguishes it from the next | used for |
 | --- | --- | --- |
 | v1.0 / v1.1 | declared D&S + ring sampling; the Phase VI runs actually used Glauert tip + point sampling | not used for results |
 | v1.2 | Glauert tip on, pressure-drag polar, 3° pitch added at the zero-twist station | Section 2 version evolution |
-| v1.3 | D&S on, Glauert tip off, total-drag polar, pitch reference at the tip chord | Section 2 version evolution; the IEA D&S arm has this tip treatment, with ring sampling (Table 1.2) |
+| v1.3 | D&S on, Glauert tip off, total-drag polar, pitch reference at the tip chord | Section 2 version evolution; the IEA D&S arm has this tip treatment, with ring sampling (Table 1.3) |
 | **v1.4 = production definition** | v1.3 + near-tip $F_{Cl}$ | Section 2 headline results |
 
 ---
@@ -192,14 +206,15 @@ $$
 
 and the rotor-level induction correction of §1.5.2 is added ($\mathbf{U}_{\infty,e}=\mathbf{U}_s'+\mathbf{w}_{corr}$).
 
-**Ring sampling in the IEA runs (caveat).** The code also offers a ring of `nVelocitySamples` points on a circle of radius
-`velocitySampleRadius` $\times\,\epsilon$ in the chord-normal plane, the velocity being the mean over the ring. The IEA-15 MW runs of
-Section 3 were rendered with this branch (radius $3.3\,\epsilon$, 16 points; the radius is in units of the projection width, so
-several metres to about ten metres on the IEA meshes, i.e. a sample outside the force Gaussian after [Zormpa2024]); the Phase VI runs
-use point sampling. The ring applies to the ALM only; the ASM samples on chord strips (§1.6). The two sampling definitions are not
-interchangeable: the IEA results are therefore **not** results of the production definition, which is why the report speaks of the
-"IEA configuration" (Table 1.2). Other integral or Lagrangian sampling approaches exist ([Churchfield2017], [Xie2021],
-[Muscari2024], [Zormpa2024]) and are not implemented.
+**Ring sampling (optional).** The code also offers a ring of `nVelocitySamples` points on a circle of radius
+`velocitySampleRadius` $\times\,\epsilon$ in the chord-normal plane, the velocity being the mean over the ring. The IEA runs of
+§3.2–§3.6 and the ring cases of §3.7 use it (radius $3.3\,\epsilon$, <!-- BEGIN value:iea/configuration/iea/sampling_points|d -->16<!-- END value:iea/configuration/iea/sampling_points|d --> points). The radius is
+in units of the projection width, so it is <!-- BEGIN value:overview/scaling/iea34/ring_radius_m|.1f -->6.7<!-- END value:overview/scaling/iea34/ring_radius_m|.1f -->, <!-- BEGIN value:overview/scaling/iea15/ring_radius_m|.1f -->12.3<!-- END value:overview/scaling/iea15/ring_radius_m|.1f --> and
+<!-- BEGIN value:overview/scaling/iea22/ring_radius_m|.1f -->14.9<!-- END value:overview/scaling/iea22/ring_radius_m|.1f --> m on the 3.4, 15 and 22 MW meshes: a sample well outside the force Gaussian, after
+[Zormpa2024]. The production definition uses point sampling. The ring applies to the ALM only; the ASM samples on chord strips
+(§1.6). The two sampling definitions are not interchangeable, which is why the IEA results of §3.2–§3.6 are called the *IEA
+configuration* (Table 1.3) and why §3.7 reports both. Other integral or Lagrangian sampling approaches exist ([Churchfield2017],
+[Xie2021], [Muscari2024], [Zormpa2024]) and are not implemented.
 
 ### 1.4.3 Relative velocity and angle of attack
 
@@ -280,19 +295,44 @@ $$
 $m_f=2$ this is the $4\sqrt[3]{V}$ mesh branch of [Massie2019], with $m_f=1$ (production and IEA) it is $2\sqrt[3]{V}$, the same as the ALM mesh term.
 
 **Magnitude: $\epsilon/c\approx1$ to $1.65$.** On the production meshes **the mesh term is the active one** over the whole blade. On the
-Phase VI mesh (D/32, $h=0.314$ m, $\epsilon=2h=0.63$ m) the local chord runs from about 0.71 m inboard to 0.381 m at the tip, so
-$\epsilon/c$ is about **0.9 inboard and 1.65 at the tip**: the line is **1.2–2.3 cells** wide in chord. The guideline $\epsilon/c\ge0.25$
-is a lower bound only, and the optimal widths of [MartinezTossas2017] ($0.14$–$0.25\,c$) are four to twelve times smaller than the width
-the mesh imposes; reaching them would need a cell size of the order of $c/8$ (about 0.05 m at the tip), at which the chord and
-drag floors become active. At such widths a Gaussian cannot represent the chordwise structure, the mollified bound and trailed
-vortices induce less velocity at the element, and the tip load is over-predicted: this is the origin of the corrections in §1.5. On
-the IEA meshes $\epsilon$ is larger still compared with the tip chord (Table 1.2). $\epsilon$ is stored and read by the Dag–Sørensen
-correction on the next pass. The only $\epsilon$ study of the report (Section 2) is on an early definition and a few revolutions; it
-is the main numerical uncertainty of the model and is not repeated here.
+Phase VI mesh (D/32, $h=<!-- BEGIN value:overview/scaling/pv/h_m|.3f -->0.314<!-- END value:overview/scaling/pv/h_m|.3f -->$ m, $\epsilon=2h=<!-- BEGIN value:overview/scaling/pv/epsilon_m|.3f -->0.629<!-- END value:overview/scaling/pv/epsilon_m|.3f -->$ m) the local chord runs
+from about 0.71 m inboard to 0.381 m at the tip, so $\epsilon/c$ is **<!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> inboard and
+<!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> at the tip**: the line is <!-- BEGIN value:overview/scaling/pv/chord_cells_min|.1f -->1.2<!-- END value:overview/scaling/pv/chord_cells_min|.1f -->–<!-- BEGIN value:overview/scaling/pv/chord_cells_max|.1f -->2.3<!-- END value:overview/scaling/pv/chord_cells_max|.1f -->
+cells wide in chord. The IEA meshes use the same rule, $\epsilon=2h$ (Table 1.5, Fig. 1.2). Three consequences follow.
+
+1. The guideline $\epsilon/c\ge0.25$ is a lower bound only, and the optimal widths of [MartinezTossas2017] ($0.14$–$0.25\,c$) are four to
+   twelve times smaller than the width the mesh imposes; reaching them would need a cell size of the order of $c/8$ (about 0.05 m at
+   the Phase VI tip), at which the chord and drag floors become active.
+2. At such widths a Gaussian cannot represent the chordwise structure, the mollified bound and trailed vortices induce less velocity at
+   the element, and the tip load is over-predicted: this is the origin of the corrections in §1.5. On the IEA meshes $\epsilon$ is larger
+   still compared with the tip chord (<!-- BEGIN value:overview/scaling/iea15/eps_over_c_tip|.1f -->7.5<!-- END value:overview/scaling/iea15/eps_over_c_tip|.1f --> at the 15 MW tip chord).
+3. $\epsilon/h=2$ is below the $\epsilon/\Delta_{grid}\gtrsim4$ that [Jha2014] give together with $\epsilon/c=0.25$ (item 1). Meeting it on
+   these meshes would need $\epsilon\ge4h$, twice the widths of Table 1.5 and wider still against the chord. This report does not run it:
+   the only $\epsilon$ study (Section 2, an early definition, a few revolutions) is the main numerical uncertainty of the model.
+
+$\epsilon$ is stored and read by the Dag–Sørensen correction on the next pass.
+
+![Projection width against chord and cell size](figures/overview/fig_epsilon_resolution.png)
+
+*Figure 1.2. Left: $\epsilon/c$ along the blade; right: chord in cells, $c/h$, for the Phase VI rotor (markers: the five measurement stations) and the three IEA rotors, all with $\epsilon=2h$. Dashed: 1. Provenance: `figures/overview/`.*
+
+<!-- BEGIN table:scaling_regimes|Table 1.5 -->
+**Table 1.5. Projection width against the chord and the cell size (r/R 0.30 to 0.95; the last column is the tip chord of the blade table)**
+
+| case | h [m] | epsilon [m] | epsilon / h | epsilon / c | chord in cells | epsilon / c at the tip chord |
+|---|---|---|---|---|---|---|
+| Phase VI (production definition) | 0.314 | 0.629 | 2.0 | 0.88 to 1.65 | 1.21 to 2.26 | n/a |
+| IEA 3.4 MW | 1.009 | 2.018 | 2.0 | 0.48 to 1.45 | 1.38 to 4.19 | 10.1 |
+| IEA 15 MW | 1.870 | 3.740 | 2.0 | 0.68 to 1.82 | 1.10 to 2.93 | 7.5 |
+| IEA 22 MW | 2.253 | 4.506 | 2.0 | 0.67 to 2.58 | 0.78 to 3.00 | 11.3 |
+
+*Source: `figures/overview/scaling_regimes.csv`.*
+<!-- END table:scaling_regimes|Table 1.5 -->
+
 
 ### 1.4.7 Corrections implemented but not in the production definition
 
-**Table 1.4.**
+**Table 1.6.**
 
 | correction | switch | status | reason |
 | --- | --- | --- | --- |
@@ -356,7 +396,7 @@ The prescribed wake is, as in the paper, a set of helical trailed-vortex lines w
 shedding point, discretised in straight segments for two full revolutions at 2$^\circ$ steps ("quasi-steady" behaviour, since the pitch
 follows the local flow angle); the corrected inflow is then used for the angle of attack. Implementation:
 
-**Table 1.5 — Dag–Sørensen correction in turbinesFoam.**
+**Table 1.7 — Dag–Sørensen correction in turbinesFoam.**
 
 | ingredient | implementation | difference from the paper |
 | --- | --- | --- |
@@ -387,7 +427,7 @@ $$
 $$
 
 with the closed form $\ell\,\ln(c_2/c_1)/(c_2-c_1)$ per stretch of linearly varying chord. $F_{Cl}$ is read from the committed table
-(thesis App. C Table C.3, 3-D mollification, $\sigma=c/4$) by linear interpolation in $d/c$ and is zero beyond the last tabulated row
+(table C.3 of the appendix of [Trigaux2024Thesis], 3-D mollification, $\sigma=c/4$) by linear interpolation in $d/c$ and is zero beyond the last tabulated row
 (about $d/c=3.5$); it is evaluated **once at construction**, because the geometry of a rigid blade is static. At the Phase VI station
 $r/R=0.95$ the effective distance is $d/c\approx0.68$ and $F_{Cl}\approx0.18$; at $r/R=0.80$, $d/c\approx2.5$ and $F_{Cl}\approx0.03$.
 
@@ -395,24 +435,27 @@ $r/R=0.95$ the effective distance is $d/c\approx0.68$ and $F_{Cl}\approx0.18$; a
 full $F_l$ would double count it (an offline assessment found that the full mode over-corrects). The factor multiplies the polar lift
 before the end-effect factor and before the Dag–Sørensen circulation is formed, so the correction chain is consistent: $F_{Cl}$ lowers
 $C_l^{*}$, hence $\Gamma$, hence the wake strengths and $\mathbf{w}_{corr}$. **No coefficient is fitted to Phase VI** (the table is
-published), but the adoption of the correction was motivated by the tip over-load seen in the Phase VI data (§1.1, App. A.2). The
+published), but the adoption of the correction was motivated by the tip over-load seen in the Phase VI data (App. A.2). The
 value is independent of $\alpha$ (a fixed fraction of $C_l$ at each station), which is the reason why it is an extrapolation in stall
 (§1.8).
 
 **Applicability: $\sigma=c/4$ against $\epsilon/c\approx1$–$1.65$.** The table was derived with a mollification width $\sigma=c/4$ and
-is read at that width in production, whereas the width actually imposed by the mesh is $\epsilon/c\approx1$–$1.65$ (§1.4.6), i.e. four to
-six times the tabulated $\sigma$ (about three to five times if $\sigma$ and $\epsilon$ differ by the usual $\sqrt2$ of the Gaussian
-normalisation; the convention of $\sigma$ in the thesis was not re-verified here). Three points bear on how much this matters.
-(i) $F_{Cl}$ is the part of the correction that does *not* depend on the mollification: in the thesis it is the same, within a few
-thousandths, for $\sigma=c/4$, $c/2$ and $c$ and for the 2-D and 3-D kernels; in the six tabulated variants the spread at the two
-stations where it matters most ($d/c\approx0.68$ and $2.5$) is at most 0.004. (ii) The width-dependent part, $F_{\alpha_e}$, is not
-used; the mollification is handled by the Dag–Sørensen correction, which is expressed in the $\epsilon$ actually used by the kernel
-(`epsilon 0`). (iii) What the thesis did not test is the *joint* effect of a width above the largest tabulated one ($\sigma=c$) with a
-Dag–Sørensen correction on a tapered, twisted rotor blade at $\epsilon/c$ up to 1.65: this is an extrapolation of the table and of the
-double-counting argument, and the tip load of the production definition is consequently a consistency result, not a proof that the
-correction is right at this width. A study at finer tip $\epsilon$ (smaller cells at the tip) is the direct test and has not been run.
-On the IEA-15 blade the correction acts only on the outer 3.6 % of the radius (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); the
-corresponding runs are the production-definition cases of §3.7.2, where switching it on changes the IEA-15 rotor $C_P$ by −0.20 % and $C_T$ by −0.21 % (ALM, ring sampling).
+is read at that width in production, whereas the width the mesh imposes is $\epsilon/c\approx1$–$1.65$ (§1.4.6): four to six times the
+tabulated $\sigma$, or three to five times if $\sigma$ and $\epsilon$ differ by the usual $\sqrt2$ of the Gaussian normalisation (the
+convention of $\sigma$ in the thesis was not re-verified here). Three points bear on how much this matters.
+
+- *The part used does not depend on the width.* $F_{Cl}$ is the part of the correction that does not depend on the mollification: in
+  the thesis it is the same, within a few thousandths, for $\sigma=c/4$, $c/2$ and $c$ and for the 2-D and 3-D kernels; in the six
+  tabulated variants the spread at the two stations where it matters most ($d/c\approx0.68$ and $2.5$) is at most 0.004.
+- *The width-dependent part is not used.* $F_{\alpha_e}$ is left out; the mollification is handled by the Dag–Sørensen correction,
+  which is expressed in the $\epsilon$ actually used by the kernel (`epsilon 0`).
+- *The joint effect is untested.* The thesis did not test a width above the largest tabulated one ($\sigma=c$) together with a
+  Dag–Sørensen correction on a tapered, twisted rotor blade at $\epsilon/c$ up to 1.65. This is an extrapolation of the table and of the
+  double-counting argument, so the tip load of the production definition is a consistency result, not a proof that the correction is
+  right at this width. A study at finer tip $\epsilon$ (smaller cells at the tip) is the direct test and has not been run.
+
+On the IEA-15 blade the correction acts only on the outer 3.6 % of the radius (6 of 147 elements, $F_{Cl}=0.02$–$0.18$); its measured
+effect on rotor power and thrust is in §3.7.
 
 ### 1.5.4 Glauert/Prandtl and Shen tip loss (implemented, **off** in the production definition)
 
@@ -428,7 +471,7 @@ with $\phi=\operatorname{atan2}(\mathbf{U}_{rel}\!\cdot\hat{\mathbf{a}},\,-\hat{
 plane. `endEffectsModel Shen` multiplies the Prandtl exponent by $g=\exp[-c_1(B\lambda-c_2)]+0.1$ with $c_1=0.125$, $c_2=21$, from
 [Shen2005] Eq. 26 ("a simple curve fit shows that $c_1\approx0.125$ and $c_2=21$"; fitted there to NREL and WG 500 data). These factors
 multiply **lift only**, and their normalised coordinate $r^*$ in the code is the **blade-arc fraction from the root**, not $r/R$; the two
-coincide only for vanishing hub radius (App. A.5). An earlier Phase VI definition used Glauert with the tip factor on (Table 1.3); the
+coincide only for vanishing hub radius (App. A.5). An earlier Phase VI definition used Glauert with the tip factor on (Table 1.4); the
 production definition switches it off together with the introduction of the Dag–Sørensen correction, because the two address the
 same missing induction and the tip factor under-loads where the correction over-loads (App. A.2). Using the Shen constants on the
 Phase VI rotor was tested offline and rejected, and a refitted $c_2$ is excluded by the project rule against fitted coefficients.
@@ -503,7 +546,7 @@ with two consequences that are physical, not accidental:
   ALM at the same operating points quantifies it. **The ASM is implemented and equivalent to the ALM on Phase VI by construction; it
   has not been distinguished from the ALM by any measurement.**
 
-**Table 1.6 — ALM and ASM compared.**
+**Table 1.8 — ALM and ASM compared.**
 
 | aspect | ALM | ASM |
 | --- | --- | --- |
@@ -566,7 +609,7 @@ not in the library.
 
 ### 1.7.2 Formulation comparison
 
-**Table 1.7 — formulation comparison (eight rows; the full table with ALM and ASM separate and the rows on cost and coupling is
+**Table 1.9 — formulation comparison (eight rows; the full table with ALM and ASM separate and the rows on cost and coupling is
 App. A.6).**
 
 | aspect | turbinesFoam ALM / ASM (production definition) | AeroDyn BEM | OLAF | SOWFA ALM |
@@ -615,22 +658,22 @@ are attached and steady; the unsteady and stalled regimes are limitations (§1.8
 
 ## 1.8 Limitations of the formulation as implemented
 
-1. **Attached flow only.** The production definition is assessed for attached flow: at Phase VI 5–7 m/s power and thrust agree with the
-   measurement within the acceptance criterion (±10 %) for S and H; 8–10 m/s only partly (inboard stall develops); the stalled regime is
-   outside the criterion (Sections 2 and 4). Above the attached range the polar is the leading limit; $F_{Cl}$ is a fixed
-   factor of $C_l$ derived for $\alpha=3$–$7^\circ$ and is an extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off
-   side by side.
+1. **Attached flow only.** The production definition is assessed for attached flow (the range in which it is validated is Table 4.1).
+   Above the attached range the polar is the leading limit; $F_{Cl}$ is a fixed factor of $C_l$ derived for $\alpha=3$–$7^\circ$ and is an
+   extrapolation in stall. Stall tables are reported with $F_{Cl}$ on and off side by side.
 2. **Root.** No 3-D rotational (stall-delay) model is active, so the inboard station is over-predicted in attached flow and
    under-predicted once the root stalls; it is documented, not tuned, and out of scope for FSI loads.
 3. **Tip.** The Dag–Sørensen correction assumes a prescribed, axisymmetric helical wake and disables itself in yawed or tilted flow;
    $F_{Cl}$ was derived on a steady translating wing with a mollification of $\sigma=c/4$ (against the $\epsilon/c\approx1$–1.65 of the
    production mesh, §1.5.3) and is evaluated once from the undeformed geometry. For a flexible blade under FSI the effective tip
    distance must be refreshed from the moving element chain; this is **not done**.
-4. **Width.** On the production mesh $\epsilon$ (0.63 m) exceeds the local chord over the whole blade ($\epsilon/c\approx0.9$–1.65), so the
-   line cannot resolve chordwise structure; the ASM does not remove this.
+4. **Width.** On the Phase VI mesh $\epsilon$ (<!-- BEGIN value:overview/scaling/pv/epsilon_m|.2f -->0.63<!-- END value:overview/scaling/pv/epsilon_m|.2f --> m) exceeds the local chord over the whole blade
+   ($\epsilon/c$ = <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f -->–<!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f -->), so the line cannot resolve chordwise structure; the ASM does
+   not remove this.
 5. **Lag.** The end-effect factor and the Dag–Sørensen correction are explicit and lagged by one pass.
-6. **Sampling and configuration.** The IEA runs use ring sampling and no near-tip correction; they are not the production definition
-   (Table 1.2), and the drag Reynolds rescaling is active in both (§1.4.4) with an effect on the loads that has not been quantified.
+6. **Sampling and configuration.** The IEA runs of §3.2–§3.6 use ring sampling and no near-tip correction (Table 1.3); the two sampling
+   definitions give different rotor power (§3.7). The drag Reynolds rescaling is active in every run (§1.4.4) with an effect on the loads
+   that has not been quantified.
 7. **Not modelled in Phase VI:** tunnel walls (blockage), tower and nacelle (§1.4.8), yaw (the case renderer does not generate yawed inflow).
 
 The list of deviations of the code from the cited formulations, with the status "to be fixed or quantified", is App. A.5.
@@ -641,14 +684,14 @@ The list of deviations of the code from the cited formulations, with the status 
 
 - Both models are blade-element body-force representations of the rotor: a 2-D polar evaluated at the CFD velocity at the element, the
   force projected with a Gaussian of width $\epsilon=2\sqrt[3]{V}$ (ALM: one point; ASM: five chordwise strips, same width). Table 1.2
-  gives the production definition and the IEA configuration side by side.
-- The width the mesh imposes is large compared with the chord ($\epsilon/c\approx0.9$ to $1.65$ on the Phase VI mesh), so the
+  gives the production definition and Table 1.3 the points where the IEA runs differ.
+- The width the mesh imposes is large compared with the chord ($\epsilon/c$ = <!-- BEGIN value:overview/scaling/pv/eps_over_c_min|.2f -->0.88<!-- END value:overview/scaling/pv/eps_over_c_min|.2f --> to <!-- BEGIN value:overview/scaling/pv/eps_over_c_max|.2f -->1.65<!-- END value:overview/scaling/pv/eps_over_c_max|.2f --> on the Phase VI mesh, $\epsilon/h=2$ on every mesh), so the
   mollified induction and the virtual camber of the line model overload the tip; two derived corrections (Dag–Sørensen, Trigaux
   $F_{Cl}$) address them, the Glauert tip factor is off, the Prandtl hub loss is on.
 - $F_{Cl}$ is tabulated for $\sigma=c/4$ and applied at $\epsilon/c\approx1$–1.65: the correction is parameter-free but its transfer to
   this width is an extrapolation.
-- The IEA runs of Section 3 are not the production definition (ring sampling, no $F_{Cl}$); the lift polar is not Reynolds-rescaled in
-  either case, the drag polar is.
+- The IEA runs of §3.2–§3.6 are not the production definition (ring sampling, no $F_{Cl}$); §3.7 runs it on three rotors. The lift
+  polar is not Reynolds-rescaled in either case, the drag polar is.
 - Against AeroDyn BEM, OLAF and SOWFA the model adds the resolved wake and the actuator-width physics; the formulations share the
   lifting-line limitation, so a reference with the same polar tests the implementation, not the polar. The ASM is implemented and
   equivalent to the ALM on Phase VI by construction.

@@ -111,8 +111,8 @@ Bibliography of the validation report (README, Sections 1–5 and Appendices A�
 Works that a reader will expect and that the report does not cite or cites only second-hand through another work. None of the claims of the report rests on their content. Bibliographic details are as far as they are known; nothing is completed from memory.
 
 - J. N. Sørensen and W. Z. Shen (2002), "Numerical modeling of wind turbine wakes", *J. Fluids Eng.*: the original actuator line paper; details to be confirmed; not cited.
-- D. A. Simms et al. (2001), NREL blind comparison of Phase VI predictions: needed to position this ALM and ASM among published Phase VI computations (§2.7.2); details to be confirmed; not cited.
+- D. A. Simms et al. (2001), NREL blind comparison of Phase VI predictions: needed to position this ALM and ASM among published Phase VI computations (§2.6.2); details to be confirmed; not cited.
 - M. Churchfield et al. (2012), "A Large-Eddy Simulation of Wind-Plant Aerodynamics", 50th AIAA Aerospace Sciences Meeting, DOI 10.2514/6.2012-537: the SOWFA actuator line description (taken from the reference list of [Mohammadi2024]).
 - Prandtl and Glauert, primary sources of the tip and hub loss factors (reached through [Shen2005] and [Moriarty2005]).
 - Lindenburg (2004), ECN-RX--04-131 (rotational augmentation), Ramsay et al. (1995), NREL/TP-442-7817 and Somers (1997), NREL/SR-440-6918 (S809 airfoil and polar sources).
-- Published Phase VI CFD and actuator-line computations over the full wind-speed range, and the Phase VI tunnel-blockage literature (open searches, §4.4 item 3).
+- Published Phase VI CFD and actuator-line computations over the full wind-speed range, and the Phase VI tunnel-blockage literature (open searches, §4.8 item 3).
