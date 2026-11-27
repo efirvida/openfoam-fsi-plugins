@@ -80,6 +80,56 @@ root-to-tip principal direction. Reuses `check_coupling.py` readers; read-only.
 
 Exit codes: `2` bad input (missing directory/trace, no common step, no pivots).
 
+### `run_cost.py` — what did a run cost?
+
+```sh
+python3 turbinesFoam/validation/tools/run_cost.py runs/alm-U7-... runs/asm-U7-... --revs 20 [--json]
+```
+
+Reads `log.pimpleFoam` (steps, first and last `Time`, `nProcs`, the last `ExecutionTime` / `ClockTime`; a decrease of the
+counters is a restart and the segments are summed) and the cell count from `log.decomposePar` (sum of the per-processor
+`Number of cells` lines), and divides by the number of revolutions the caller supplies: wall hours, core-hours per
+revolution and wall seconds per step per million cells. `read_openfast_log` returns the real, CPU and simulated time of an
+OpenFAST `run.log`. Pure reader: it computes no calibrated quantity and never modifies a run (a test checks the files byte for
+byte). It is the cost reader of `report_overview.py`.
+
+Exit codes: `1` a case directory without a readable `log.pimpleFoam`.
+
+### `report_overview.py` — the overview of the validation report
+
+```sh
+python3 turbinesFoam/validation/tools/report_overview.py \
+    --phasevi-dir docs/validation-report/figures/phasevi --iea-dir docs/validation-report/figures/iea \
+    --out docs/validation-report/figures/overview [--phasevi-runs RUNS --iea-runs iea15=DIR --olaf-log iea15=run.log] \
+    [--update-section docs/validation-report/04-validity-and-conclusions.md ...] [--tables-only]
+```
+
+Four analyses on existing results only: X0 cost per revolution (`cost`, `run_cost.csv`, `fig_cost`), X1 sensitivity and
+uncertainty budget (`budget`, `fig_budget`: numerical, modelling, experimental and reference-side terms in the unit of the
+quantity they affect, against the +-10 % criterion, with what was not assessed listed as such), X2 validity (`validity_phasevi`,
+`validity_iea`, `regime_summary`, `fig_validity_map`) and X3 projection width against chord and cell size (`scaling_regimes`,
+`fig_epsilon_resolution`). `summary.json` carries the scalars (key `overview`); `--update-section` refreshes the `table:NAME` /
+`value:PATH|FMT` blocks of README.md, Sections 1 and 4 and App. D (and their `es/` translations) from the merged summary of the
+two section generators and this one; an unknown table or value, an unbalanced marker or a missing file is an error (exit 2) and no
+file is written. Run it after `reportPhaseVI.py` and `report_iea.py` (App. D.4 of the report has the commands). Tests
+`turbinesFoam/tests/reportOverview`.
+
+Exit codes: `2` an input directory or section file missing, an unknown rotor key or a section error.
+
+### `report_refs.py` — do the cross-references of the report resolve?
+
+```sh
+python3 turbinesFoam/validation/tools/report_refs.py docs/validation-report
+python3 turbinesFoam/validation/tools/report_refs.py docs/validation-report/es
+python3 turbinesFoam/validation/tools/report_refs.py docs/validation-report --index
+```
+
+Prints `file:line: message` for a section, table, figure or appendix reference without its heading or caption, for a label
+defined twice and for a bibliography key cited but not defined (or defined but never cited) in `references.md`; a reference after
+a `.pdf` file name points into that document and is not checked. `--index` prints, for every key, the files that cite it.
+
+Exit codes: `1` at least one problem, `2` the directory is missing.
+
 Related tools outside this directory:
 
 | tool | answers |
@@ -94,11 +144,13 @@ Related tools outside this directory:
 | `phaseVI/scripts/summarizeSpanwise.py` | spanwise load-distribution matrix over `comparePhaseVI.py --out` directories (`spanwise_comparison.csv`): dcn, flapwise dcth and edgewise dctq per station r/R 0.30/0.47/0.63/0.80/0.95, per-station mean abs error and within-band counts; read-only, written by `runExtensionAnalysis.sh` to `runs/analysis-extension/spanwise-attached.log` |
 | `phaseVI/scripts/summarizeExtension.py` | validation matrix of the v1.4 extension over `runs/analysis-extension` (output of `runExtensionAnalysis.sh`): per case P/Q/T error with the r3 +-10 % verdict, cn bands, root flap vs EAERORFB, drift flag, totals; `--grid` prints the sequence x speed matrix; chordwise Cp and probe tables; a `-r20` rerun (window start moved by 8 revolutions) supersedes its 4..12 base; stall cases above 10 m/s go to a separate `Stall limitations` table outside the totals; exit 2 when the directory is missing |
 | `phaseVI/scripts/reconcileTorqueIntegral.py` | rowwise written ALM force moments vs rotor ct on identical samples; radial torque sum, explicit kinematic density/blade conventions and observed ratio, not a claim of agreement; see [limitations and options](../phaseVI/README.md#resumed-diagnostic-windows-and-torque-closure) |
-| `phaseVI/scripts/reportPhaseVI.py` | figures and tables of `docs/validation-report/02-phasevi-validation.md` from the untracked `phaseVI/runs` (`--data-root`), the tracked analysis directory and the experiment archive: turbine-level loads, spanwise `c_n`/`c_t`, chordwise Cp, root flap/probe, v1.2-v1.4 evolution, validity table; writes `--out` PNG/MD/CSV and `manifest.md` (datasets read or missing); `--update-section FILE` refreshes the `<!-- BEGIN table:NAME -->` blocks in place, `--tables-only`, `--strict` (exit 1 on a missing dataset); read-only on the data; tests `turbinesFoam/tests/reportPhaseVI` |
+| `phaseVI/scripts/reportPhaseVI.py` | figures and tables of `docs/validation-report/02-phasevi-validation.md` from the untracked `phaseVI/runs` (`--data-root`), the tracked analysis directory and the experiment archive: turbine-level loads, spanwise `c_n`/`c_t`, chordwise Cp, root flap/probe, v1.2-v1.4 evolution, validity table; writes `--out` PNG/MD/CSV and `manifest.md` (datasets read or missing); `--update-section FILE` refreshes the `<!-- BEGIN table:NAME -->` blocks in place, `--tables-only`, `--strict` (exit 1 on a missing dataset); analyses P1 experimental uncertainty from the raw 30-s records (`--archive-root`, `--openfast-env` for the BEM blockage estimate; both are needed to reproduce the committed numbers), P2 per-revolution histories of the 32 production runs, P3 `c_n` error against the element angle of attack, P4 like-for-like BEM decomposition of the stall gap, P6 version evolution by sequence, and `summary.json` of every scalar quoted; read-only on the data; tests `turbinesFoam/tests/reportPhaseVI` |
 | `iea15mw/scripts/compare_spanwise.py` | spanwise diagnosis of an IEA 15 MW ALM run, and a two-run per-band comparison (`--compare-with`); `--references` adds each reference model's band stations/means and its `cn`/`ct` ratios **to run A** (`--reference-source`, `analysis/spanwise-references.csv`) |
 | `iea15mw/scripts/station_ratio.py` | ratio of two `compare_spanwise.py --out` profiles pooled in r/R bands, including the root and tip bands that `--compare-with` leaves out |
 | `iea15mw/scripts/import_olaf_reference.py` | the `olaf-fvw` OLAF free-vortex-wake spanwise block in `analysis/spanwise-references.csv` (`alpha_deg`/`cn`/`ct` per node), regenerated from the gitignored OpenFAST CSV |
-| `iea15mw/scripts/report_iea.py` | figures and tables of `docs/validation-report/03-iea-numerical.md` from the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` and the retained IEA-15/IEA-22 runs (`--data-root`, `--t19-root`, `--iea22-root`, `--iea22-runs`): mesh/time-step/revolution convergence, rotor and spanwise agreement, `summary.json` of every quoted scalar, `data_availability.md` (datasets found or lost); `--update-section FILE` refreshes `table:NAME` blocks and `value:PATH\|FMT` inline numbers in place (exit 2 on an unknown or unbalanced marker); reuses `compare_spanwise.py` and `rev_history.py`; tests `turbinesFoam/tests/reportIEA` |
+| `iea15mw/scripts/report_iea.py` | figures and tables of `docs/validation-report/03-iea-numerical.md` from the committed geometry, polars and reference store, the untracked `reference/olaf-15rev/` and the retained IEA-15/IEA-22 runs (`--data-root`, `--t19-root`, `--iea22-root`, `--iea22-runs`): mesh/time-step/revolution convergence, rotor and spanwise agreement, `summary.json` of every quoted scalar, `data_availability.md` (datasets found or lost); `--update-section FILE` refreshes `table:NAME` blocks and `value:PATH\|FMT` inline numbers in place (exit 2 on an unknown or unbalanced marker); reuses `compare_spanwise.py` and `rev_history.py`; analyses I2 window sensitivity and Aitken interval of the nine distinct runs, I3 C_P excess against the code-to-code spread of the references, C_P/C_T and the closure of the references on the three rotors, I4 nine-run tables (the ASM row is 'any sampling'), I5 scaling table (TSR, solidity, `epsilon/c`, chord in cells); tests `turbinesFoam/tests/reportIEA` |
+| `report_overview.py` | the overview of `docs/validation-report`: X0 cost per revolution, X1 sensitivity and uncertainty budget against the +-10 % criterion, X2 validity tables and map, X3 projection width against chord and cell size; reads the *outputs* of `reportPhaseVI.py` and `report_iea.py` (`--phasevi-dir`, `--iea-dir`), the tracked blade tables and, for the cost table only, the solver logs; owns every number of README.md, Section 1 tables 1.2/1.3/1.5, Section 4 and App. D through `--update-section` (`table:NAME` and `value:PATH\|FMT` blocks, paths `phasevi/...`, `iea/...`, `overview/...`); `--tables-only`; a quantity whose input is missing is `n/a` and printed, never replaced; tests `turbinesFoam/tests/reportOverview` |
+| `report_refs.py` | cross-reference and citation checker of `docs/validation-report` (and `es/`): fails on a `§`, Table, Fig. or App. reference without its heading or caption, a label defined twice and a bibliography key cited but not defined or defined but never cited; `--index` lists the files that cite each key; tests `turbinesFoam/tests/reportOverview` |
 | `nacelle-asn/scripts/compareNacelle.py` | nacelle actuator-surface comparison |
 | `phaseVI/tools/generate_case.py` | renders the committed case; `--check` is non-destructive |
 | `phaseVI/tools/case_config.py` | loads and validates `config/case.yaml` |

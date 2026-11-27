@@ -4,6 +4,29 @@
 
 ### Features
 
+#### Viability view and overview generator of the validation report
+
+**Files:** `turbinesFoam/validation/tools/{report_overview,run_cost,report_refs}.py`, `turbinesFoam/tests/reportOverview/`,
+`turbinesFoam/validation/tools/README.md`, `docs/validation-report/{README,01-models,04-validity-and-conclusions,appendix-a-models,appendix-d-glossary-reproduction,references,reference-audit}.md`,
+`docs/validation-report/figures/overview/`.
+
+**Problem:** the verdict of the report was typed by hand in three places (README, Section 4 and the section summaries) and had drifted;
+Section 4 listed limitations but not the intended uses, the size of each source of error against the +-10 % criterion, the cost of a run,
+what can be reproduced or what a publication would need; the cross-references and the bibliography keys were checked once by hand and went
+stale after the renumbering of Sections 2 and 3; Appendix D gave a Phase VI command without `--archive-root` and `--openfast-env` (the
+quoted blockage bound then falls back to U^3 / U^2) and no command for the Spanish files; Appendix A cited code by `file:line`.
+
+**Fix:** `report_overview.py` reads the outputs of the two section generators (and, for the cost only, the solver logs through the new reader
+`run_cost.py`) and writes the cost per revolution (X0), the sensitivity and uncertainty budget (X1), the validity tables and map (X2) and the
+projection width against chord and cell size (X3) to `figures/overview/`, with `summary.json` and `--update-section` blocks (`table:NAME`,
+`value:PATH|FMT` over `phasevi/`, `iea/`, `overview/`) so that every number of README.md, Section 4, the Section 1 tables 1.2, 1.3 and 1.5 and
+Appendix D is generator-owned. Section 4 becomes the viability view (intended-use matrix, evidence ladder, budget, cost, reproducibility,
+limitations, publication routes, open items) and the README an abstract with a short regime table. `report_refs.py` fails on a `§`, Table, Fig. or
+App. reference without its target, a label defined twice and a bibliography key cited but not defined or never cited (EN and `es/`); the audit
+file no longer carries a hand-kept "cited in" list. Section 1 splits Table 1.2 into the production definition and the points where the IEA runs
+differ (Table 1.3) and adds the width-against-chord figure; Appendix A points to symbols at one commit instead of line numbers; Appendix D.4 gives
+the three generator commands with the Spanish files. Tests: `turbinesFoam/tests/reportOverview` (synthetic inputs).
+
 #### Multi-geometry production-definition check in the validation report (IEA 3.4/15/22 MW)
 
 **Files:** `turbinesFoam/validation/iea15mw/scripts/report_iea.py`, `turbinesFoam/tests/reportIEA/test_report_iea_multigeom.py`,
