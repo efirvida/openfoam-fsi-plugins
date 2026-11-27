@@ -439,6 +439,33 @@ def test_overview_summary_scalars(tmp_path):
     assert ov["budget"]["pv_blockage"]["magnitude"] == pytest.approx(7.7)
 
 
+def test_asm_breach_rotors_are_derived_from_the_per_rotor_contrasts(tmp_path):
+    # fixture: ASM over point-sampling ALM -2.0/-3.0/-4.0 %, over ring-sampling ALM 7.0/6.0/5.0 % (3.4/15/22 MW)
+    done, out = run(tmp_path)
+    assert done.returncode == 0, done.stderr
+    breach = summary_of(out)["overview"]["asm_breach"]
+    assert breach["criterion_pct"] == 3.0
+    assert breach["point_rotors"] == "22 MW"                       # |-3.0| is on the criterion, not beyond it
+    assert breach["ring_rotors"] == "3.4 MW, 15 MW, 22 MW"
+    assert (breach["n_point"], breach["n_ring"]) == (1, 3)
+
+
+def test_asm_breach_follows_the_data_and_a_missing_contrast_is_a_note(tmp_path):
+    def edit(t):
+        path = t / "iea" / "summary.json"
+        data = json.loads(path.read_text())
+        data["multigeom"]["iea34"]["contrasts"]["asm_over_alm_point"]["cp_pct"] = -4.0
+        data["multigeom"]["iea22"]["contrasts"]["asm_over_alm_point"]["cp_pct"] = -1.8
+        del data["multigeom"]["iea15"]["contrasts"]["asm_over_alm_ring"]
+        path.write_text(json.dumps(data))
+    done, out = run(tmp_path, after_build=edit)
+    assert done.returncode == 0, done.stderr
+    breach = summary_of(out)["overview"]["asm_breach"]
+    assert breach["point_rotors"] == "3.4 MW"
+    assert breach["ring_rotors"] == "3.4 MW, 22 MW"
+    assert "multigeom/iea15/contrasts/asm_over_alm_ring/cp_pct" in done.stdout
+
+
 def test_normal_force_counts_by_station_for_attached_and_5_to_10_m_s(tmp_path):
     done, out = run(tmp_path)
     v = summary_of(out)["overview"]["validity"]

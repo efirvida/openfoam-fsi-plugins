@@ -67,3 +67,18 @@ def test_a_banned_phrase_is_found_and_a_code_span_is_not():
     assert offences("Los borradores anteriores contaban") == [(1, "borradores anteriores")]
     assert offences("the function `plateau` of the generator") == []
     assert offences("<!-- BEGIN value:x/plateau|d -->1<!-- END value:x/plateau|d -->") == []
+
+
+BREACH_FILES = ("README.md", "04-validity-and-conclusions.md", "es/README.md", "es/04-validity-and-conclusions.md")
+BREACH_PHRASE = re.compile(r"equivalence criterion|criterio de equivalencia", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("name", BREACH_FILES)
+def test_the_asm_breach_attribution_is_generated_and_not_hand_written(name):
+    """T26 (L37): the rotors on which the ASM breaches the equivalence criterion come from ``overview/asm_breach``."""
+    lines = [line for line in (REPORT / name).read_text(encoding="utf-8").splitlines() if BREACH_PHRASE.search(line)]
+    assert len(lines) == 1, f"{name}: expected one sentence on the ASM equivalence criterion, found {len(lines)}"
+    for key in ("criterion_pct", "point_rotors", "ring_rotors"):
+        assert f"value:overview/asm_breach/{key}" in lines[0], f"{name}: no generated {key}"
+    for hand_written in ("on the IEA 3.4 MW rotor", "on all three rotors", "en el rotor IEA de 3.4 MW", "en los tres rotores"):
+        assert hand_written not in prose(lines[0]), f"{name}: hand-written attribution {hand_written!r}"

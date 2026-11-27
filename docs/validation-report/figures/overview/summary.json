@@ -1,5 +1,12 @@
 {
   "overview": {
+    "asm_breach": {
+      "criterion_pct": 3.0,
+      "n_point": 1,
+      "n_ring": 3,
+      "point_rotors": "3.4 MW",
+      "ring_rotors": "3.4 MW, 15 MW, 22 MW"
+    },
     "budget": {
       "iea_asm_point": {
         "group": "modelling",

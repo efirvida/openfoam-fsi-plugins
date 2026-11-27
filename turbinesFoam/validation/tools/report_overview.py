@@ -64,6 +64,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_cost  # noqa: E402
 
 CRITERION_PCT = 10.0                      # the +-10 % acceptance criterion of Section 2.1
+ASM_EQUIVALENCE_PCT = 3.0                 # the ASM-against-ALM equivalence criterion set beforehand (Section 4)
 ROTORS = (("iea34", "IEA 3.4 MW"), ("iea15", "IEA 15 MW"), ("iea22", "IEA 22 MW"))
 CASES = (("alm_ring", "ALM, ring sampling"), ("alm_point", "ALM, point sampling (production)"))
 REGIMES = ("attached", "transitional", "stalled")
@@ -820,6 +821,28 @@ def write_cost_record(path: Path, rows):
 
 # ----------------------------------------------------------------------------------------------------- sections
 
+def analyse_asm_breach(iea, notes: Notes) -> dict:
+    """The rotors on which the ASM differs from the ALM by more than the equivalence criterion, per sampling.
+
+    Read from the per-rotor contrasts ``multigeom/<rotor>/contrasts/asm_over_alm_{point,ring}/cp_pct`` so that the
+    prose attribution ("at 3.4 MW") is generated next to the generated range; the rotor names are language-neutral
+    ("3.4 MW, 15 MW") so that the English and Spanish blocks stay identical.
+    """
+    out = {"criterion_pct": ASM_EQUIVALENCE_PCT}
+    for sampling in ("point", "ring"):
+        names = []
+        for key, label in ROTORS:
+            path = f"multigeom/{key}/contrasts/asm_over_alm_{sampling}/cp_pct"
+            value = num(dig(iea, path)) if iea else None
+            if value is None:
+                notes.add(f"ASM against ALM, {sampling} sampling, {label}", f"iea summary {path}")
+            elif abs(value) > ASM_EQUIVALENCE_PCT:
+                names.append(label.removeprefix("IEA "))
+        out[f"{sampling}_rotors"] = ", ".join(names) if names else MISSING
+        out[f"n_{sampling}"] = len(names)
+    return out
+
+
 class SectionError(Exception):
     """A problem with a section file or one of its markers (reported, nothing written)."""
 
@@ -971,6 +994,7 @@ def main(argv=None) -> int:
     overview["validity"] = validity
     rows = budget_rows(pv, iea, notes)
     write_budget(w, rows)
+    overview["asm_breach"] = analyse_asm_breach(iea, notes)
     overview["budget"] = {r[0]: {"magnitude": r[4], "unit": r[5], "group": r[2]} for r in rows if r[4] is not None}
 
     records = collect_cost(args, args.phasevi_dir, iea, notes)
