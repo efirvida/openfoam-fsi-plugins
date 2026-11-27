@@ -267,8 +267,9 @@ def test_figure_21_carries_error_bars_only_when_the_archive_is_given(full, tmp_p
     proc, out = base.run_cli(t)
     assert proc.returncode == 0, proc.stderr
     assert (out / "fig_performance_vs_speed.png").read_bytes() != with_bars
+    # the title no longer carries the error-bar legend: the legend of the figure names them (next test)
     line = next(l for l in (full["out"] / "manifest.md").read_text().splitlines() if l.startswith("- `fig_performance_vs_speed`:"))
-    assert "error bars" in line
+    assert "error bars" not in line and "+-10 %" in line
 
 
 def test_missing_archive_is_reported_and_no_uncertainty_is_invented(tmp_path):
@@ -566,3 +567,93 @@ def test_new_tables_appear_in_the_provenance_table_with_their_sources(full):
     assert "actuatorLineElements" in rows["table_alpha_threshold"]["source"]
     assert "s_curve" in rows["table_bem_decomposition"]["source"]
     assert "table_versions_long" in rows["table_versions_split"]["source"]
+
+
+# ---------------------------------------------------------------- T21b: readability revision (tables, figure legend, value scalars)
+
+LIMIT_ITEMS = ["instruments and conditions", "record repeatability", "tunnel blockage", "unsteadiness in stall", "tower and nacelle"]
+
+
+def test_experiment_limits_table_has_five_items_and_the_p1_values(full):
+    rows = {r["item"]: r for r in rows_of(full, "table_experiment_limits")}
+    assert list(rows) == LIMIT_ITEMS
+    assert list(next(iter(rows.values()))) == ["item", "known from the test report and the archive", "magnitude estimated here", "direction of the effect"]
+    u = full["summary"]["uncertainty"]
+    att = u["attached"]
+    rep = rows["record repeatability"]["magnitude estimated here"]
+    assert f"power at most {att['power']['repeatability_max_pct']:.1f} % (median {att['power']['repeatability_median_pct']:.1f} %)" in rep
+    assert f"thrust at most {att['thrust']['repeatability_max_pct']:.1f} %" in rep
+    assert f"rms of {u['sequence_difference']['power_rms_attached_pct']:.1f} %" in rep and f"{u['sequence_difference']['power_max_abs_pct']:.1f} %" in rep
+    blk = rows["tunnel blockage"]["magnitude estimated here"]
+    assert u["blockage_method"] in blk and f"up to {att['power']['blockage_pct']:.1f} % in power and {att['thrust']['blockage_pct']:.1f} % in thrust" in blk
+    assert "one-sided" in rows["tunnel blockage"]["direction of the effect"] and "not simulated" in rows["tunnel blockage"]["direction of the effect"]
+    assert f"{u['records']['min_per_case']}-{u['records']['max_per_case']} 0-deg-yaw records" in rows["record repeatability"]["known from the test report and the archive"]
+
+
+def test_experiment_limits_table_claims_no_magnitude_without_the_raw_records(tmp_path):
+    t = base.make_tree(tmp_path)
+    for seq, speed in base.CASES:
+        attach_run(t, "alm", seq, speed)
+    proc, out = base.run_cli(t, "--tables-only")
+    assert proc.returncode == 0, proc.stderr
+    rows = {r["item"]: r for r in base.read_csv(out / "table_experiment_limits.csv")}
+    assert list(rows) == LIMIT_ITEMS
+    assert "not computed" in rows["record repeatability"]["magnitude estimated here"] and "not computed" in rows["tunnel blockage"]["magnitude estimated here"]
+    assert "7.7" not in rows["tunnel blockage"]["magnitude estimated here"]
+
+
+def test_summary_holds_per_case_errors_and_regime_statistics_of_the_prose_numbers(full):
+    s = full["summary"]
+    s7 = s["cases"]["S7"]
+    assert s7["dp_pct"] == pytest.approx(pct_diff(5.8982, 6.0304), abs=0.01) and s7["dt_pct"] == pytest.approx(pct_diff(1158.4, 1149.5), abs=0.01)
+    assert s7["p_exp_kw"] == pytest.approx(6.0304) and s7["cn_0.30_pct"] == pytest.approx(11.4, abs=0.01) and s7["cn_within"] == 4 and s7["cn_n"] == 5
+    assert s["counts"]["independent_attached"] == 2 * s["counts"]["cases"]["attached"] == 6
+    root = s["cn_stats"]["attached"]["0.30"]                       # S5 -10.7, S7 +11.4, H7 +9.8
+    assert root["n"] == 3 and root["within"] == 1 and root["mean_pct"] == pytest.approx((-10.7 + 11.4 + 9.8) / 3, abs=0.01)
+    assert root["min_pct"] == pytest.approx(-10.7) and root["max_pct"] == pytest.approx(11.4) and root["max_abs_pct"] == pytest.approx(11.4)
+    assert s["cn_stats"]["stalled"]["0.30"]["min_pct"] == pytest.approx(-57.0)
+    assert s["loads"]["max_abs_dq_minus_dp_pp"] == pytest.approx(0.0, abs=1e-6)     # the fixture torque is the power times a constant
+    assert s["stall"]["p_exp_min_kw"] == s["stall"]["p_exp_max_kw"] == pytest.approx(9.8798)
+
+
+def test_summary_holds_the_diagnostic_and_version_scalars(full):
+    s = full["summary"]
+    assert s["probe"]["min_abs_deg"] == pytest.approx(5.28) and s["probe"]["max_abs_deg"] == pytest.approx(7.74)
+    assert s["probe"]["mean_abs_lo_deg"] == pytest.approx((5.28 + 7.74) / 2, abs=0.01)
+    assert s["rootflap"]["n"] == 1 and s["rootflap"]["within"] == 1 and s["rootflap"]["min_pct"] == pytest.approx(-4.86, abs=0.01)
+    assert s["chordwise"]["all"]["runs"] == 3 and s["chordwise"]["all"]["stations"] == 15 and s["chordwise"]["valid"]["stations"] == 13
+    near = s["neartip"]                                             # v1.4 (rev 4..12) minus v1.3 in power, percentage points
+    assert near["rev4_12_min_pp"] == pytest.approx(-2.6, abs=0.06) and near["rev4_12_max_pp"] == pytest.approx(-2.2, abs=0.06)
+    assert near["stall_rev4_12_min_pp"] == near["stall_rev4_12_max_pp"] == pytest.approx(-6.7, abs=0.06)
+    assert near["s5_production_minus_v13_pp"] == pytest.approx(-22.7 - (-0.8), abs=0.06)
+    assert s["version_cases"]["v1.3"]["S5"]["power"] == pytest.approx(-0.8, abs=0.06)
+
+
+def test_figure_21_legend_names_the_error_bars(monkeypatch):
+    sys.path.insert(0, str(Path(base.SCRIPT).resolve().parent))
+    import reportPhaseVI as rp
+    seen = {}
+
+    class Capture:
+        def figure(self, fig, name, dpi, rect=None):
+            seen["legend"] = [t.get_text() for t in fig.legends[0].get_texts()]
+            seen["title"] = fig._suptitle.get_text()
+
+    alm = {("S", 5): {"perf": {"power": (2.0, 2.2), "thrust": (640.0, 680.0)}}, ("S", 7): {"perf": {"power": (5.9, 6.0), "thrust": (1158.0, 1150.0)}}}
+    unc = {k: {"rep": {"power": 1.0, "thrust": 0.5}, "win": {"power": 0.1, "thrust": 0.1}, "blk": {"power": 4.0, "thrust": 2.0}} for k in alm}
+    rp.fig_performance(Capture(), alm, {}, [], 40, unc)
+    assert "ALM error: repeatability and averaging window (k = 1)" in seen["legend"] and "blockage bound (one-sided)" in seen["legend"]
+    assert "experiment repeatability (k = 1, raw 30-s records)" in seen["legend"] and len(seen["legend"]) == len(set(seen["legend"]))
+    assert "\n" not in seen["title"] and "green: attached" in seen["title"]
+    rp.fig_performance(Capture(), alm, {}, [], 40, None)
+    assert not any("repeatability" in label or "blockage" in label for label in seen["legend"])
+
+
+def test_body_tables_leave_the_stalled_rows_and_the_decomposition_to_the_appendix(full):
+    out = full["out"]
+    assert not (out / "table_stall.md").exists()
+    assert {r["range (S and H)"] for r in rows_of(full, "table_error_stats")} == {"5-7 m/s (attached)", "8-10 m/s (transitional)"}
+    assert any(r["range (S and H)"] == "13-25 m/s (stalled)" for r in rows_of(full, "table_error_stats_full"))
+    rows = {r["item"] for r in rows_of(full, "table_setup")}
+    assert len(rows) <= 14 and "time step deltaT [s]" in rows
+    assert rows_of(full, "table_versions_summary")[-1]["version"] == "v1.4 (rev 12..20)"

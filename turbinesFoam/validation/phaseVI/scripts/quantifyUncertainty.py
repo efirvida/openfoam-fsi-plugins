@@ -258,8 +258,8 @@ def manifest_files(archive_root, sequence, speed):
     with manifest.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             try:
-                if (row["sequence"].upper() != sequence.upper() or int(float(row["speed_mps"])) != int(speed)
-                        or float(row["yaw_deg"]) != 0.0 or float(speed) != int(speed)):
+                if (row["sequence"].upper() != sequence.upper() or float(row["speed_mps"]) != float(speed)
+                        or float(row["yaw_deg"]) != 0.0):
                     continue
                 repetition = int(row["repetition"])
             except (KeyError, TypeError, ValueError):

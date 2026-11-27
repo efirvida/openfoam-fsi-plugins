@@ -289,9 +289,11 @@ def test_generates_figures_and_tables(built):
     for name in ("table_turbine_level", "table_turbine_level_full", "table_totals", "table_totals_full", "table_error_stats", "table_error_stats_full",
                  "table_asm_equivalence", "table_spanwise_cn", "table_validity", "table_chordwise_cases", "table_root_flap",
                  "table_probe", "table_setup", "table_setup_sources", "table_provenance", "table_experiment_conditions", "table_versions_P",
-                 "table_versions_summary", "table_bem_context", "table_bem_context_full", "table_stall", "table_stall_full", "table_ablation_v12"):
+                 "table_versions_summary", "table_bem_context", "table_bem_context_full", "table_stall_full", "table_ablation_v12", "table_experiment_limits"):
         assert (out / f"{name}.md").is_file(), name
         assert (out / f"{name}.csv").is_file(), name
+    # the stalled cases are in the appendix table only: the body keeps no second copy of them
+    assert not (out / "table_stall.md").exists() and not (out / "table_stall.csv").exists()
     manifest = (out / "manifest.md").read_text()
     assert "## Datasets read" in manifest
     assert "match" in manifest
@@ -423,7 +425,8 @@ def test_error_stats_by_range(built):
 def test_error_stats_body_table_is_alm_by_regime_without_torque(built):
     table = read_csv(built["out"] / "table_error_stats.csv")
     assert list(table[0]) == ["range (S and H)", "quantity", "n", "mean error [%]", "mean abs error [%]", "max abs error [%]"]
-    assert [r["range (S and H)"] for r in table if r["quantity"] == "dP"] == ["5-7 m/s (attached)", "8-10 m/s (transitional)", "13-25 m/s (stalled)"]
+    assert [r["range (S and H)"] for r in table if r["quantity"] == "dP"] == ["5-7 m/s (attached)", "8-10 m/s (transitional)"]   # stalled rows: the full table
+    assert any(r["range (S and H)"] == "13-25 m/s (stalled)" for r in read_csv(built["out"] / "table_error_stats_full.csv"))
     assert all(r["quantity"] != "dQ" for r in table)
     p = next(r for r in table if r["range (S and H)"] == "5-7 m/s (attached)" and r["quantity"] == "dP")
     assert p["n"] == "3" and float(p["max abs error [%]"]) == pytest.approx(22.7, abs=0.06)
@@ -587,15 +590,20 @@ def test_setup_table_derives_numbers_from_the_case(built):
     assert rows["steps per revolution"] == "835"
     assert rows["end time [s] / revolutions"] == "16.697 / 20.00"
     assert rows["background mesh cells (coarse, D/32)"] == "6,674,304"
-    assert rows["tip correction"] == "DagSorensen (on)"
-    assert rows["Glauert tip / root factor"] == "tip off, root on"
+    assert rows["elements per blade"] and rows["tunnel walls and ground"].startswith("not represented")
+    assert len(rows) <= 14 and "pressure solver" not in rows and "tip correction" not in rows       # the body table is short; the rest is in the appendix
     sources = {r["item"]: r for r in read_csv(out / "table_setup_sources.csv")}
+    assert sources["tip correction"]["value"] == "DagSorensen (on)"
+    assert sources["Glauert tip / root factor"]["value"] == "tip off, root on"
     assert sources["time step deltaT [s]"]["source"] == "system/controlDict"
     assert sources["background mesh cells (coarse, D/32)"]["source"] == "mesh-coarse/log.checkMesh"
 
 
 def test_setup_table_states_domain_boundaries_turbulence_schemes_and_solver_loop(built):
-    rows = {r["item"]: r["value"] for r in read_csv(built["out"] / "table_setup.csv")}
+    body = {r["item"]: r["value"] for r in read_csv(built["out"] / "table_setup.csv")}
+    assert body["domain extent [D]"] == "x -5.0..15.0, y -4.0..4.0, z about the hub -2.5..2.5"
+    assert body["averaging window [revolutions]"] == "12..20 (8 revolutions)"
+    rows = {r["item"]: r["value"] for r in read_csv(built["out"] / "table_setup_sources.csv")}
     assert rows["mesh type and quality"] == "hexahedral blockMesh; max aspect ratio 9.26; max non-orthogonality 0"
     assert rows["domain extent [D]"] == "x -5.0..15.0, y -4.0..4.0, z about the hub -2.5..2.5"
     assert rows["boundary conditions U, k, omega, nut"] == "inlet fixedValue; outlet inletOutlet; bottom, top, sideMinus, sidePlus symmetryPlane"
@@ -618,7 +626,7 @@ def test_setup_table_states_domain_boundaries_turbulence_schemes_and_solver_loop
 
 
 def test_setup_table_declares_the_polar_reynolds_treatment(built):
-    rows = {r["item"]: r["value"] for r in read_csv(built["out"] / "table_setup.csv")}
+    rows = {r["item"]: r["value"] for r in read_csv(built["out"] / "table_setup_sources.csv")}
     assert rows["polar Reynolds-number rescaling"] == "drag rescaled from the declared Re 1e6; lift Re exponent 0 (lift not rescaled)"
     assert rows["projection width eps"] == "2 cbrt(V) meshFactor with meshFactor 1 (eps = 2 h)"
 
@@ -656,7 +664,7 @@ def test_manifest_records_figure_titles_and_the_attached_band(built):
     manifest = (built["out"] / "manifest.md").read_text()
     assert "## Figures" in manifest
     line = next(l for l in manifest.splitlines() if l.startswith("- `fig_performance_vs_speed`"))
-    assert "green: attached 5-7 m/s" in line and "stalled" in line
+    assert "green: attached" in line and "amber: transitional" in line and "red: stalled" in line and "+-10 %" in line
     assert "<= 10 m/s" not in manifest and "validated range" not in manifest
 
 
@@ -693,6 +701,7 @@ def test_totals_table_reports_the_production_window_spread(built):
 
 def test_versions_summary_is_one_small_table(built):
     rows = {r["version"]: r for r in read_csv(built["out"] / "table_versions_summary.csv")}
-    assert list(rows) == ["v1.2", "v1.3", "v1.4 (rev 4..12)"]
+    assert list(rows) == ["v1.2", "v1.3", "v1.4 (rev 4..12)", "v1.4 (rev 12..20)"]      # the production window is the last row, so each window is stated once
     assert rows["v1.3"]["dP S5 [%]"] == "-0.8" and rows["v1.2"]["dP S5 [%]"] == "+26.5*"
     assert rows["v1.4 (rev 4..12)"]["dP S7 [%]"] == "-"        # the fixture has no S7 version runs
+    assert rows["v1.4 (rev 12..20)"]["dP S5 [%]"] == "-22.7*"

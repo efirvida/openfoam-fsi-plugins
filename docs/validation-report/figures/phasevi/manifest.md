@@ -154,6 +154,8 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `table_error_stats_full.md`
 - `table_experiment_conditions.csv`
 - `table_experiment_conditions.md`
+- `table_experiment_limits.csv`
+- `table_experiment_limits.md`
 - `table_probe.csv`
 - `table_probe.md`
 - `table_projection_width.csv`
@@ -175,8 +177,6 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `table_spanwise_ct.csv`
 - `table_spanwise_ct.md`
 - `table_spanwise_long.csv`
-- `table_stall.csv`
-- `table_stall.md`
 - `table_stall_full.csv`
 - `table_stall_full.md`
 - `table_stations.csv`
@@ -233,7 +233,7 @@ experiment root: `/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.
 - `fig_chordwise_S7`: Chordwise Cp, S7 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
 - `fig_chordwise_S9`: Chordwise Cp, S9 (ALM element alpha and c_n + S809 XFOIL table vs 22 taps; consistency check, not a CFD pressure)
 - `fig_chordwise_rms`: Chordwise Cp reconstruction error vs taps (hollow: alpha > 14 deg, outside attached validity)
-- `fig_performance_vs_speed`: NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %) error bars: experiment repeatability (k = 1) on the measured points; on the ALM errors repeatability and averaging window combined (blue) and the one-sided blockage bound (grey)
+- `fig_performance_vs_speed`: NREL Phase VI: ALM and ASM against the experiment (green: attached, amber: transitional, red: stalled; grey band: +-10 %)
 - `fig_probe_angle`: Probe flow angle vs ALM element alpha (diagnostic only; probe upwash not corrected)
 - `fig_projection_width`: Projection-width sensitivity, H 7 m/s (4 revolutions, early definition)
 - `fig_rev_history`: Per-revolution C_P of the ALM production runs (grey: production window, revolutions 13-20)

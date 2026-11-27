@@ -55,10 +55,13 @@ table, 2 when ``--data-root`` or the ALM production directory is absent.
 in place, every block delimited by ``<!-- BEGIN table:NAME -->`` and
 ``<!-- END table:NAME -->`` by the generated ``NAME.md`` table (idempotent).
 
-Reduced tables (``table_turbine_level``, ``table_totals``, ``table_error_stats``,
-``table_bem_context``, ``table_stall``, ``table_setup``) are the ones quoted in the
-body of the report; the ``*_full`` variants, the per-source ``table_setup_sources``
-and ``table_provenance`` belong to the appendix.  Flow regimes are labelled
+Reduced tables (``table_turbine_level``, ``table_totals``, ``table_error_stats`` (attached and transitional
+only), ``table_bem_context``, ``table_setup`` (``BODY_SETUP_ITEMS``), ``table_versions_summary``,
+``table_experiment_limits``) are the ones quoted in the body of the report; the ``*_full`` variants, the
+per-source ``table_setup_sources``, ``table_stall_full``, ``table_spanwise_cn``, ``table_windows``,
+``table_uncertainty*``, ``table_bem_decomposition``, ``table_versions_split`` and ``table_provenance`` belong
+to the appendix.  ``summary.json`` also holds the per-case errors (``cases/<case>/...``), the per-regime
+``c_n`` statistics (``cn_stats/...``) and the scalars behind every number the prose quotes.  Flow regimes are labelled
 attached (5-7 m/s), transitional (8-10 m/s) and stalled (>= 13 m/s) everywhere.
 """
 
@@ -579,7 +582,8 @@ def table_spanwise(w: Writer, alm: dict, asm: dict) -> None:
         w.table("table_asm_equivalence", ["quantity", "largest ASM - ALM difference [pp]", "case"], eq)
 
 
-def chordwise_tables(w: Writer, chord: dict) -> None:
+def chordwise_tables(w: Writer, chord: dict) -> dict:
+    """Per-case, pooled and per-station chordwise tables; returns the pooled statistics for ``summary.json``."""
     rows, md = [], []
     for key in sorted(chord, key=lambda k: (k[0] != "S", k[1])):
         d = chord[key]["metrics"]
@@ -590,12 +594,14 @@ def chordwise_tables(w: Writer, chord: dict) -> None:
     headers = ["case", "stations", "RMS up", "RMS lo", "|xcp err|", "|cpmin err|", "valid stations", "RMS up (valid)", "RMS lo (valid)", "|xcp err| (valid)", "|cpmin err| (valid)"]
     w.table("table_chordwise_cases", headers, rows, md)
     plain = [chord[k]["metrics"] for k in chord]
-    pooled = []
+    pooled, pooled_values = [], {}
     for which, title in (("all", "all stations"), ("valid", "stations inside the attached validity")):
         def avg(key):
             vals = [d[which][key] for d in plain if d[which][key] is not None]
             return sum(vals) / len(vals) if vals else None
         pooled.append([title, len(plain), sum(d[which]["n"] for d in plain), flt(avg("up")), flt(avg("lo")), flt(avg("xcp")), flt(avg("cpmin"))])
+        pooled_values[which] = {"runs": len(plain), "stations": sum(d[which]["n"] for d in plain), "rms_up": avg("up"), "rms_lo": avg("lo"),
+                                "xcp": avg("xcp"), "cpmin": avg("cpmin")}
     w.table("table_chordwise_pooled", ["selection", "runs", "stations", "RMS up", "RMS lo", "|xcp err|", "|cpmin err|"], pooled)
     rows = []
     for st in STATIONS:
@@ -610,6 +616,7 @@ def chordwise_tables(w: Writer, chord: dict) -> None:
                      flt(avg(ok, "xcp_exp"), 3), flt(avg(ok, "xcp_err_alpha", True), 3), flt(avg(ok, "cpmin_err_alpha", True)),
                      flt(avg(sel, "rms_upper_alpha")), flt(avg(sel, "rms_lower_alpha"))])
     w.table("table_chordwise_stations", ["r/R", "valid", "of", "RMS up", "RMS lo", "x_cp/c exp", "|xcp err|", "|cpmin err|", "RMS up (all)", "RMS lo (all)"], rows)
+    return pooled_values
 
 
 def table_chordwise_asm(w: Writer, chord: dict, chord_asm: dict) -> None:
@@ -689,11 +696,12 @@ def table_probe(w: Writer, probe: dict) -> None:
     w.table("table_probe", ["case"] + [f"r/R {r['r']:.2f}" for r in stations] + ["mean"], rows)
 
 
-def table_windows(w: Writer, inp: Inputs, alm: dict) -> None:
+def window_pairs(inp: Inputs, alm: dict) -> list[dict]:
+    """The v1.4 cases of the earlier matrix (revolutions 4..12) paired with the production matrix (12..20); errors in percent."""
     base = inp.data(OLD_DIR)
+    pairs = []
     if base is None:
-        return
-    rows = []
+        return pairs
     for seq, speed, r20, path in se.discover(base):
         if r20 or seq not in ("S", "H") or (seq, speed) not in alm:
             continue
@@ -701,8 +709,16 @@ def table_windows(w: Writer, inp: Inputs, alm: dict) -> None:
         new = alm[(seq, speed)]["perf"]
         if "power" not in old:
             continue
-        rows.append([case_name(seq, speed), "4..12", pct(old["power"][0], False), pct(old["thrust"][0], False), "yes" if old["drift"] else "no",
-                     "12..20", pct(err_pct(new["power"]), False), pct(err_pct(new["thrust"]), False), "yes" if alm[(seq, speed)]["drift"] else "no"])
+        pairs.append({"case": case_name(seq, speed), "old_dp": old["power"][0], "old_dt": old["thrust"][0], "old_drift": bool(old["drift"]),
+                      "new_dp": err_pct(new["power"]), "new_dt": err_pct(new["thrust"]), "new_drift": bool(alm[(seq, speed)]["drift"])})
+    return pairs
+
+
+def table_windows(w: Writer, pairs: list[dict]) -> None:
+    rows = []
+    for p in pairs:
+        rows.append([p["case"], "4..12", pct(p["old_dp"], False), pct(p["old_dt"], False), "yes" if p["old_drift"] else "no",
+                     "12..20", pct(p["new_dp"], False), pct(p["new_dt"], False), "yes" if p["new_drift"] else "no"])
     if rows:
         w.table("table_windows", ["case", "old window", "dP [%]", "dT [%]", "drift", "production window", "dP [%]", "dT [%]", "drift"], rows)
 
@@ -728,7 +744,9 @@ def table_versions(w: Writer, versions: list[dict]) -> None:
         w.table(f"table_versions_{metric}", ["case"] + [f"{title}, {l} [%]" for l in labels], rows)
     summary = []
     columns = (("dP", "power", "S5"), ("dP", "power", "S7"), ("dP", "power", "S8"), ("dP", "power", "H7"), ("dc_n 0.95", "cn0.95", "S8"), ("dc_n 0.95", "cn0.95", "H7"))
-    for label in labels[:3]:
+    for label in labels:
+        if not any(r["version"] == label for r in versions):
+            continue
         summary.append([label] + [pct(index[(label, case)][key], True) if (label, case) in index and key in index[(label, case)] else "-" for _t, key, case in columns])
     w.table("table_versions_summary", ["version"] + [f"{title} {case} [%]" for title, _k, case in columns], summary)
     windows = []
@@ -764,24 +782,24 @@ def table_deposition(w: Writer, inp: Inputs) -> list[dict]:
     return curves
 
 
-def table_stations(w: Writer, inp: Inputs) -> None:
-    """Chord and twist of the elements at the five measurement stations, and chord over cell size."""
+def table_stations(w: Writer, inp: Inputs) -> list[dict]:
+    """Chord and twist of the elements at the five measurement stations, and chord over cell size; returns the station values."""
     case = inp.data(SETUP_CASE)
     if case is None or not (case / "system" / "fvOptions").is_file():
-        return
+        return []
     text = (case / "system" / "fvOptions").read_text()
     radius = foam_value(text, "rotorRadius")
     m = re.search(r"blade1\s*\{.*?elementData\s*\((.*?)\n\s*\);", text, flags=re.S)
     if not radius or not m:
-        return
+        return []
     pts = [tuple(float(x) for x in g.split()) for g in re.findall(r"\(([^()]+)\)", m.group(1))]
     pts = [p for p in pts if len(p) >= 6]
     if len(pts) < 2:
-        return
+        return []
     cell = 2.0 * float(radius) / 32.0  # coarse level: D/32
     mesh_factor = foam_value(text, "meshFactor")
     eps = 2.0 * cell * float(mesh_factor) if mesh_factor else None  # calcProjectionEpsilon: 2 cbrt(V) meshFactor
-    rows = []
+    rows, values = [], []
     for st in STATIONS:
         r = st * float(radius)
         for a, b in zip(pts, pts[1:]):
@@ -791,14 +809,17 @@ def table_stations(w: Writer, inp: Inputs) -> None:
                 twist = a[5] + f * (b[5] - a[5])
                 rows.append([f"{st:.2f}", f"{r:.3f}", f"{chord:.3f}", f"{twist:.2f}", f"{chord / cell:.2f}",
                              None if eps is None else f"{eps:.3f}", None if eps is None else f"{eps / chord:.2f}", f"{chord / 5 / cell:.2f}"])
+                values.append({"station": st, "chord": chord, "cell": cell, "eps": eps, "chord_cells": chord / cell,
+                               "eps_over_c": None if eps is None else eps / chord, "strip_over_h": chord / 5 / cell})
                 break
     if rows:
         w.table("table_stations", ["r/R", "r [m]", "chord [m]", "element twist [deg]", "chord / cell size h (h = D/32 = %.4f m)" % cell,
                                    "projection width eps [m]", "eps / c", "ASM strip width c/5 over h"], rows)
+    return values
 
 
 RANGES = (("5-7 m/s (attached)", 5, 7), ("8-10 m/s (transitional)", 8, 10), ("5-10 m/s", 5, 10), ("13-25 m/s (stalled)", 13, 25))
-BODY_RANGES = ("5-7 m/s (attached)", "8-10 m/s (transitional)", "13-25 m/s (stalled)")
+BODY_RANGES = ("5-7 m/s (attached)", "8-10 m/s (transitional)")      # the stalled rows are in the full table (appendix)
 
 
 def stats(values: list[float]) -> list:
@@ -1021,14 +1042,17 @@ def setup_rows(inp: Inputs, alm: dict) -> list[list]:
     return rows
 
 
-SETUP_APPENDIX_ONLY = ("domain", "mesh", "solver", "MPI ranks", "model")   # run-bookkeeping identifiers: appendix only
+BODY_SETUP_ITEMS = ("background mesh cells (coarse, D/32)", "domain extent [D]", "time step deltaT [s]", "steps per revolution",
+                    "blade-tip travel per step [m]", "end time [s] / revolutions", "averaging window [revolutions]", "turbulence model",
+                    "inlet turbulence intensity [%] (derived)", "inlet turbulence length scale [m] (derived)", "tunnel walls and ground",
+                    "elements per blade")       # the rest (schemes, solvers, boundary types, run bookkeeping) is in table_setup_sources (appendix)
 
 
 def table_setup(w: Writer, inp: Inputs, alm: dict) -> None:
     """Numerical set-up: ``table_setup`` (item, value) for the body and ``table_setup_sources`` (with the source file) for the appendix."""
     rows = setup_rows(inp, alm)
     if rows:
-        w.table("table_setup", ["item", "value"], [r[:2] for r in rows if r[0] not in SETUP_APPENDIX_ONLY])
+        w.table("table_setup", ["item", "value"], [r[:2] for r in rows if r[0] in BODY_SETUP_ITEMS])
         w.table("table_setup_sources", ["item", "value", "source"], rows)
 
 
@@ -1111,7 +1135,6 @@ def table_stall(w: Writer, alm: dict, asm: dict, versions: list[dict]) -> None:
         rows.append(row)
     if rows:
         w.table("table_stall_full", ["case", "dP ALM [%]", "dQ ALM [%]", "dT ALM [%]", "dP ASM [%]"] + [f"dc_n {st:.2f} [%]" for st in STATIONS] + ["dP v1.3 (rev 4..12) [%]"], rows)
-        w.table("table_stall", ["case", "dP ALM [%]", "dT ALM [%]"] + [f"dc_n {st:.2f} [%]" for st in STATIONS], [[r[0], r[1], r[3]] + r[5:10] for r in rows])
 
 
 # ---------------------------------------------------------------- figures
@@ -1144,14 +1167,18 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                 ax.axhspan(-BAND, BAND, color="0.85", zorder=0)
                 ax.axhline(0, color="black", lw=0.6)
                 ax.plot(speeds, [err_pct(alm[k]["perf"][q]) for k in keys], "s-", color=COLORS["alm"], label="ALM")
+                first = True
                 for k in keys:
                     e = unc.get(k)
                     if not e:
                         continue
                     terms = [t for t in (e["rep"][q], e["win"][q]) if t is not None]
-                    ax.errorbar(k[1], err_pct(alm[k]["perf"][q]), yerr=math.sqrt(sum(t * t for t in terms)), fmt="none", ecolor=COLORS["alm"], elinewidth=1, capsize=2.5, alpha=0.8)
+                    ax.errorbar(k[1], err_pct(alm[k]["perf"][q]), yerr=math.sqrt(sum(t * t for t in terms)), fmt="none", ecolor=COLORS["alm"], elinewidth=1, capsize=2.5, alpha=0.8,
+                                label="ALM error: repeatability and averaging window (k = 1)" if first else None)
                     if e["blk"][q] is not None:
-                        ax.errorbar(k[1] + 0.15, err_pct(alm[k]["perf"][q]), yerr=[[0.0], [e["blk"][q]]], fmt="none", ecolor="0.4", elinewidth=1, capsize=2.5)
+                        ax.errorbar(k[1] + 0.15, err_pct(alm[k]["perf"][q]), yerr=[[0.0], [e["blk"][q]]], fmt="none", ecolor="0.4", elinewidth=1, capsize=2.5,
+                                    label="blockage bound (one-sided)" if first else None)
+                    first = False
                 ak = [k for k in keys if k in asm]
                 ax.plot([k[1] for k in ak], [err_pct(asm[k]["perf"][q]) for k in ak], "^--", color=COLORS["asm"], mfc="none", label="ASM")
             else:
@@ -1173,14 +1200,15 @@ def fig_performance(w: Writer, alm: dict, asm: dict, scurve: list[dict], dpi: in
                 ax.set_title(f"Sequence {seq}" + (" (probes removed)" if seq == "S" else " (with probes)"))
             if row == len(rows) - 1:
                 ax.set_xlabel("wind speed [m/s]")
-    handles, labels = axes[0][0].get_legend_handles_labels()
+    handles, labels = [], []
+    for ax in (axes[0][0], axes[1][0]):
+        for handle, label in zip(*ax.get_legend_handles_labels()):
+            if label not in labels and not label.startswith("_"):
+                handles.append(handle)
+                labels.append(label)
     fig.legend(handles, labels, loc="lower center", ncol=3, fontsize=8)
-    title = "NREL Phase VI: ALM and ASM vs experiment (green: attached 5-7 m/s, amber: transitional 8-10 m/s, red: stalled >= 13 m/s; grey band: +-10 %)"
-    if unc:
-        title += ("\nerror bars: experiment repeatability (k = 1) on the measured points; on the ALM errors repeatability and averaging window combined (blue) "
-                  "and the one-sided blockage bound (grey)")
-    fig.suptitle(title)
-    w.figure(fig, "fig_performance_vs_speed", dpi, rect=(0, 0.045, 1, 0.96 if unc else 0.97))
+    fig.suptitle("NREL Phase VI: ALM and ASM against the experiment (green: attached, amber: transitional, red: stalled; grey band: +-10 %)")
+    w.figure(fig, "fig_performance_vs_speed", dpi, rect=(0, 0.06 if unc else 0.045, 1, 0.97))
 
 
 def fig_spanwise(w: Writer, alm: dict, asm: dict, seq: str, quantity: str, speeds: list[int], name: str, dpi: int) -> None:
@@ -2103,6 +2131,159 @@ def build_summary(alm: dict, asm: dict, histories: list[dict], unc: dict, points
     return summary
 
 
+def version_key(label: str) -> str:
+    return label.replace(" (rev ", "_rev").replace(")", "").replace(" ", "")
+
+
+def extra_summary(alm: dict, asm: dict, versions: list[dict], scurve: list[dict], stations: list[dict], pooled: dict | None, probe: dict,
+                  root_alm: dict, projection: list[dict], pairs: list[dict]) -> dict:
+    """Scalars behind the numbers the body text quotes: per-case errors, per-regime c_n statistics, set-up ratios, window pairs, diagnostics."""
+    out: dict = {}
+    attached = regime_keys(alm, "attached")
+    out["counts"] = {"independent_attached": 2 * len(attached)}
+    cases = {}
+    for key in sorted(alm, key=lambda k: (k[0] != "S", k[1])):
+        perf = alm[key]["perf"]
+        d = {"dp_pct": err_pct(perf["power"]), "dt_pct": err_pct(perf["thrust"]), "p_alm_kw": perf["power"][0], "p_exp_kw": perf["power"][1],
+             "t_alm_n": perf["thrust"][0], "t_exp_n": perf["thrust"][1]}
+        if "torque" in perf:
+            d["dq_pct"] = err_pct(perf["torque"])
+        for s_ in alm[key]["span"]:
+            d[f"cn_{s_['r']:.2f}_pct"] = s_["dcn"]
+            d[f"cn_exp_{s_['r']:.2f}"] = s_["cn_exp"]
+        d["cn_n"] = len(alm[key]["span"])
+        d["cn_within"] = sum(abs(s_["dcn"]) <= BAND for s_ in alm[key]["span"])
+        cases[case_name(*key)] = {k: jnum(v, 4) if isinstance(v, float) else v for k, v in d.items()}
+    out["cases"] = cases
+    diffs = [abs(err_pct(alm[k]["perf"]["torque"]) - err_pct(alm[k]["perf"]["power"])) for k in alm if "torque" in alm[k]["perf"]]
+    out["loads"] = {"max_abs_dq_minus_dp_pp": jnum(max(diffs, default=None))}
+    stalled = regime_keys(alm, "stalled")
+    if stalled:
+        pk = [alm[k]["perf"]["power"] for k in stalled]
+        out["stall"] = {"p_alm_min_kw": jnum(min(p[0] for p in pk), 4), "p_alm_max_kw": jnum(max(p[0] for p in pk), 4),
+                        "p_exp_min_kw": jnum(min(p[1] for p in pk), 4), "p_exp_max_kw": jnum(max(p[1] for p in pk), 4)}
+    cn_stats: dict = {}
+    for regime in REGIMES:
+        keys = regime_keys(alm, regime)
+        for st in STATIONS:
+            vals = [s_["dcn"] for k in keys for s_ in alm[k]["span"] if abs(s_["r"] - st) < 1e-6]
+            if vals:
+                cn_stats.setdefault(regime, {})[f"{st:.2f}"] = {
+                    "n": len(vals), "within": sum(abs(v) <= BAND for v in vals), "mean_pct": jnum(mean_of(vals)), "mean_abs_pct": jnum(mean_of([abs(v) for v in vals])),
+                    "max_abs_pct": jnum(max(abs(v) for v in vals)), "min_pct": jnum(min(vals)), "max_pct": jnum(max(vals))}
+    out["cn_stats"] = cn_stats
+    ct = [abs(s_["ct"] - s_["ct_exp"]) for k in attached for s_ in alm[k]["span"]]
+    ct_outer = [abs(s_["ct"] - s_["ct_exp"]) for k in attached for s_ in alm[k]["span"] if s_["r"] > 0.4]
+    if ct:
+        out["ct"] = {"attached_max_abs_diff": jnum(max(ct)), "attached_outer_max_abs_diff": jnum(max(ct_outer, default=None))}
+    s_curve = [r for r in scurve if 9 <= r["wind_speed_m_s"] <= 25]
+    if s_curve:
+        low = min(s_curve, key=lambda r: r["power_exp_kw"])
+        out["experiment"] = {"s_power_9_25_min_kw": jnum(low["power_exp_kw"], 3), "s_power_9_25_max_kw": jnum(max(r["power_exp_kw"] for r in s_curve), 3),
+                             "s_power_9_25_min_at_ms": jnum(low["wind_speed_m_s"], 1)}
+    if stations:
+        eps_c = [r["eps_over_c"] for r in stations if r["eps_over_c"] is not None]
+        out["stations"] = {"chord_cells_min": jnum(min(r["chord_cells"] for r in stations), 3), "chord_cells_max": jnum(max(r["chord_cells"] for r in stations), 3),
+                           "strip_over_h_min": jnum(min(r["strip_over_h"] for r in stations), 3), "strip_over_h_max": jnum(max(r["strip_over_h"] for r in stations), 3)}
+        if eps_c:
+            out["stations"].update({"eps_over_c_min": jnum(min(eps_c), 3), "eps_over_c_max": jnum(max(eps_c), 3),
+                                    "eps_over_sigma_min": jnum(4.0 * min(eps_c), 3), "eps_over_sigma_max": jnum(4.0 * max(eps_c), 3),
+                                    "eps_over_sigma_sqrt2_min": jnum(4.0 * min(eps_c) / math.sqrt(2.0), 3),
+                                    "eps_over_sigma_sqrt2_max": jnum(4.0 * max(eps_c) / math.sqrt(2.0), 3)})
+    if pooled:
+        out["chordwise"] = {which: {k: jnum(v, 4) if isinstance(v, float) else v for k, v in vals.items()} for which, vals in pooled.items()}
+    if probe:
+        deltas = [abs(r["delta"]) for rows in probe.values() for r in rows]
+        mean_by = {key[1]: sum(r["delta"] for r in rows) / len(rows) for key, rows in probe.items()}
+        out["probe"] = {"min_abs_deg": jnum(min(deltas), 2), "max_abs_deg": jnum(max(deltas), 2),
+                        "mean_abs_lo_deg": jnum(abs(mean_by[min(mean_by)]), 2), "mean_abs_hi_deg": jnum(abs(mean_by[max(mean_by)]), 2)}
+    if root_alm:
+        pcts = [r["pct"] for r in root_alm.values()]
+        out["rootflap"] = {"min_pct": jnum(min(pcts), 2), "max_pct": jnum(max(pcts), 2), "n": len(pcts), "within": sum(abs(v) <= BAND for v in pcts)}
+    asm_rows = sorted((r for r in projection if r["label"].startswith("ASM")), key=lambda r: r["eps_h"])
+    if asm_rows:
+        out["projection"] = {"eps_h_min": jnum(asm_rows[0]["eps_h"], 3), "eps_h_max": jnum(asm_rows[-1]["eps_h"], 3),
+                             "asm_dp_rise_pp": jnum(asm_rows[-1]["power"] - asm_rows[0]["power"], 3),
+                             "asm_dt_range_pp": jnum(max(r["thrust"] for r in asm_rows) - min(r["thrust"] for r in asm_rows), 3),
+                             "asm_dp_at_eps_h_2_pct": jnum(next((r["power"] for r in asm_rows if abs(r["eps_h"] - 2.0) < 1e-9), None), 3)}
+    if pairs:
+        shift = [abs(p["new_dp"] - p["old_dp"]) for p in pairs]
+        flagged = [abs(p["new_dp"] - p["old_dp"]) for p in pairs if p["old_drift"]]
+        out["windows"] = {"cases": len(pairs), "matrix_shift_min_pp": jnum(min(shift), 3), "matrix_shift_max_pp": jnum(max(shift), 3),
+                          "flagged_cases": len(flagged), "flagged_shift_min_pp": jnum(min(flagged, default=None), 3),
+                          "flagged_shift_max_pp": jnum(max(flagged, default=None), 3)}
+    index = {(r["version"], r["case"]): r for r in versions}
+    vcases = {}
+    for (label, case), r in index.items():
+        vcases.setdefault(version_key(label), {})[case] = {k: jnum(r[k], 3) for k in ("power", "thrust", "cn0.30", "cn0.95") if k in r and r[k] is not None}
+    if vcases:
+        out["version_cases"] = vcases
+    cost, stall_cost = [], []
+    for case in VERSION_CASES:
+        a, b = index.get(("v1.3", case)), index.get(("v1.4 (rev 4..12)", case))
+        if a and b and "power" in a and "power" in b:
+            (stall_cost if parse_case(case)[1] > MAX_SPEED else cost).append(b["power"] - a["power"])
+    prod, v13 = index.get(("v1.4 (rev 12..20)", "S5")), index.get(("v1.3", "S5"))
+    near = {}
+    if cost:
+        near.update({"rev4_12_min_pp": jnum(min(cost), 3), "rev4_12_max_pp": jnum(max(cost), 3)})
+    if stall_cost:
+        near.update({"stall_rev4_12_min_pp": jnum(min(stall_cost), 3), "stall_rev4_12_max_pp": jnum(max(stall_cost), 3)})
+    if prod and v13 and "power" in prod and "power" in v13:
+        near["s5_production_minus_v13_pp"] = jnum(prod["power"] - v13["power"], 3)
+    if near:
+        out["neartip"] = near
+    return out
+
+
+def table_experiment_limits(w: Writer, summary: dict) -> None:
+    """What limits the comparison on the experimental side: the known facts, the magnitude estimated here, the direction of the effect."""
+    u = summary.get("uncertainty")
+
+    def val(path: str, fmt: str = ".1f") -> str | None:
+        try:
+            return resolve_value(summary, f"{path}|{fmt}")
+        except ValueError:
+            return None
+
+    rec_lo, rec_hi = val("uncertainty/records/min_per_case", "d"), val("uncertainty/records/max_per_case", "d")
+    rep = None
+    blk = None
+    if u and "attached" in u:
+        names = ("power/repeatability_max_pct", "power/repeatability_median_pct", "thrust/repeatability_max_pct", "thrust/repeatability_median_pct",
+                 "power/blockage_pct", "thrust/blockage_pct")
+        v = {n: val(f"uncertainty/attached/{n}") for n in names}
+        if all(v.values()):
+            rep = (f"power at most {v['power/repeatability_max_pct']} % (median {v['power/repeatability_median_pct']} %), thrust at most "
+                   f"{v['thrust/repeatability_max_pct']} % (median {v['thrust/repeatability_median_pct']} %) at 5-7 m/s (k = 1)")
+            blk = (f"{(u.get('blockage_method') or 'bound')}: up to {v['power/blockage_pct']} % in power and {v['thrust/blockage_pct']} % in thrust "
+                   f"for +1 % to +2 % inflow, at 5-7 m/s")
+    sd_att, sd_max = val("uncertainty/sequence_difference/power_rms_attached_pct"), val("uncertainty/sequence_difference/power_max_abs_pct")
+    if rep and sd_att and sd_max:
+        rep += f"; the S - H difference of the measured power has an rms of {sd_att} % at 5-7 m/s and at most {sd_max} % at 5-10 m/s (a second, non-independent proxy)"
+    missing = "not computed: no raw records read (--archive-root)"
+    rows = [
+        ["instruments and conditions",
+         "pitch controlled within +-0.1 deg; sonic anemometers (used at first to set the tunnel speed) +-1 % or +-0.05 m/s; no uncertainty stated for power, torque, thrust or the integrated pressure coefficients",
+         "a 1 % error in wind speed is up to about 3 % in power if power scales as U^3 (an order of magnitude, not a computed uncertainty)",
+         "either sign"],
+        ["record repeatability",
+         "each point is the mean of one 30-s record (about 36 revolutions at 72 rpm); the raw archive holds "
+         + (f"{rec_lo}-{rec_hi}" if rec_lo and rec_hi else "several") + " 0-deg-yaw records per case; the tolerance levels with which the procedure compared the bracketing 0-deg records are not stated in the parts consulted",
+         rep or missing, "either sign (random)"],
+        ["tunnel blockage",
+         "estimated below 2 % in velocity for all conditions and below 1 % for most (Glauert-type method for unyawed operation); the geometric area ratio of rotor and test section is 8.9 %, which is not the aerodynamic blockage",
+         blk or missing,
+         "measured loads are higher than a free-stream computation gives: the simulation is expected to read low (one-sided); not simulated"],
+        ["unsteadiness in stall",
+         "the flow is separated and unsteady in the transitional and stalled regimes (dynamic stall is what the experiment was designed to study); the retained load tables carry no standard deviation",
+         "not quantified; the simulation is a URANS time mean with a quasi-steady polar and no dynamic-stall model",
+         "unknown"],
+        ["tower and nacelle", "the experiment has both, with the rotor upwind of them", "not quantified; the simulation has neither", "unknown"],
+    ]
+    w.table("table_experiment_limits", ["item", "known from the test report and the archive", "magnitude estimated here", "direction of the effect"], rows)
+
+
 VALUE_RE = re.compile(r"<!-- BEGIN value:([^\n]+?) -->(.*?)<!-- END value:\1 -->")
 
 
@@ -2134,6 +2315,7 @@ def source_of(name: str) -> str:
     table = {
         "table_experiment_conditions": "experiment archive sequence_{S,H}_performance.csv",
         "table_sequence_spread": "experiment archive sequence_{S,H}_performance.csv",
+        "table_experiment_limits": "test report [Hand2001] statements (fixed text); magnitudes: the table_uncertainty sources (summary.json uncertainty/...)",
         "table_windows": f"runs/{OLD_DIR} (rev 4..12) and {alm} (rev 12..20)",
         "table_bem_context": "analysis/aerodyn-verification/s_curve.csv; " + both, "table_bem_context_full": "analysis/aerodyn-verification/s_curve.csv; " + both,
         "table_projection_width": "analysis/p14/*/turbine_comparison.csv", "fig_projection_width": "analysis/p14/*/turbine_comparison.csv",
@@ -2264,14 +2446,15 @@ def main(argv=None) -> int:
     w = Writer(args.out)
 
     table_setup(w, inp, alm)
-    table_stations(w, inp)
+    stations = table_stations(w, inp)
     experiment = table_experiment(w, inp, {seq: {k[1] for k in alm if k[0] == seq} for seq in ("S", "H")})
     table_turbine(w, alm, asm)
     table_error_stats(w, alm, asm)
     check = table_totals(w, alm, asm, args.data_root / ALM_DIR)
     table_spanwise(w, alm, asm)
+    pooled = None
     if chord:
-        chordwise_tables(w, chord)
+        pooled = chordwise_tables(w, chord)
         table_chordwise_asm(w, chord, chord_asm)
         table_alpha(w, chord)
     table_validity(w, alm, asm, chord, alpha_points)
@@ -2279,7 +2462,8 @@ def main(argv=None) -> int:
         table_root_flap(w, root_alm, root_asm)
     if probe:
         table_probe(w, probe)
-    table_windows(w, inp, alm)
+    pairs = window_pairs(inp, alm)
+    table_windows(w, pairs)
     if versions:
         table_versions(w, versions)
     if ablation:
@@ -2326,6 +2510,9 @@ def main(argv=None) -> int:
                       + "; summarizeExtension.py " + ", ".join(f"{k} {v[0]}/{v[1]}" for k, v in check["reported"].items())
                       + (" (match)" if check["mine"] == check["reported"] else " (MISMATCH)"))
     summary = build_summary(alm, asm, histories, unc, alpha_points, thresholds, decomposition, groups, experiment)
+    for key, value in extra_summary(alm, asm, versions, scurve, stations, pooled, probe, root_alm, projection, pairs).items():
+        summary[key] = {**summary.get(key, {}), **value}
+    table_experiment_limits(w, summary)
     (args.out / "summary.json").write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
     w.written.add("summary.json")
     table_provenance(w)

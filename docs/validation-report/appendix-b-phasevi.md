@@ -58,6 +58,7 @@ tracked `analysis/` directory or the experiment archive):
 | table_error_stats | figures/phasevi/table_error_stats.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_error_stats_full | figures/phasevi/table_error_stats_full.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_experiment_conditions | figures/phasevi/table_experiment_conditions.csv | experiment archive sequence_{S,H}_performance.csv |
+| table_experiment_limits | figures/phasevi/table_experiment_limits.csv | test report [Hand2001] statements (fixed text); magnitudes: the table_uncertainty sources (summary.json uncertainty/...) |
 | table_probe | figures/phasevi/table_probe.csv | runs/analysis-extension-m20-r20/probe-H*.md |
 | table_projection_width | figures/phasevi/table_projection_width.csv | analysis/p14/*/turbine_comparison.csv |
 | table_rev_history | figures/phasevi/table_rev_history.csv | runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py) |
@@ -68,7 +69,6 @@ tracked `analysis/` directory or the experiment archive):
 | table_spanwise_cn | figures/phasevi/table_spanwise_cn.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_spanwise_ct | figures/phasevi/table_spanwise_ct.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_spanwise_long | figures/phasevi/table_spanwise_long.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
-| table_stall | figures/phasevi/table_stall.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_stall_full | figures/phasevi/table_stall_full.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
 | table_stations | figures/phasevi/table_stations.csv | production case (S, 7 m/s) system/ and 0/ files, run.json, mesh-coarse/log.checkMesh |
 | table_totals | figures/phasevi/table_totals.csv | runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files) |
@@ -133,6 +133,8 @@ Project records behind statements of Section 2 (repository paths):
 | experiment channels, extraction, archive | `turbinesFoam/validation/phaseVI/data/experiment/PROVENANCE.md`, `.../uae6-archive/CATALOG.md`; report cross-check `turbinesFoam/validation/phaseVI/campaign-results/NREL-TP-500-29955-crosscheck.md` |
 | root-flap gauge radius (0.5083 m, assumed: the blade-root attachment; not documented in the experiment tables) | `runs/analysis-extension-m20-r20/root-H*/root_moment_comparison.csv` |
 
+**Acceptance criterion and selection history** (moved from §2.1). The ±10 % criterion was fixed in the project's validation protocol on 12 October 2026, before the runs of the model definitions compared in B.7, although results of an earlier platform on the same rotor had already been seen; the protocol justified it from published prediction spread and the accuracy expected of an attached-flow model, not from the measurement. The same protocol allowed 15 % for thrust and for the root station and set no criterion for the outermost station or for 13–25 m/s; the report applies ±10 % uniformly, which is the stricter choice. Earlier drafts of the report counted 18 comparisons per model by including torque; torque is derived from power and is not counted (§2.1).
+
 All 32 production runs share one library snapshot (`runs/lib-m20-c542af8`), one mesh and the same inputs apart from wind speed,
 TSR and sequence; two independent checks (`compareMatrixPhysics.py` and an independent verifier) found zero physics differences
 between the ALM and ASM cases of each cell. The comparison script of the body is `comparePhaseVI.py`; its definitions are in §2.2.4
@@ -147,7 +149,7 @@ and each case's `metrics.json` records them.
 | `runs/analysis-extension/` | earlier window (revolutions 4–12) and v1.3 stalled arms |
 | `runs/ab-results-20261022/` | v1.2 runs and ablations |
 | `runs/t16t17-20261111/`, `runs/v13-matrix-compare/` | v1.3 and v1.4 (revolutions 4–12) paired runs |
-| `runs/alm-U7-coarse-seqS-…-m20-r20/` (`system/`, `0/`, `constant/`, `run.json`), `runs/mesh-coarse/` | set-up values (Table 2.4) |
+| `runs/alm-U7-coarse-seqS-…-m20-r20/` (`system/`, `0/`, `constant/`, `run.json`), `runs/mesh-coarse/` | set-up values (Table 2.6, Table B.4) |
 | `analysis/aerodyn-verification/s_curve.csv` | AeroDyn BEM S curve |
 | `analysis/asm-v14-cpshape/` | ASM chordwise deposition |
 | `analysis/p14/` | early projection-width study |
@@ -226,7 +228,7 @@ on 2026-11-17 because of a race on the shared mesh directory and were resubmitte
 | projection width eps | 2 cbrt(V) meshFactor with meshFactor 1 (eps = 2 h) | system/fvOptions (GaussianCoeffs), calcProjectionEpsilon |
 <!-- END table:table_setup_sources -->
 
-*Table B.4. Numerical set-up of the production case with the source of every value (the body's Table 2.4 without the source column).*
+*Table B.4. Numerical set-up of the production case with the source of every value (the body's Table 2.6 is its 12-row selection without the source column).*
 
 <!-- BEGIN table:table_experiment_conditions -->
 | seq | U [m/s] | rotor speed [rpm] | TSR | rho [kg/m3] | ROTPOW [kW] | LSSTQCOR [N m] | EAEROTH [N] |
@@ -445,6 +447,22 @@ identical relative errors ($Q=P/\Omega$).*
 *Table B.10. Power and thrust error of the AeroDyn BEM at all 21 S speeds, with the ALM and ASM at the matrix points (BEM inputs: tip-pitch
 reference geometry, Glauert tip on, no near-tip correction; not the production inputs).*
 
+<!-- BEGIN table:table_bem_decomposition -->
+| case | dP BEM [%] | P: ALM v1.3 - BEM [pp] | P: near-tip, v1.4 - v1.3 [pp] | P: window 12..20 - 4..12 [pp] | dP production [%] | dT BEM [%] | T: ALM v1.3 - BEM [pp] | T: near-tip, v1.4 - v1.3 [pp] | T: window 12..20 - 4..12 [pp] | dT production [%] |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S5 | -7.4 | +6.6 | -2.3 | -1.6 | -4.8 | -9.5 | +4.0 | -2.5 | -0.5 | -8.4 |
+| S6 | -3.5 | +5.2 | -2.2 | -1.0 | -1.5 | +0.1 | +3.3 | -2.6 | -0.3 | +0.4 |
+| S7 | -2.8 | +3.5 | -2.3 | -0.6 | -2.2 | +1.6 | +2.1 | -2.8 | -0.1 | +0.8 |
+| S8 | -9.0 | +1.2 | -2.6 | -0.4 | -10.8 | -1.6 | +0.6 | -3.0 | -0.1 | -4.1 |
+| S10 | -1.7 | -0.6 | -3.5 | -0.3 | -6.1 | -7.9 | -0.7 | -3.3 | -0.0 | -11.9 |
+| S13 | -19.8 | -3.7 | -6.7 | -0.4 | -30.6 | -18.1 | -2.4 | -3.2 | -0.0 | -23.7 |
+| S15 | -46.6 | -9.3 | -11.8 | -0.5 | -68.3 | -20.2 | -4.3 | -2.8 | -0.0 | -27.4 |
+| S20 | -67.3 | -5.6 | -12.2 | -0.7 | -85.8 | -9.8 | -8.3 | -1.6 | +0.0 | -19.7 |
+| S25 | -37.9 | -12.3 | -13.9 | -0.7 | -64.8 | +10.4 | -19.9 | -1.5 | +0.0 | -11.0 |
+<!-- END table:table_bem_decomposition -->
+
+*Table B.11. Error of the production definition against sequence S split into steps (percent of the measurement for the BEM and for the production error, percentage points for the steps): the AeroDyn BEM; the ALM of definition v1.3 minus the BEM (same pitch reference and total-drag polar; Glauert tip factor in the BEM, Dag–Sørensen correction in the ALM); the near-tip correction (v1.4 minus v1.3, revolutions 4–12 in both); the averaging window (production, revolutions 12–20, minus v1.4 at 4–12). Cases with a BEM point and the three ALM versions; plotted in Fig. 2.7.*
+
 <!-- BEGIN table:table_stall_full -->
 | case | dP ALM [%] | dQ ALM [%] | dT ALM [%] | dP ASM [%] | dc_n 0.30 [%] | dc_n 0.47 [%] | dc_n 0.63 [%] | dc_n 0.80 [%] | dc_n 0.95 [%] | dP v1.3 (rev 4..12) [%] |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -454,9 +472,32 @@ reference geometry, Glauert tip on, no near-tip correction; not the production i
 | S25 | -64.8 | -64.8 | -11.0 | -64.4 | -32.6 | -2.3 | +10.7 | +5.7 | +58.7 | -50.2 |
 <!-- END table:table_stall_full -->
 
-*Table B.11. Stalled cases: ALM power, torque and thrust, ASM power, $c_n$ errors and the v1.3 power error (revolutions 4–12), percent.*
+*Table B.12. Stalled cases: ALM power, torque and thrust, ASM power, $c_n$ errors and the v1.3 power error (revolutions 4–12), percent.*
 
-### B.4.2 Sectional $c_n$ (sequence H) and $c_t$
+### B.4.2 Sectional $c_n$ and $c_t$
+
+<!-- BEGIN table:table_spanwise_cn -->
+| case | r/R 0.30 | r/R 0.47 | r/R 0.63 | r/R 0.80 | r/R 0.95 | in band |
+|---|---|---|---|---|---|---|
+| S5 | -10.7* (0.364) | -7.0 (0.538) | -10.8* (0.548) | -9.4 (0.479) | -6.9 (0.347) | 3/5 |
+| S6 | +15.7* (0.597) | -0.2 (0.751) | -1.8 (0.709) | -0.7 (0.611) | +1.9 (0.427) | 4/5 |
+| S7 | +11.4* (0.803) | -1.6 (0.911) | -1.8 (0.865) | -0.1 (0.771) | +7.8 (0.506) | 4/5 |
+| S8 | -13.3* (1.091) | -21.0* (1.167) | -3.5 (0.957) | +0.3 (0.853) | +5.9 (0.620) | 3/5 |
+| S9 | -17.7* (1.197) | -20.9* (1.265) | -12.6* (1.080) | +2.2 (0.879) | +4.0 (0.687) | 2/5 |
+| S10 | -40.4* (1.293) | -29.1* (1.345) | -9.8 (1.107) | -4.6 (0.947) | +2.9 (0.731) | 3/5 |
+| S13 | -57.0* (2.044) | -28.6* (1.329) | -30.0* (1.092) | -9.4 (1.023) | +2.3 (0.797) | 2/5 |
+| S15 | -53.4* (2.448) | -20.6* (1.257) | -29.3* (1.317) | -20.3* (0.918) | +0.5 (0.785) | 1/5 |
+| S20 | -42.8* (2.389) | -10.3* (1.491) | -3.0 (1.230) | -9.4 (0.983) | +6.8 (0.715) | 3/5 |
+| S25 | -32.6* (2.292) | -2.3 (1.580) | +10.7* (1.252) | +5.7 (1.139) | +58.7* (0.606) | 2/5 |
+| H5 | -12.8* (0.373) | -7.6 (0.541) | -10.6* (0.547) | -9.8 (0.481) | +0.0 (0.323) | 3/5 |
+| H6 | +13.3* (0.610) | -1.8 (0.763) | -2.4 (0.714) | -0.6 (0.610) | +2.5 (0.424) | 4/5 |
+| H7 | +9.8 (0.814) | -2.5 (0.920) | -2.0 (0.867) | +0.3 (0.767) | +5.4 (0.517) | 5/5 |
+| H8 | -10.6* (1.058) | -20.2* (1.156) | -2.6 (0.949) | +0.9 (0.848) | +9.0 (0.602) | 3/5 |
+| H9 | -18.9* (1.214) | -20.4* (1.257) | -14.5* (1.104) | -0.1 (0.899) | +4.2 (0.686) | 2/5 |
+| H10 | -42.5* (1.341) | -31.8* (1.401) | -0.1 (1.000) | -8.4 (0.986) | +0.5 (0.748) | 3/5 |
+<!-- END table:table_spanwise_cn -->
+
+*Table B.13. Error of the ALM $c_n$ in percent, measured $c_n$ in brackets (`*`: outside ±10 %), all 16 cases and five stations; the ASM values differ by at most 0.58 pp (Table 2.14). The body shows the same data as Fig. 2.3 and Fig. 2.4. Provenance: B.1.*
 
 ![Spanwise cn, sequence H](figures/phasevi/fig_spanwise_cn_H.png)
 
@@ -488,7 +529,7 @@ difference simulation − experiment with the measured value in brackets; the pe
 | H10 | -0.293 (0.191) | +0.134 (0.049) | +0.024 (0.161) | +0.005 (0.151) | -0.013 (0.101) |
 <!-- END table:table_spanwise_ct -->
 
-*Table B.12. $c_t$ difference (simulation − experiment) and measured $c_t$ in brackets.*
+*Table B.14. $c_t$ difference (simulation − experiment) and measured $c_t$ in brackets.*
 
 ![Spanwise ct, sequence S](figures/phasevi/fig_spanwise_ct_S.png)
 
@@ -523,7 +564,7 @@ criterion, the percentage band being applied to the integrated torque instead.
 | H10 | 5 | 0.93 | 0.71 | 0.04 | 2.12 | 3 | 0.35 | 0.21 | 0.02 | 0.51 |
 <!-- END table:table_chordwise_cases -->
 
-*Table B.13. RMS of $\Delta C_p$ at the taps (upper, lower surface), absolute error of the centre of pressure $x_{cp}/c$ and of the suction
+*Table B.15. RMS of $\Delta C_p$ at the taps (upper, lower surface), absolute error of the centre of pressure $x_{cp}/c$ and of the suction
 peak, per case, over all stations and over the in-validity stations.*
 
 <!-- BEGIN table:table_alpha -->
@@ -543,7 +584,7 @@ peak, per case, over all stations and over the in-validity stations.*
 | H10 | 19.7 | 16.9 | 13.9 | 11.7 | 9.2 | 2 |
 <!-- END table:table_alpha -->
 
-*Table B.14. Element angle of attack at the stations (degrees); stations with α above 14° lie beyond the validity of the XFOIL table.*
+*Table B.16. Element angle of attack at the stations (degrees); stations with α above 14° lie beyond the validity of the XFOIL table.*
 
 ![RMS of the chordwise Cp error against speed](figures/phasevi/fig_chordwise_rms.png)
 
@@ -582,7 +623,7 @@ pressure of its own; the statistics of the 12 ASM chordwise comparisons differ f
 | in-validity stations | \|cpmin err\| | 12 | 0.011 |
 <!-- END table:table_chordwise_asm_vs_alm -->
 
-*Table B.15. Largest ASM − ALM difference of the chordwise reconstruction statistics over the 12 attached and transitional cases.*
+*Table B.17. Largest ASM − ALM difference of the chordwise reconstruction statistics over the 12 attached and transitional cases.*
 
 An opt-in extension (`chordwisePressure`) deposits the tabulated S809 pressure shape in the strips. The retained H7 experiment
 (revolutions 4–12) gives:
@@ -595,13 +636,13 @@ An opt-in extension (`chordwisePressure`) deposits the tabulated S809 pressure s
 | deposited shape, nChordwise 10 | -5.65 | 0.65 | 0.70 | 0.63 | 0.56 | 0.44 | 0.60 | 0.016 |
 <!-- END table:table_asm_deposition -->
 
-*Table B.16. ASM H7 strip loads: power error and RMS of the strip load difference $\Delta C_p=C_{p,\mathrm{lower}}-C_{p,\mathrm{upper}}$ against the
+*Table B.18. ASM H7 strip loads: power error and RMS of the strip load difference $\Delta C_p=C_{p,\mathrm{lower}}-C_{p,\mathrm{upper}}$ against the
 taps (analysis `asm-v14-cpshape`; records in B.1).*
 
 ![ASM deposited chordwise load](figures/phasevi/fig_asm_deposition_H7.png)
 
 *Figure B.8. ASM H7 strip loads: uniform split (grey), deposited tabulated shape (red) and taps (markers). Takeaway: the deposited shape follows the
-taps far better than the uniform split, at the price of the power error in Table B.16.*
+taps far better than the uniform split, at the price of the power error in Table B.18.*
 
 The deposited shape roughly halves the RMS of the strip load (1.07 → 0.61) and lowers the mean centre-of-pressure error from 0.218
 to 0.025 chord, but it lowers the sampled angle of attack (the force centroid moves forward while the sampling stays at mid-chord)
@@ -623,7 +664,7 @@ only to document the limit of the current ASM.
 | H10 | 2434.0 | 2116.4 | -13.1* | 2117.8 | -13.0* |
 <!-- END table:table_root_flap -->
 
-*Table B.17. Blade-1 root flap bending moment of sequence H against EAERORFB; gauge radius 0.5083 m assumed (blade-root attachment; not
+*Table B.19. Blade-1 root flap bending moment of sequence H against EAERORFB; gauge radius 0.5083 m assumed (blade-root attachment; not
 documented in the experiment tables).*
 
 ![Root flap moment](figures/phasevi/fig_root_flap.png)
@@ -634,7 +675,7 @@ deficits at 5 m/s and at 9–10 m/s.*
 ![Probe flow angle](figures/phasevi/fig_probe_angle.png)
 
 *Figure B.10. Probe flow angle and ALM element angle of attack, sequence H. Takeaway: the probe reads a higher angle than the element
-angle at every station, and r/R 0.51 reads anomalously high (Table 2.19).*
+angle at every station, and r/R 0.51 reads anomalously high (Table 2.23).*
 
 ## B.7 Model-version history and the v1.2 ablations
 
@@ -647,10 +688,10 @@ definitions differ as follows:
 | v1.3 (2026-10-27) | tip chord [Hand2001] | D&S on, Glauert tip off [DagSorensen2020] | OSU Re = 10^6, total drag | – |
 | v1.4 (2026-11-11) = production | tip chord | v1.3 plus near-tip virtual-camber $F_{C_l}$ [Trigaux2024] | total drag | – |
 
-*Table B.18. Model definitions retained in the data.*
+*Table B.20. Model definitions retained in the data.*
 
 The comparison uses the runs that are still retained; the windows differ between columns (v1.2 S5 and S6 revolutions 16–24, others
-4–12, v1.4 production 12–20; Table B.23). S5 and S6 of v1.3 and of v1.4 (revolutions 4–12) carry the drift flag.
+4–12, v1.4 production 12–20; Table B.25). S5 and S6 of v1.3 and of v1.4 (revolutions 4–12) carry the drift flag.
 
 ![Model-version evolution](figures/phasevi/fig_version_evolution.png)
 
@@ -672,7 +713,7 @@ single change is v1.2 → v1.3 at 5–6 m/s (pitch reference); v1.3 → v1.4 rem
 | H7 | -2.2 | +0.6 | -1.7 | -2.3 |
 <!-- END table:table_versions_P -->
 
-*Table B.19. Power error by version.*
+*Table B.21. Power error by version.*
 
 <!-- BEGIN table:table_versions_T -->
 | case | dT, v1.2 [%] | dT, v1.3 [%] | dT, v1.4 (rev 4..12) [%] | dT, v1.4 (rev 12..20) [%] |
@@ -689,7 +730,7 @@ single change is v1.2 → v1.3 at 5–6 m/s (pitch reference); v1.3 → v1.4 rem
 | H7 | -0.8 | +3.8 | +0.9 | +0.8 |
 <!-- END table:table_versions_T -->
 
-*Table B.20. Thrust error by version.*
+*Table B.22. Thrust error by version.*
 
 <!-- BEGIN table:table_versions_cn0.95 -->
 | case | dc_n r/R 0.95, v1.2 [%] | dc_n r/R 0.95, v1.3 [%] | dc_n r/R 0.95, v1.4 (rev 4..12) [%] | dc_n r/R 0.95, v1.4 (rev 12..20) [%] |
@@ -706,7 +747,7 @@ single change is v1.2 → v1.3 at 5–6 m/s (pitch reference); v1.3 → v1.4 rem
 | H7 | -14.3* | +23.5* | +5.6 | +5.4 |
 <!-- END table:table_versions_cn0.95 -->
 
-*Table B.21. Tip (r/R 0.95) $c_n$ error by version.*
+*Table B.23. Tip (r/R 0.95) $c_n$ error by version.*
 
 <!-- BEGIN table:table_versions_cn0.30 -->
 | case | dc_n r/R 0.30, v1.2 [%] | dc_n r/R 0.30, v1.3 [%] | dc_n r/R 0.30, v1.4 (rev 4..12) [%] | dc_n r/R 0.30, v1.4 (rev 12..20) [%] |
@@ -723,7 +764,7 @@ single change is v1.2 → v1.3 at 5–6 m/s (pitch reference); v1.3 → v1.4 rem
 | H7 | +13.0* | +9.9 | +9.9 | +9.8 |
 <!-- END table:table_versions_cn0.30 -->
 
-*Table B.22. Root (r/R 0.30) $c_n$ error by version.*
+*Table B.24. Root (r/R 0.30) $c_n$ error by version.*
 
 <!-- BEGIN table:table_versions_windows -->
 | case | window v1.2 | window v1.3 | window v1.4 (rev 4..12) | window v1.4 (rev 12..20) |
@@ -740,14 +781,14 @@ single change is v1.2 → v1.3 at 5–6 m/s (pitch reference); v1.3 → v1.4 rem
 | H7 | 4..12 | 4..12 | 4..12 | 12..20 |
 <!-- END table:table_versions_windows -->
 
-*Table B.23. Averaging window (revolutions) of each version cell.*
+*Table B.25. Averaging window (revolutions) of each version cell.*
 
 ![Stall power error v1.3 against v1.4](figures/phasevi/fig_version_stall.png)
 
 *Figure B.12. Stalled power error of v1.3 and v1.4 (revolutions 4–12). Takeaway: the near-tip correction lowers the stalled power by
 about 7–14 pp.*
 
-Observations (Tables B.19–B.23):
+Observations (Tables B.21–B.25):
 
 1. **v1.2 → v1.3 removes the structural defects.** The power surplus at 5–6 m/s (S5 +26.5 %, S6 +13.5 %) vanishes (−0.8, +1.7 %)
    and the thrust surplus (+15.7, +13.2 %) too; the S8 power deficit falls from −19.9 % to −7.8 %. The v1.3 record attributes the
@@ -759,8 +800,7 @@ Observations (Tables B.19–B.23):
    which moves S8 outside the band) and, in stall, of about 7–14 pp (S15 −56.0 → −67.8 %), because the correction is a fixed factor
    of the lift derived for attached flow [Trigaux2024]. v1.4 is the better representation of the **load distribution** and
    slightly worse in integrated power; the adoption is documented in the v1.4 record (B.1).
-3. **Window effect.** v1.4 at revolutions 4–12 and 12–20 differ by 0.3–1.7 pp in power (Table B.19 and Table 2.6); the conclusions do
-   not depend on the window and the settled window is used.
+3. **Window effect.** v1.4 at revolutions 4–12 and 12–20 differ by <!-- BEGIN value:windows/matrix_shift_min_pp|.1f -->0.3<!-- END value:windows/matrix_shift_min_pp|.1f -->–<!-- BEGIN value:windows/matrix_shift_max_pp|.1f -->1.6<!-- END value:windows/matrix_shift_max_pp|.1f --> pp in power (Table B.21 and Table 2.8); these are two separate matrices, and the window alone moves the production runs by at most <!-- BEGIN value:history/window_legacy_max_dp_pct|.1f -->0.8<!-- END value:history/window_legacy_max_dp_pct|.1f --> % (Table 2.9, Table B.30). The conclusions do not depend on the window and the settled window is used.
 
 ### Ablations of the v1.2 base (tip, rotational augmentation, sampling)
 
@@ -795,7 +835,7 @@ The A/B bench of 2026-10-22 (S5, S7, S8, H7, v1.2 base, revolutions 4–12 excep
 | S8 | shen-tip | -3.9 | +2.3 | -13.7 | -16.0 | -3.1 | +8.0 | +22.5 |
 <!-- END table:table_ablation_v12 -->
 
-*Table B.24. A/B variants on the v1.2 base: `ch-ra` Chaviaropoulos–Hansen [ChaviaropoulosHansen2000] and `du-selig-ra` Du–Selig
+*Table B.26. A/B variants on the v1.2 base: `ch-ra` Chaviaropoulos–Hansen [ChaviaropoulosHansen2000] and `du-selig-ra` Du–Selig
 [DuSelig1998] rotational augmentation, `dag-sorensen-tip` [DagSorensen2020], `shen-tip` [Shen2005], `ring-sampling` (16-point ring
 velocity sampling).*
 
@@ -810,12 +850,12 @@ augmentation helps stalled S8 but over-loads the root in attached flow.*
   −12.7 % → −6.2 / +0.6 %, $c_n$ at r/R 0.47 −16.9 % → −6.0 / +2.4 %) but over-loads the root in attached flow ($c_n$ at r/R 0.30,
   H7: +13.0 % → +26.0 / +29.8 %; power +1.8 / +1.1 %). The production definition keeps it off because its constants would need
   per-profile fitting (decision 1 of the model-definition record, B.1).
-- **Ring sampling** changes H7 power by +1.8 pp and the other cases by less than 4 pp; point sampling is kept (the IEA runs of
+- **Ring sampling** changes the power by +1.8 pp at H7 and by +3.8 pp at S5 and by less than 3 pp at S7 and S8, so the power effect is below 4 pp; the $c_n$ effect is larger at one station: the S5 root $c_n$ goes from +17.4 to −3.5 % (−20.9 pp), the other stations of S5 move by at most 4.9 pp. Point sampling is kept (the IEA runs of
   Section 3 use ring sampling).
 
 ## B.8 Experimental uncertainty, per-revolution histories and $c_n$ against the angle of attack
 
-Long tables behind Tables 2.3a, 2.3b, 2.6a and 2.11a of Section 2 and the summary file `figures/phasevi/summary.json`, whose scalars the value blocks of the text read.
+Long tables behind Tables 2.13, 2.4, 2.9 and 2.15 of Section 2 and the summary file `figures/phasevi/summary.json`, whose scalars the value blocks of the text read.
 
 ### B.8.1 Experimental uncertainty
 
@@ -842,7 +882,7 @@ Long tables behind Tables 2.3a, 2.3b, 2.6a and 2.11a of Section 2 and the summar
 | H | 10 | 4 | 0,1,0,1 | file-to-file (n=4 files, sample standard deviation) | 2.23 | 0.79 | 1.20 | 0.02 | BEM-estimated blockage sensitivity | 0.00 | 0.00 | 2.53 | 0.79 |
 <!-- END table:table_uncertainty_full -->
 
-*Table B.25. Terms of the experimental and window uncertainty by case (percent of the experimental value), records used and their repetition numbers in the archive. Source: `figures/phasevi/table_uncertainty_full.csv`.*
+*Table B.27. Terms of the experimental and window uncertainty by case (percent of the experimental value), records used and their repetition numbers in the archive. Source: `figures/phasevi/table_uncertainty_full.csv`.*
 
 <!-- BEGIN table:table_uncertainty_cn -->
 | seq | U [m/s] | records | c_n r/R 0.30 repeatability [%] | c_n r/R 0.47 repeatability [%] | c_n r/R 0.63 repeatability [%] | c_n r/R 0.80 repeatability [%] | c_n r/R 0.95 repeatability [%] |
@@ -865,7 +905,7 @@ Long tables behind Tables 2.3a, 2.3b, 2.6a and 2.11a of Section 2 and the summar
 | H | 10 | 4 | 0.31 | 0.44 | 0.41 | 0.30 | 0.10 |
 <!-- END table:table_uncertainty_cn -->
 
-*Table B.26. Repeatability of the measured $c_n$ at the five stations (percent of the retained $c_n$ value), same records. Source: `figures/phasevi/table_uncertainty_cn.csv`.*
+*Table B.28. Repeatability of the measured $c_n$ at the five stations (percent of the retained $c_n$ value), same records. Source: `figures/phasevi/table_uncertainty_cn.csv`.*
 
 ### B.8.2 Per-revolution histories and window sensitivity
 
@@ -908,7 +948,7 @@ The per-revolution values are the means of the power coefficient and of the thru
 | ASM | H10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
 <!-- END table:table_rev_history -->
 
-*Table B.27. Per-revolution history of every production run: complete revolutions, window, range ((max − min)/mean) and standard deviation of the per-revolution $C_P$ in the window, range of $C_T$, and the change of $C_P$ at the last revolution; the last column marks runs whose power and thrust ranges are below the 1 % settling criterion. Source: `figures/phasevi/table_rev_history.csv`.*
+*Table B.29. Per-revolution history of every production run: complete revolutions, window, range ((max − min)/mean) and standard deviation of the per-revolution $C_P$ in the window, range of $C_T$, and the change of $C_P$ at the last revolution; the last column marks runs whose power and thrust ranges are below the 1 % settling criterion. Source: `figures/phasevi/table_rev_history.csv`.*
 
 <!-- BEGIN table:table_window_sensitivity -->
 | model | case | regime | dP, 8..20 [%] | dP, 10..20 [%] | dP, 14..20 [%] | dP, 16..20 [%] | dP, 4..12 [%] | dT, 8..20 [%] | dT, 10..20 [%] | dT, 14..20 [%] | dT, 16..20 [%] | dT, 4..12 [%] |
@@ -947,7 +987,7 @@ The per-revolution values are the means of the power coefficient and of the thru
 | ASM | H10 | transitional | -0.00 | -0.00 | +0.00 | +0.00 | -0.01 | +0.00 | +0.00 | -0.00 | -0.00 | +0.00 |
 <!-- END table:table_window_sensitivity -->
 
-*Table B.28. Change of the mean power (dP) and thrust (dT) coefficient for each alternative window relative to the production window 12..20 (percent). Source: `figures/phasevi/table_window_sensitivity.csv`.*
+*Table B.30. Change of the mean power (dP) and thrust (dT) coefficient for each alternative window relative to the production window 12..20 (percent). Source: `figures/phasevi/table_window_sensitivity.csv`.*
 
 ### B.8.3 $c_n$ error against the element angle of attack
 
@@ -964,4 +1004,4 @@ The long table `figures/phasevi/table_alpha_cn_long.csv` holds, for every ALM ca
 | >= 20 | 17 | 5 | 29.4 | 20.6 | 58.7 |
 <!-- END table:table_alpha_bins -->
 
-*Table B.29. $c_n$ errors of the five stations pooled by element angle of attack (lower bound included): points, points within ±10 %, their share and the median and maximum absolute error. Source: `figures/phasevi/table_alpha_bins.csv`.*
+*Table B.31. $c_n$ errors of the five stations pooled by element angle of attack (lower bound included): points, points within ±10 %, their share and the median and maximum absolute error. Source: `figures/phasevi/table_alpha_bins.csv`.*

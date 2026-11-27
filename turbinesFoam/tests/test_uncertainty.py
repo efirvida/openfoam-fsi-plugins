@@ -206,6 +206,65 @@ def test_repeatability_not_available_names_the_searched_path(tmp_path):
     assert str(tmp_path / "missing") in result["power"]["method"]
 
 
+def write_manifest(root, rows):
+    """An archive manifest.csv with the columns of eng2parquet.py that the readers use."""
+    with (root / "manifest.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["stem", "sequence", "speed_mps", "yaw_deg", "repetition"])
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def test_manifest_lists_the_zero_yaw_records_of_the_requested_case(tmp_path):
+    parquet = tmp_path / "parquet"
+    parquet.mkdir()
+    for stem in ("uae6.z07.00.h0700000", "uae6.z07.00.h0700001"):
+        write_point(parquet / f"{stem}.parquet", 6.0)
+    write_manifest(tmp_path, [
+        {"stem": "uae6.z07.00.h0700000", "sequence": "H", "speed_mps": "7", "yaw_deg": "0", "repetition": "0"},
+        {"stem": "uae6.z07.00.h0700001", "sequence": "H", "speed_mps": "7", "yaw_deg": "0", "repetition": "1"},
+        {"stem": "uae6.z08.00.h0800000", "sequence": "H", "speed_mps": "8", "yaw_deg": "0", "repetition": "0"},
+    ])
+    found = qu.manifest_files(tmp_path, "H", 7)
+    assert [(name, rep) for name, _path, rep in found] == [("h0700000", 0), ("h0700001", 1)]
+    assert all(path.is_file() for _name, path, _rep in found)
+
+
+def test_manifest_row_without_its_parquet_file_is_omitted(tmp_path):
+    parquet = tmp_path / "parquet"
+    parquet.mkdir()
+    write_point(parquet / "uae6.z07.00.h0700000.parquet", 6.0)
+    write_manifest(tmp_path, [
+        {"stem": "uae6.z07.00.h0700000", "sequence": "H", "speed_mps": "7", "yaw_deg": "0", "repetition": "0"},
+        {"stem": "uae6.z07.00.h0700001", "sequence": "H", "speed_mps": "7", "yaw_deg": "0", "repetition": "1"},
+    ])
+    found = qu.manifest_files(tmp_path, "H", 7)
+    assert [(name, rep) for name, _path, rep in found] == [("h0700000", 0)]
+
+
+def test_manifest_speed_is_compared_as_a_float_not_truncated(tmp_path):
+    parquet = tmp_path / "parquet"
+    parquet.mkdir()
+    for stem in ("uae6.z07.00.h0700000", "uae6.z07.50.h0750000"):
+        write_point(parquet / f"{stem}.parquet", 6.0)
+    write_manifest(tmp_path, [
+        {"stem": "uae6.z07.00.h0700000", "sequence": "H", "speed_mps": "7", "yaw_deg": "0", "repetition": "0"},
+        {"stem": "uae6.z07.50.h0750000", "sequence": "H", "speed_mps": "7.5", "yaw_deg": "0", "repetition": "0"},
+    ])
+    assert [name for name, _path, _rep in qu.manifest_files(tmp_path, "H", 7)] == ["h0700000"]
+    assert [name for name, _path, _rep in qu.manifest_files(tmp_path, "H", 7.5)] == ["h0750000"]
+
+
+def test_without_a_manifest_the_records_come_from_the_decoded_stems(tmp_path):
+    parquet = tmp_path / "parquet"
+    parquet.mkdir()
+    write_point(parquet / "uae6.z07.00.h0700000.parquet", 6.0)
+    write_point(parquet / "uae6.z07.00.h0700001.parquet", 6.2)
+    assert qu.manifest_files(tmp_path, "H", 7) is None
+    result = qu.experiment_repeatability(parquet, "H", 7, files=qu.manifest_files(tmp_path, "H", 7))
+    assert result["power"]["files"] == ["h0700000", "h0700001"]
+    assert result["power"]["method"].startswith("file-to-file")
+
+
 def fake_driver(case_dir):
     """Stands in for aerodyn_driver: power ~ U^3, thrust ~ U^2, c_n ~ U, from the case's own HWindSpeed."""
     import test_aerodyn_case as helpers

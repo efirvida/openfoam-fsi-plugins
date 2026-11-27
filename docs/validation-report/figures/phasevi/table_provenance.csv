@@ -17,6 +17,7 @@ table_chordwise_stations,figures/phasevi/table_chordwise_stations.csv,"runs/anal
 table_error_stats,figures/phasevi/table_error_stats.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_error_stats_full,figures/phasevi/table_error_stats_full.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_experiment_conditions,figures/phasevi/table_experiment_conditions.csv,"experiment archive sequence_{S,H}_performance.csv"
+table_experiment_limits,figures/phasevi/table_experiment_limits.csv,test report [Hand2001] statements (fixed text); magnitudes: the table_uncertainty sources (summary.json uncertainty/...)
 table_probe,figures/phasevi/table_probe.csv,runs/analysis-extension-m20-r20/probe-H*.md
 table_projection_width,figures/phasevi/table_projection_width.csv,analysis/p14/*/turbine_comparison.csv
 table_rev_history,figures/phasevi/table_rev_history.csv,"runs/<production run, from run_dir of runs/analysis-extension-m20-r20/phasevi-*/metrics.json>/postProcessing/turbines/*/turbine.csv of the ALM and ASM production runs (validation/tools rev_history.py, window_response.py)"
@@ -27,7 +28,6 @@ table_setup_sources,figures/phasevi/table_setup_sources.csv,"production case (S,
 table_spanwise_cn,figures/phasevi/table_spanwise_cn.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_spanwise_ct,figures/phasevi/table_spanwise_ct.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_spanwise_long,figures/phasevi/table_spanwise_long.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
-table_stall,figures/phasevi/table_stall.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_stall_full,figures/phasevi/table_stall_full.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
 table_stations,figures/phasevi/table_stations.csv,"production case (S, 7 m/s) system/ and 0/ files, run.json, mesh-coarse/log.checkMesh"
 table_totals,figures/phasevi/table_totals.csv,"runs/analysis-extension-m20-r20/phasevi-*/{turbine,spanwise}_comparison.csv; runs/analysis-extension-m20-r20-asm (same files)"
