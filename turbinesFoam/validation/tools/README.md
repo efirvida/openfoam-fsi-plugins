@@ -111,7 +111,10 @@ quantity they affect, against the +-10 % criterion, with what was not assessed l
 `fig_epsilon_resolution`). `summary.json` carries the scalars (key `overview`); `--update-section` refreshes the `table:NAME` /
 `value:PATH|FMT` blocks of README.md, Sections 1 and 4 and App. D (and their `es/` translations) from the merged summary of the
 two section generators and this one; an unknown table or value, an unbalanced marker or a missing file is an error (exit 2) and no
-file is written. Run it after `reportPhaseVI.py` and `report_iea.py` (App. D.4 of the report has the commands). Tests
+file is written. `run_cost.csv` is the durable per-run cost record: rows read from the given logs are merged into it by run
+key (new rows win), it never shrinks, a log option that finds no log keeps the earlier record with a `missing:` note, and it is
+written atomically; without log options the committed record is reused. The `regime_summary` verdict (above / inside / below /
+mixed) is derived from the headline ranges, `n/a` with a `missing:` note when one is absent. Run it after `reportPhaseVI.py` and `report_iea.py` (App. D.4 of the report has the commands). Tests
 `turbinesFoam/tests/reportOverview`.
 
 Exit codes: `2` an input directory or section file missing, an unknown rotor key or a section error.

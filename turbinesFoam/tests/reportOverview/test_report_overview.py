@@ -134,9 +134,17 @@ def build_iea(root: Path, blades: Path):
                               "asm_over_alm_ring": {"cp_min_pct": 5.5, "cp_max_pct": 7.6},
                               "asm_over_alm_point": {"cp_min_pct": -4.0, "cp_max_pct": -1.8},
                               "alm_point": {"cp_top_min_pct": min(v[1] for v in TOP.values()),
-                                            "cp_top_max_pct": max(v[1] for v in TOP.values()), "n_rotors": 3},
+                                            "cp_top_max_pct": max(v[1] for v in TOP.values()),
+                                            "cp_bottom_min_pct": min(v[1] for v in BOTTOM.values()),
+                                            "cp_bottom_max_pct": max(v[1] for v in BOTTOM.values()), "n_rotors": 3},
                               "alm_ring": {"cp_top_min_pct": min(v[0] for v in TOP.values()),
-                                           "cp_top_max_pct": max(v[0] for v in TOP.values()), "n_rotors": 3}},
+                                           "cp_top_max_pct": max(v[0] for v in TOP.values()),
+                                           "cp_bottom_min_pct": min(v[0] for v in BOTTOM.values()),
+                                           "cp_bottom_max_pct": max(v[0] for v in BOTTOM.values()), "n_rotors": 3},
+                              "asm": {"cp_top_min_pct": min(v[2] for v in TOP.values()),
+                                      "cp_top_max_pct": max(v[2] for v in TOP.values()),
+                                      "cp_bottom_min_pct": min(v[2] for v in BOTTOM.values()),
+                                      "cp_bottom_max_pct": max(v[2] for v in BOTTOM.values()), "n_rotors": 3}},
                  "n_distinct_runs": 9, "window_summary": {"cp_range_pct_max": 0.46, "cp_interval_pct_min": -0.43,
                                                           "cp_interval_pct_max": 0.46}}
     for index, (key, (name, radius, rpm, h, chords)) in enumerate(ROTORS.items()):
@@ -172,8 +180,10 @@ def build(tmp_path, drop_pv=()):
     return pv, iea, blade_args
 
 
-def run(tmp_path, *extra, drop_pv=(), out=None, with_blades=True, figures=False):
+def run(tmp_path, *extra, drop_pv=(), out=None, with_blades=True, figures=False, after_build=None):
     pv, iea, blade_args = build(tmp_path, drop_pv)
+    if after_build:
+        after_build(tmp_path)
     out = out or tmp_path / "out"
     cmd = [sys.executable, str(TOOL), "--phasevi-dir", str(pv), "--iea-dir", str(iea), "--out", str(out)]
     if not figures:
@@ -354,6 +364,62 @@ def test_regime_summary_rows_come_from_the_headline_counts(tmp_path):
     assert f"{min(v[1] for v in TOP.values()):.1f}" in text and f"{max(v[1] for v in TOP.values()):.1f}" in text
 
 
+def edit_iea_summary(tmp_path, edit):
+    path = tmp_path / "iea" / "summary.json"
+    data = json.loads(path.read_text())
+    edit(data["multigeom"]["headline"])
+    path.write_text(json.dumps(data))
+
+
+def regime_rows(out: Path):
+    return {r["regime and quantity"]: r for r in read_csv(out / "regime_summary.csv") if r["regime and quantity"].startswith("IEA")}
+
+
+def test_regime_summary_iea_verdicts_are_derived_from_the_range_sign(tmp_path):
+    done, out = run(tmp_path)
+    assert done.returncode == 0, done.stderr
+    rows = regime_rows(out)
+    assert len(rows) == 3
+    assert {r["verdict"] for r in rows.values()} == {"above"}                    # every rotor over the top of the interval
+    assert "missing" not in done.stdout
+
+
+@pytest.mark.parametrize("top,bottom,verdict", [
+    ((-6.0, -1.0), (-4.0, -0.5), "below"),            # every rotor under the bottom of the interval
+    ((-3.0, 0.0), (0.5, 4.0), "inside"),               # every rotor between the bottom and the top
+    ((-3.0, 5.0), (0.5, 9.0), "mixed"),                # rotors on both sides
+])
+def test_regime_summary_iea_verdict_below_inside_and_mixed(tmp_path, top, bottom, verdict):
+    def edit(head):
+        for slot in ("alm_point", "alm_ring", "asm"):
+            head[slot].update({"cp_top_min_pct": top[0], "cp_top_max_pct": top[1],
+                               "cp_bottom_min_pct": bottom[0], "cp_bottom_max_pct": bottom[1]})
+    done, out = run(tmp_path, after_build=lambda t: edit_iea_summary(t, edit))
+    assert done.returncode == 0, done.stderr
+    assert {r["verdict"] for r in regime_rows(out).values()} == {verdict}
+
+
+def test_regime_summary_iea_row_with_a_missing_key_is_n_a_with_a_note(tmp_path):
+    done, out = run(tmp_path, after_build=lambda t: edit_iea_summary(t, lambda head: head.pop("asm")))
+    assert done.returncode == 0, done.stderr
+    row = regime_rows(out)["IEA 3.4, 15, 22 MW, power, ASM (any sampling)"]
+    assert row["verdict"] == "n/a"
+    assert "n/a to n/a" not in row["result"] and "n/a" in row["result"]
+    assert "missing: IEA headline of the ASM" in done.stdout
+    others = [r["verdict"] for k, r in regime_rows(out).items() if "ASM" not in k]
+    assert others == ["above", "above"]                                          # the other rows are unaffected
+
+
+def test_regime_summary_iea_row_without_the_bottom_range_is_n_a(tmp_path):
+    """Above needs only the top; any other position needs the bottom of the interval, never assumed."""
+    def edit(head):
+        head["alm_ring"].update({"cp_top_min_pct": -3.0, "cp_top_max_pct": 1.0})
+        del head["alm_ring"]["cp_bottom_min_pct"]
+    done, out = run(tmp_path, after_build=lambda t: edit_iea_summary(t, edit))
+    assert regime_rows(out)["IEA 3.4, 15, 22 MW, power, ALM ring sampling"]["verdict"] == "n/a"
+    assert "missing: IEA headline of the ALM ring" in done.stdout
+
+
 def test_overview_summary_scalars(tmp_path):
     done, out = run(tmp_path)
     ov = summary_of(out)["overview"]
@@ -404,6 +470,33 @@ def test_scaling_regimes_from_blade_tables_and_epsilon(tmp_path):
         assert ov[key]["eps_over_c_tip"] == pytest.approx(eps / chords[3], abs=0.01)
         assert ov[key]["chord_cells_max"] == pytest.approx(max(in_range) / h, abs=0.01)
         assert ov[key]["chord_cells_min"] == pytest.approx(min(in_range) / h, abs=0.01)
+
+
+def blade_table_after(tmp_path, key, text):
+    def write(root):
+        (root / "validation" / f"{key}mw" / "data" / f"{key}mw_blade.csv").write_text(text)
+    return write
+
+
+@pytest.mark.parametrize("body", [
+    "r_over_R,radius_m,span_m,chord_m,twist_deg\n0.3,19.5,0,4.0,0\nnot-a-number,40,0,2.0,0\n",      # unparsable value
+    "r_over_R,radius_m,span_m,chord_m,twist_deg\n0.3,19.5\n",                                          # ragged row
+    "r_over_R,radius_m,span_m,chord_m,twist_deg\n0.01,0.5,0,4.0,0\n0.99,60,0,0.5,0\n",                 # no station in r/R 0.30-0.95
+])
+def test_an_unusable_blade_table_is_a_missing_note_and_not_a_traceback(tmp_path, body):
+    done, out = run(tmp_path, after_build=blade_table_after(tmp_path, "iea15", "# synthetic\n" + body))
+    assert done.returncode == 0, done.stderr
+    assert "Traceback" not in done.stderr
+    assert "missing: blade table of IEA 15 MW" in done.stdout
+    ov = summary_of(out)["overview"]["scaling"]["iea15"]                       # the two radii of the scaling table take over
+    eps = 2.0 * 1.9
+    assert ov["eps_over_c_min"] == pytest.approx(eps / 3.0, abs=0.01) and "eps_over_c_tip" not in ov
+    assert "iea34" in summary_of(out)["overview"]["scaling"]                   # the other rotors are unaffected
+
+
+def test_a_usable_blade_table_adds_no_note(tmp_path):
+    done, out = run(tmp_path)
+    assert "blade table" not in done.stdout
 
 
 def test_ring_radius_is_the_sampling_factor_times_epsilon(tmp_path):
@@ -553,6 +646,98 @@ def test_an_earlier_run_cost_record_is_reused_when_no_logs_are_given(tmp_path):
     done = subprocess.run(base, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert (summary_of(out)["overview"]["cost"], (out / "cost.md").read_text()) == first
+
+
+def cost_command(tmp_path, out, *args):
+    cmd = [sys.executable, str(TOOL), "--phasevi-dir", str(tmp_path / "pv"), "--iea-dir", str(tmp_path / "iea"), "--out", str(out),
+           "--tables-only"] + [str(a) for a in args]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def full_cost_args(tmp_path):
+    pv_runs, iea_roots, olaf = make_runs(tmp_path)
+    args = ["--phasevi-runs", pv_runs, "--olaf-log", f"iea15={olaf}"]
+    for key, root in iea_roots.items():
+        args += ["--iea-runs", f"{key}={root}"]
+    return args, pv_runs
+
+
+def cost_snapshot(out):
+    return {name: (out / name).read_bytes() for name in ("run_cost.csv", "cost.md", "summary.json")}
+
+
+def test_a_mistyped_log_directory_keeps_the_earlier_cost_record(tmp_path):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, _ = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    before = cost_snapshot(out)
+    rows = read_csv(out / "run_cost.csv")
+    assert {r["kind"] for r in rows} == {"pv", "iea", "olaf"}
+    done = cost_command(tmp_path, out, "--phasevi-runs", tmp_path / "no-such-dir", "--iea-runs", f"iea15={tmp_path / 'nowhere'}",
+                        "--olaf-log", f"iea15={tmp_path / 'no.log'}")
+    assert done.returncode == 0, done.stderr
+    assert (out / "run_cost.csv").read_bytes() == before["run_cost.csv"]
+    assert (out / "cost.md").read_bytes() == before["cost.md"]
+    assert summary_of(out)["overview"]["cost"] == json.loads(before["summary.json"])["overview"]["cost"]
+    assert "missing: Phase VI run directory" in done.stdout and "earlier run_cost.csv" in done.stdout
+
+
+def test_giving_only_one_kind_of_log_keeps_the_other_rows_of_the_record(tmp_path):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, pv_runs = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    before = read_csv(out / "run_cost.csv")
+    done = cost_command(tmp_path, out, "--phasevi-runs", pv_runs)
+    assert done.returncode == 0, done.stderr
+    after = read_csv(out / "run_cost.csv")
+    assert after == before                                                         # same logs: the record is unchanged, not shrunk
+    cost = summary_of(out)["overview"]["cost"]
+    assert "iea15" in cost and "olaf" in cost and "pv" in cost
+
+
+def test_a_new_log_replaces_its_row_and_the_other_rows_stay(tmp_path):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, pv_runs = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    before = {r["run"]: r for r in read_csv(out / "run_cost.csv")}
+    (pv_runs / "alm-U5-coarse-seqS-m20-r20" / "log.pimpleFoam").write_text(pimple_log(20, 0.001, 10, 8.0))
+    done = cost_command(tmp_path, out, "--phasevi-runs", pv_runs)
+    assert done.returncode == 0, done.stderr
+    after = {r["run"]: r for r in read_csv(out / "run_cost.csv")}
+    assert set(after) == set(before)
+    changed = "alm-U5-coarse-seqS-m20-r20"
+    assert float(after[changed]["core_h_per_rev"]) == pytest.approx(4 * float(before[changed]["core_h_per_rev"]), rel=1e-4)
+    assert all(after[k] == before[k] for k in before if k != changed)
+    pv = summary_of(out)["overview"]["cost"]["pv"]["alm"]
+    assert pv["n_runs"] == 2 and "iea15" in summary_of(out)["overview"]["cost"]
+
+
+def test_the_cost_record_is_written_atomically(tmp_path):
+    build(tmp_path)
+    force_rpm(tmp_path)
+    args, pv_runs = full_cost_args(tmp_path)
+    out = tmp_path / "out"
+    assert cost_command(tmp_path, out, *args).returncode == 0
+    inode = (out / "run_cost.csv").stat().st_ino
+    (pv_runs / "alm-U5-coarse-seqS-m20-r20" / "log.pimpleFoam").write_text(pimple_log(20, 0.001, 10, 8.0))
+    assert cost_command(tmp_path, out, "--phasevi-runs", pv_runs).returncode == 0
+    assert (out / "run_cost.csv").stat().st_ino != inode                          # replaced (os.replace), not truncated in place
+    assert sorted(p.name for p in out.iterdir() if p.suffix == ".tmp" or p.name.startswith(".")) == []
+
+
+def test_without_any_record_and_no_log_found_no_empty_record_is_written(tmp_path):
+    build(tmp_path)
+    out = tmp_path / "out"
+    done = cost_command(tmp_path, out, "--phasevi-runs", tmp_path / "no-such-dir")
+    assert done.returncode == 0, done.stderr
+    assert not (out / "run_cost.csv").exists() and not (out / "cost.md").exists()
+    assert "cost" not in summary_of(out)["overview"]
 
 
 # ------------------------------------------------------------------------------------------------ --update-section

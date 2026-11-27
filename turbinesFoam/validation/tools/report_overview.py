@@ -48,8 +48,10 @@ import csv
 import json
 import math
 import re
+import os
 import statistics
 import sys
+import tempfile
 import textwrap
 from pathlib import Path
 
@@ -170,7 +172,9 @@ def load_inputs(args, notes: Notes):
 
 
 def read_blade_table(path: Path):
-    """``[(r/R, chord [m])]`` of a tracked blade table (``#`` comment lines, header ``r_over_R,...,chord_m``)."""
+    """``[(r/R, chord [m])]`` of a tracked blade table (``#`` comment lines, header ``r_over_R,...,chord_m``).
+
+    ``None`` when the file is absent or unusable (no header columns, an unparsable value, a short row, no station)."""
     if not path.is_file():
         return None
     rows, header = [], None
@@ -183,7 +187,10 @@ def read_blade_table(path: Path):
             if "r_over_R" not in header or "chord_m" not in header:
                 return None
             continue
-        rows.append((float(cells[header.index("r_over_R")]), float(cells[header.index("chord_m")])))
+        try:
+            rows.append((float(cells[header.index("r_over_R")]), float(cells[header.index("chord_m")])))
+        except (ValueError, IndexError):          # an unparsable value or a short row: the table is unusable, not the run
+            return None
     return rows or None
 
 
@@ -230,13 +237,13 @@ def analyse_scaling(args, pv_dir: Path, iea, notes: Notes):
         if ring is not None:
             record["ring_radius_m"] = ring * eps
         blade = read_blade_table(args.blade_tables[key])
+        inside = [(rr, c) for rr, c in blade if RANGE_LO <= rr <= RANGE_HI] if blade else []
         tip_text = MISSING
-        if blade:
-            inside = [(rr, c) for rr, c in blade if RANGE_LO <= rr <= RANGE_HI]
+        if inside:
             tip = max(blade)
             curves[key] = (name, [(rr, eps / c, c / h) for rr, c in blade])
-        else:
-            if args.blade_tables[key].is_file() or key in args.blade_given:
+        else:                                      # absent, unusable, or without a station in the Phase VI r/R range
+            if blade or args.blade_tables[key].is_file() or key in args.blade_given:
                 notes.add(f"blade table of {name}", str(args.blade_tables[key]))
             inside = [(0.75, entries[0][1]), (0.9, entries[1][1])] if len(entries) == 2 else [(0.75, entries[0][1])]
             tip = None
@@ -388,26 +395,50 @@ def analyse_validity_iea(iea, notes: Notes):
     return rows, summary
 
 
-def analyse_regime_summary(pv, iea, validity_rows):
-    """The short regime table of the README: ``(rows, summary)``."""
+def iea_range_position(block):
+    """``above`` / ``below`` / ``inside`` / ``mixed`` of the rotors of a headline block, ``None`` when it cannot be told.
+
+    The per-rotor convention of the validity table: above when over the top of the OLAF interval, below when under its
+    bottom, inside otherwise.  The block gives the range over the rotors of the percentage over the top
+    (``cp_top_*``) and over the bottom (``cp_bottom_*``) of the interval."""
+    top_lo, top_hi = num(block.get("cp_top_min_pct")), num(block.get("cp_top_max_pct"))
+    bottom_lo, bottom_hi = num(block.get("cp_bottom_min_pct")), num(block.get("cp_bottom_max_pct"))
+    if top_lo is None or top_hi is None:
+        return None
+    if top_lo > 0:                                           # every rotor over the top: the bottom is not needed
+        return "above"
+    if bottom_lo is None or bottom_hi is None:
+        return None
+    if bottom_hi < 0:
+        return "below"
+    if top_hi <= 0 and bottom_lo >= 0:
+        return "inside"
+    return "mixed"
+
+
+def analyse_regime_summary(pv, iea, validity_rows, notes: Notes):
+    """The short regime table of the README: rows."""
     rows = []
     for regime, row in zip(REGIMES, validity_rows):
         speeds = row[1]
         rows.append((f"Phase VI, {regime}, {speeds} m/s", f"power {row[2]}, thrust {row[3]} within the criterion",
                      f"mean power error {row[4]} %, mean thrust error {row[5]} %", row[11]))
     head = dig(iea, "multigeom/headline") if iea else None
-    if head:
-        point, ring = head.get("alm_point") or {}, head.get("alm_ring") or {}
-        asm = head.get("asm") or {}
-        rows.append(("IEA 3.4, 15, 22 MW, power, ALM point sampling (production)",
-                     f"{fmt(num(point.get('cp_top_min_pct')))} to {fmt(num(point.get('cp_top_max_pct')))} % over the top of the OLAF interval",
-                     "code-to-code; one mesh per rotor", "above"))
-        rows.append(("IEA 3.4, 15, 22 MW, power, ALM ring sampling",
-                     f"{fmt(num(ring.get('cp_top_min_pct')))} to {fmt(num(ring.get('cp_top_max_pct')))} % over the top of the OLAF interval",
-                     "code-to-code; one mesh per rotor", "above"))
-        rows.append(("IEA 3.4, 15, 22 MW, power, ASM (any sampling)",
-                     f"{fmt(num(asm.get('cp_top_min_pct')))} to {fmt(num(asm.get('cp_top_max_pct')))} % over the top of the OLAF interval",
-                     "code-to-code; one mesh per rotor", "above"))
+    if iea and not head:
+        notes.add("IEA headline", "iea summary multigeom/headline")
+    for slot, label, what in (("alm_point", "ALM point sampling (production)", "ALM point"), ("alm_ring", "ALM ring sampling", "ALM ring"),
+                              ("asm", "ASM (any sampling)", "ASM")):
+        if not head:
+            continue
+        block = head.get(slot) or {}
+        position = iea_range_position(block)
+        lo, hi = num(block.get("cp_top_min_pct")), num(block.get("cp_top_max_pct"))
+        if position is None:
+            notes.add(f"IEA headline of the {what}", f"iea summary multigeom/headline/{slot}: cp_top_* (and cp_bottom_* unless above)")
+        result = (f"{fmt(lo)} to {fmt(hi)} % over the top of the OLAF interval" if None not in (lo, hi)
+                  else f"{MISSING} over the top of the OLAF interval")
+        rows.append((f"IEA 3.4, 15, 22 MW, power, {label}", result, "code-to-code; one mesh per rotor",
+                     position or MISSING))
     return rows
 
 
@@ -723,11 +754,7 @@ def analyse_cost(rows):
 
 
 def write_cost(w: Writer, rows, table, summary):
-    with (w.out / "run_cost.csv").open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=COST_FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    w.written.append("run_cost.csv")
+    w.written.append("run_cost.csv")                  # the record file itself is written by main (merged, atomically)
     w.table("cost", "Solver cost per revolution of the production runs",
             ("run", "cells", "ranks", "core-h per revolution", "wall s per step per Mcell", "wall h"), table)
     entries = []
@@ -758,6 +785,37 @@ def write_cost(w: Writer, rows, table, summary):
 def read_cost_record(path: Path):
     with path.open(newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
+
+
+def run_key(row):
+    """What identifies a run in the record: Phase VI runs by case directory, IEA and OLAF runs by rotor and case."""
+    return (row["kind"], row["key"], row["model"], row["run"] if row["kind"] == "pv" else "")
+
+
+def merge_cost_rows(earlier, new):
+    """The earlier record with the new rows merged in by run key (a new row wins); runs only in the earlier record stay."""
+    merged = {run_key(r): r for r in earlier}
+    for row in new:
+        merged[run_key(row)] = row                 # an existing key keeps its position, a new one is appended
+    return list(merged.values())
+
+
+def write_cost_record(path: Path, rows):
+    """Write the record to a temporary file beside ``path`` and replace ``path`` with it: never a half-written record."""
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=COST_FIELDS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
 
 
 # ----------------------------------------------------------------------------------------------------- sections
@@ -908,7 +966,7 @@ def main(argv=None) -> int:
     pv_rows, validity = analyse_validity_pv(pv, args.phasevi_dir, notes)
     iea_rows, iea_validity = analyse_validity_iea(iea, notes)
     validity.update(iea_validity)
-    write_validity(w, pv_rows, iea_rows, analyse_regime_summary(pv, iea, pv_rows))
+    write_validity(w, pv_rows, iea_rows, analyse_regime_summary(pv, iea, pv_rows, notes))
     plot_validity_map(w, pv, args.phasevi_dir, iea_rows, notes)
     overview["validity"] = validity
     rows = budget_rows(pv, iea, notes)
@@ -917,15 +975,16 @@ def main(argv=None) -> int:
 
     records = collect_cost(args, args.phasevi_dir, iea, notes)
     cost_csv = args.out / "run_cost.csv"
-    if records is not None:
-        cost_rows = cost_rows_from_records(records)
-        with cost_csv.open("w", newline="", encoding="utf-8") as fh:        # round trip: tables come from the record file
-            writer = csv.DictWriter(fh, fieldnames=COST_FIELDS, lineterminator="\n")
-            writer.writeheader()
-            writer.writerows(cost_rows)
-        cost_rows = read_cost_record(cost_csv)
-    elif cost_csv.is_file():
-        cost_rows = read_cost_record(cost_csv)
+    earlier = read_cost_record(cost_csv) if cost_csv.is_file() else []
+    if records:                                                              # the record never shrinks: new rows are merged in
+        write_cost_record(cost_csv, merge_cost_rows(earlier, cost_rows_from_records(records)))
+        cost_rows = read_cost_record(cost_csv)                               # round trip: tables come from the record file
+    elif records is not None:                                                # log options given, no log found
+        cost_rows = earlier
+        notes.add("run logs for the cost table", f"none found; the earlier run_cost.csv is kept: {cost_csv}" if earlier
+                  else "none found and no earlier run_cost.csv, cost not computed")
+    elif earlier:
+        cost_rows = earlier
         print(f"cost: no run logs given, using the record {cost_csv}")
     else:
         cost_rows = []

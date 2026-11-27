@@ -16,7 +16,8 @@ Reads the Markdown files of a report directory and fails on
 
 Definitions: headings ``#``..``######`` that start with a number (``## 2.4 ...``, ``# 5 ...``) or with an appendix letter
 (``## B.2 ...``, ``# Appendix B. ...``), and caption lines that start (after ``*`` or ``**``) with ``Table``, ``Fig.`` or
-``Figure`` and a label followed by ``.``, ``:`` or a dash.  Spanish files are read the same way (``Tabla``, ``Figura``,
+``Figure`` and a label followed by ``.``, ``:`` or a dash.  Appendix letters run A to Z.  In a list (``Tables 2.1, 2.2 and B.3``) a continuation label counts unless it is a
+bare integer after a dotted or lettered first label, so that ``Table 2.1 and 3 runs`` does not cite a ``Table 3``.  Spanish files are read the same way (``Tabla``, ``Figura``,
 ``Apéndice``).  A reference that follows a ``.pdf`` file name (``thesis.pdf, Table 4.5``) points into that document and is
 not checked.
 
@@ -39,7 +40,7 @@ TABLE_WORD = r"(?:Tables?|Tablas?)"
 FIGURE_WORD = r"(?:Figs?\.|Figures?|Figuras?)"
 APP_WORD = r"(?:Apps?\.|Appendix|Appendices|Ap[eé]ndices?)"
 
-HEADING = re.compile(r"^#{1,6}\s+(?:(?:Appendix|Ap[eé]ndice)\s+([A-D])\b|([A-D]\.\d+(?:\.\d+)*)\b|(\d+(?:\.\d+)*)\b)")
+HEADING = re.compile(r"^#{1,6}\s+(?:(?:Appendix|Ap[eé]ndice)\s+([A-Z])\b|([A-Z]\.\d+(?:\.\d+)*)\b|(\d+(?:\.\d+)*)\b)")
 CAPTION = re.compile(r"^\**\s*(" + TABLE_WORD + r"|" + FIGURE_WORD + r")\s+(" + LABEL + r")\s*(?:[.:]|—|–|-\s)")
 SECTION_REF = re.compile(r"§\s*(\d+(?:\.\d+)*)")
 TABLE_REF = re.compile(r"\b" + TABLE_WORD + r"\s+(" + LABEL + r")((?:\s*(?:,|and|y|&|–|/)\s*" + LABEL + r")*)")
@@ -54,6 +55,19 @@ KEY_DEFINITION = re.compile(r"^\*\*\[([^\]\s]+)\]\*\*")
 KEY_BRACKET = re.compile(r"\[([^\[\]]+)\](?!\()")          # [Key], [Key1; Key2], [Key, Sec. 3.3]
 KEY_LEADING = re.compile(r"\s*([A-Za-z][\w-]*)")
 KEY_SHAPE = re.compile(r"[A-Z][A-Za-z-]*\d{4}\w*")      # Author2019, Trigaux2024Thesis; other defined keys are matched by name
+
+
+def is_bare_integer(label: str) -> bool:
+    """``3`` (no dot, no appendix letter, optional suffix letter): a number that may just be a count in the prose."""
+    return label[:1].isdigit() and "." not in label
+
+
+def continues_list(first: str, label: str) -> bool:
+    """Whether ``label`` after a list word (``and``, ``,``) cites a table or figure like ``first`` does.
+
+    A dotted or lettered label (``2.2``, ``B.13``) always does; a bare integer only after a bare integer, so that
+    ``Table 2.1 and 3 runs`` does not cite a ``Table 3``."""
+    return not is_bare_integer(label) or is_bare_integer(first)
 
 
 def kind_of(word: str) -> str:
@@ -84,7 +98,8 @@ def scan(path: Path):
             for match in pattern.finditer(line):
                 if EXTERNAL.search(line[:match.start()]):
                     continue
-                for label in [match.group(1)] + LIST_ITEM.findall(match.group(2) or ""):
+                first = match.group(1)
+                for label in [first] + [x for x in LIST_ITEM.findall(match.group(2) or "") if continues_list(first, x)]:
                     references.append((kind, label, number))
         for match in APP_REF.finditer(line):
             if EXTERNAL.search(line[:match.start()]):

@@ -243,3 +243,39 @@ def test_cli_index_prints_one_line_per_key_and_does_not_check(tmp_path):
     assert "UAE6data: 01-models.md" in done.stdout
     assert "OpenFAST-AD: (not cited)" in done.stdout
     assert "9.9" not in done.stdout
+
+
+def subdir(tmp_path, name):
+    (tmp_path / name).mkdir()
+    return tmp_path / name
+
+
+def test_appendix_letters_beyond_d_are_recognised(tmp_path):
+    root = build(tmp_path, **{"appendix-e-extra.md": "# Appendix E. Extra\n\n## E.1 Detail\n\n**Table E.1. Something.**\n",
+                              "01-models.md": FILES["01-models.md"] + "\nSee App. E, App. E.1 and Table E.1.\n"})
+    problems, _ = report_refs.check(root)
+    assert problems == []
+    root = build(subdir(tmp_path, "two"), **{"appendix-z.md": "# Appendix Z. Last\n"})
+    assert report_refs.check(root)[0] == []
+    bad = build(subdir(tmp_path, "three"), **{"01-models.md": FILES["01-models.md"] + "\nSee App. E.2.\n"})
+    assert any("App. E.2" in p for p in report_refs.check(bad)[0])
+
+
+def test_a_bare_integer_after_a_dotted_label_is_not_a_table_reference(tmp_path):
+    text = FILES["01-models.md"] + "\nThe runs of Table 1.1 and 3 runs, and Fig. 2.1 and 4 cases, App. B.1 and 2 more.\n"
+    problems, _ = report_refs.check(build(tmp_path, **{"01-models.md": text}))
+    assert problems == []
+
+
+def test_continuation_labels_of_the_same_form_are_still_checked(tmp_path):
+    text = FILES["01-models.md"] + "\nTables 1.1, 2.1 and 2.9; Figs. 2.1, 2.1 and 2.7.\n"
+    problems, _ = report_refs.check(build(tmp_path, **{"01-models.md": text}))
+    joined = "\n".join(problems)
+    assert "Table 2.9" in joined and "Fig. 2.7" in joined and len(problems) == 2
+
+
+def test_continuation_keeps_integer_lists_and_mixed_dotted_and_appendix_labels(tmp_path):
+    files = {"07-x.md": "# 7 X\n\n**Table 5. One.**\n\n**Table 6. Two.**\n\n"
+                        "Tables 5 and 6, Tables 1.1, B.1 and B.7, Tables 5 and 9.\n"}
+    problems, _ = report_refs.check(build(tmp_path, **files))
+    assert sorted(p.split(": ", 1)[1] for p in problems) == ["Table 9 does not exist", "Table B.7 does not exist"]
