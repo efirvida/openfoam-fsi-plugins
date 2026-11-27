@@ -68,7 +68,7 @@ def case_name(geo, model, sampling):
 
 def fv_options_mg(radius, velocity, tsr):
     return ("turbine\n{\n    axialFlowTurbineALSourceCoeffs\n    {\n        elementType actuatorLineElement;\n"
-            "        nElements 5;\n        velocitySampleRadius 3.3;\n        nVelocitySamples 16;\n"
+            "        nElements 5;\n        meshFactor 1;\n        velocitySampleRadius 3.3;\n        nVelocitySamples 16;\n"
             f"        axis (0 1 0);\n        verticalDirection (0 0 1);\n        freeStreamVelocity (0 {velocity} 0);\n"
             f"        tipSpeedRatio {tsr};\n        rotorRadius {radius};\n"
             "        endEffects\n        {\n            active on;\n            endEffectsModel Glauert;\n"
@@ -117,7 +117,7 @@ def build_multigeom(base: Path, pending_34_alm_point=True) -> dict:
         _, radius, velocity, tsr, _ = GEOMETRIES[geo]
         rpm = rpm_of(geo)
         for code, (cp_ad, ct_ad, cp, ct) in ref.items():
-            metrics = {"U": velocity, "rpm": rpm, "cp": cp, "ct": ct, "cq": 0.05, "cp_ad": cp_ad, "ct_ad": ct_ad}
+            metrics = {"U": velocity, "rpm": rpm, "pitch": 0.0, "cp": cp, "ct": ct, "cq": 0.05, "cp_ad": cp_ad, "ct_ad": ct_ad}
             where = (root / "analysis" / "bem-rated-metrics.json" if code == "bem"
                      else root / "runs" / f"iea{geo[3:]}mw-olaf-dp" / "metrics.json")
             write(where, json.dumps(metrics))
@@ -164,21 +164,21 @@ def rotor_rows(out: Path):
     return {(r["turbine"], r["model"], r["sampling"]): r for r in table(out, "multigeom_rotor")}
 
 
-def test_multigeom_rotor_table_has_one_row_per_case_with_derived_power_and_thrust(mg):
+def test_multigeom_rotor_table_lists_nine_distinct_runs_with_derived_power_and_thrust(mg):
     assert mg["result"].returncode == 0, mg["result"].stderr
     rows = rotor_rows(mg["out"])
-    assert len(rows) == 12
+    assert len(rows) == 9           # 3 rotors x (ALM ring, ALM point, ASM any sampling); the ASM ring and point are one run
+    assert not any(key[1] == "ASM" and key[2] in ("ring", "point") for key in rows)
     for geo, (label, *_rest) in GEOMETRIES.items():
         p_dyn, q_dyn = dyn(geo)
-        for model in ("ALM", "ASM"):
-            for sampling in ("ring", "point"):
-                if (geo, model, sampling) == ("iea34", "ALM", "point"):
-                    continue
-                cp, ct = values(geo, model.lower(), sampling)
-                row = rows[(label, model, sampling)]
-                assert row["C_P"] == f"{cp:.4f}" and row["C_T"] == f"{ct:.4f}"
-                assert row["P [MW]"] == f"{cp * p_dyn / 1e6:.2f}"
-                assert row["T [MN]"] == f"{ct * q_dyn / 1e6:.3f}"
+        for model, sampling in (("ALM", "ring"), ("ALM", "point"), ("ASM", "any")):
+            if (geo, model, sampling) == ("iea34", "ALM", "point"):
+                continue
+            cp, ct = values(geo, model.lower(), "ring" if sampling == "any" else sampling)
+            row = rows[(label, model, sampling)]
+            assert row["C_P"] == f"{cp:.4f}" and row["C_T"] == f"{ct:.4f}"
+            assert row["P [MW]"] == f"{cp * p_dyn / 1e6:.2f}"
+            assert row["T [MN]"] == f"{ct * q_dyn / 1e6:.3f}"
 
 
 def test_multigeom_deviation_is_over_the_top_and_the_bottom_of_each_reference_interval(mg):
@@ -200,7 +200,7 @@ def test_multigeom_deviation_is_over_the_top_and_the_bottom_of_each_reference_in
     # IEA 3.4 MW: the BEM class holds the OpenFAST BEM and both CCBlade normalisations
     cp34, _ = values("iea34", "asm", "ring")
     bem = [0.4908, 0.4824, *CCBLADE34["published"][:1], CCBLADE34["on_package_area"][0]]
-    assert rows[("IEA 3.4 MW", "ASM", "ring")]["C_P vs BEM [%]"] == deviation(cp34, min(bem), max(bem))
+    assert rows[("IEA 3.4 MW", "ASM", "any")]["C_P vs BEM [%]"] == deviation(cp34, min(bem), max(bem))
 
 
 def test_multigeom_fifteen_mw_intervals_are_those_of_the_existing_section(mg):
@@ -306,10 +306,10 @@ def test_contrasts_are_percent_differences_of_the_complete_cases(mg):
     row = rows[("IEA 22 MW", "ALM: point over ring")]
     assert row["C_P [%]"] == f"{pct(cp_p, cp_r):+.2f}" and row["C_T [%]"] == f"{pct(ct_p, ct_r):+.2f}"
     assert rows[("IEA 22 MW", "ASM over ALM, ring sampling")]["C_P [%]"] == f"{pct(cp_a, cp_r):+.2f}"
-    # the ASM does not read the velocity sampling: ring and point are identical, and the table says so
-    assert rows[("IEA 22 MW", "ASM: point over ring")]["C_P [%]"] == "+0.00"
+    # the ASM does not read the velocity sampling: ring and point are one run, so no +0.00 contrast is listed
+    assert not any(c == "ASM: point over ring" for _, c in rows)
     entry = summary_of(mg["out"])["multigeom"]["iea22"]["contrasts"]
-    assert entry["asm_point_over_ring"]["cp_pct"] == 0.0
+    assert "asm_point_over_ring" not in entry
     assert entry["alm_point_over_ring"]["cp_pct"] == pytest.approx(pct(cp_p, cp_r), abs=1e-9)
 
 

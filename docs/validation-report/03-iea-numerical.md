@@ -331,27 +331,24 @@ The ALM $C_P$ is <!-- BEGIN value:iea22/alm_vs/olaf/cp_pct|+.1f -->+8.9<!-- END 
 7. *No measurement*: the references are numerical.
 
 <!-- BEGIN table:multigeom_rotor|Table 3.12 -->
-**Table 3.12. Rotor-level results of the production-definition cases on the three IEA rotors: mean of the last 2 complete revolutions of 20; P and T from the coefficients with rho = 1.225 and each rotor's own R and V; 'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the interval of the numerical references at the CFD operating point (App. C.9), with the position of the run against it; the BEM class is OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at another operating point); the 15 MW references carry a shaft tilt that the CFD cases do not; pending = the case has not finished, not on disk = the case is not there**
+**Table 3.12. Rotor-level results of the nine distinct runs on the three IEA rotors (near-tip correction on; ring or point sampling): mean of the last 2 complete revolutions of 20; the ASM rows are 'any sampling': its ring and point cases have identical output and are one run; P and T from the coefficients with rho = 1.225 and each rotor's own R and V; 'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the interval of the numerical references at the CFD operating point (App. C.9), with the position of the run against it; the BEM class is OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at another operating point); the 15 MW references carry a shaft tilt that the CFD cases do not; pending = the case has not finished, not on disk = the case is not there**
 
 | turbine | model | sampling | C_P | P [MW] | C_T | T [MN] | C_P vs OLAF [%] | C_T vs OLAF [%] | C_P vs BEM [%] | C_T vs BEM [%] |
 |---|---|---|---|---|---|---|---|---|---|---|
 | IEA 3.4 MW | ALM | ring | 0.5548 | 4.25 | 0.8511 | 0.664 | +7.5 to +9.4 (above) | +0.4 to +1.8 (above) | +13.0 to +18.1 (above) | +3.4 to +5.9 (above) |
 | IEA 3.4 MW | ALM | point | 0.6198 | 4.75 | 0.8809 | 0.688 | +20.2 to +22.2 (above) | +3.9 to +5.3 (above) | +26.3 to +32.0 (above) | +7.0 to +9.6 (above) |
-| IEA 3.4 MW | ASM | ring | 0.5952 | 4.56 | 0.8670 | 0.677 | +15.4 to +17.4 (above) | +2.2 to +3.7 (above) | +21.3 to +26.7 (above) | +5.3 to +7.9 (above) |
-| IEA 3.4 MW | ASM | point | 0.5952 | 4.56 | 0.8670 | 0.677 | +15.4 to +17.4 (above) | +2.2 to +3.7 (above) | +21.3 to +26.7 (above) | +5.3 to +7.9 (above) |
+| IEA 3.4 MW | ASM | any | 0.5952 | 4.56 | 0.8670 | 0.677 | +15.4 to +17.4 (above) | +2.2 to +3.7 (above) | +21.3 to +26.7 (above) | +5.3 to +7.9 (above) |
 | IEA 15 MW | ALM | ring | 0.5626 | 19.09 | 0.8216 | 2.616 | +5.9 to +11.1 (above) | -8.8 to +1.0 (inside) | +14.6 to +21.8 (above) | +3.6 to +6.5 (above) |
 | IEA 15 MW | ALM | point | 0.6208 | 21.07 | 0.8512 | 2.710 | +16.9 to +22.6 (above) | -5.5 to +4.6 (inside) | +26.4 to +34.4 (above) | +7.3 to +10.3 (above) |
-| IEA 15 MW | ASM | ring | 0.6053 | 20.54 | 0.8424 | 2.682 | +14.0 to +19.6 (above) | -6.5 to +3.6 (inside) | +23.3 to +31.1 (above) | +6.2 to +9.2 (above) |
-| IEA 15 MW | ASM | point | 0.6053 | 20.54 | 0.8424 | 2.682 | +14.0 to +19.6 (above) | -6.5 to +3.6 (inside) | +23.3 to +31.1 (above) | +6.2 to +9.2 (above) |
+| IEA 15 MW | ASM | any | 0.6053 | 20.54 | 0.8424 | 2.682 | +14.0 to +19.6 (above) | -6.5 to +3.6 (inside) | +23.3 to +31.1 (above) | +6.2 to +9.2 (above) |
 | IEA 22 MW | ALM | ring | 0.4966 | 26.60 | 0.6579 | 3.165 | +7.0 to +8.9 (above) | -0.8 to +0.8 (inside) | +7.9 to +9.8 (above) | +1.0 to +2.5 (above) |
 | IEA 22 MW | ALM | point | 0.5332 | 28.56 | 0.6777 | 3.260 | +15.0 to +16.9 (above) | +2.2 to +3.8 (above) | +15.9 to +17.9 (above) | +4.0 to +5.6 (above) |
-| IEA 22 MW | ASM | ring | 0.5237 | 28.05 | 0.6718 | 3.232 | +12.9 to +14.8 (above) | +1.3 to +2.9 (above) | +13.8 to +15.8 (above) | +3.1 to +4.7 (above) |
-| IEA 22 MW | ASM | point | 0.5237 | 28.05 | 0.6718 | 3.232 | +12.9 to +14.8 (above) | +1.3 to +2.9 (above) | +13.8 to +15.8 (above) | +3.1 to +4.7 (above) |
+| IEA 22 MW | ASM | any | 0.5237 | 28.05 | 0.6718 | 3.232 | +12.9 to +14.8 (above) | +1.3 to +2.9 (above) | +13.8 to +15.8 (above) | +3.1 to +4.7 (above) |
 
 *Provenance: App. C.1.*
 <!-- END table:multigeom_rotor|Table 3.12 -->
 
-**Fig. 3.7. $C_P$ and $C_T$ of the twelve cases against the reference intervals.** What to see: the ALM with ring sampling (solid blue) is the closest to the OLAF interval (grey) on every rotor in power, and the point-sampling ALM (hatched) the farthest; the ASM (red) is the same bar for ring and point; thrust sits in or at the OLAF interval.
+**Fig. 3.7. $C_P$ and $C_T$ of the nine distinct runs against the reference intervals.** What to see: the ALM with ring sampling (solid blue) is the closest to the OLAF interval (grey) on every rotor in power, and the point-sampling ALM (hatched) the farthest; the ASM (red) is one bar, because its ring and point cases are the same run; thrust sits in or at the OLAF interval. Error bars: the span of the three <!-- BEGIN value:multigeom/window_summary/windows_revs|d -->2<!-- END value:multigeom/window_summary/windows_revs|d -->-revolution window means and the Aitken asymptote (Table 3.14).
 
 ![C_P and C_T of the multi-geometry cases against the reference intervals](figures/iea/fig14_multigeom_rotor.png)
 
@@ -371,25 +368,82 @@ The ALM $C_P$ is <!-- BEGIN value:iea22/alm_vs/olaf/cp_pct|+.1f -->+8.9<!-- END 
 **What this shows for the purely numerical check.** The CFD results *reproduce* across the three geometries in pattern and size: thrust within a few percent of the OLAF interval, power above it by about 6–8 % over its top with ring sampling, the ASM offset of 5–8 % over the ring ALM, and the ordering ring < point in power; under point sampling the ASM is inside the 3 % bound of the ALM on the 15 and 22 MW rotors and outside it on the 3.4 MW rotor. They do *not* agree with the numerical references in power within the ±10 % used for Phase VI with the Phase VI sampling (+15 to +23 % over the OLAF interval for the point-sampling ALM on the three rotors), and the agreement in thrust is the only rotor-level quantity that holds on every complete case. The numerical references are BEM-class codes and OLAF that share the polars, so the comparison verifies the implementation chain on other geometries, not the physics; the production definition validated on Phase VI should not be quoted as validated for power on the IEA rotors.
 
 <!-- BEGIN table:multigeom_contrasts|Table 3.13 -->
-**Table 3.13. Contrasts between the production-definition cases of each rotor (100 (first - second)/second of the 20-revolution coefficients); the ASM does not read the velocity-sampling setting, so its ring and point cases are the same run**
+**Table 3.13. Contrasts between the cases of each rotor (100 (first - second)/second of the 20-revolution coefficients); the ASM does not read the velocity-sampling setting, so its ring and point cases are the same run and no ASM point-over-ring contrast is listed**
 
 | turbine | contrast | C_P [%] | C_T [%] |
 |---|---|---|---|
 | IEA 3.4 MW | ALM: point over ring | +11.73 | +3.50 |
-| IEA 3.4 MW | ASM: point over ring | +0.00 | +0.00 |
 | IEA 3.4 MW | ASM over ALM, ring sampling | +7.28 | +1.86 |
 | IEA 3.4 MW | ASM over ALM, point sampling | -3.98 | -1.58 |
 | IEA 15 MW | ALM: point over ring | +10.35 | +3.60 |
-| IEA 15 MW | ASM: point over ring | +0.00 | +0.00 |
 | IEA 15 MW | ASM over ALM, ring sampling | +7.60 | +2.54 |
 | IEA 15 MW | ASM over ALM, point sampling | -2.49 | -1.02 |
 | IEA 22 MW | ALM: point over ring | +7.38 | +3.01 |
-| IEA 22 MW | ASM: point over ring | +0.00 | +0.00 |
 | IEA 22 MW | ASM over ALM, ring sampling | +5.47 | +2.13 |
 | IEA 22 MW | ASM over ALM, point sampling | -1.78 | -0.86 |
 
 *Provenance: App. C.1.*
 <!-- END table:multigeom_contrasts|Table 3.13 -->
+
+**Uncertainty of the averaging window.**
+
+<!-- BEGIN table:multigeom_window|Table 3.14 -->
+**Table 3.14. Window sensitivity of the 2-revolution mean of the nine distinct runs: C_P of three consecutive windows of 2 revolutions (revolutions 15-16, 17-18, 19-20; window 3 is the production mean of the rotor-level table of §3.7.2); range = 100 (largest - smallest window mean)/window 3; Aitken gap = 100 (asymptote - window 3)/window 3 of the last three revolutions (n/a: the revolutions do not decay geometrically); uncertainty interval = the span of the three window means and the asymptote, in percent of window 3; the same for C_T on the right**
+
+| turbine | model | sampling | C_P window 1 | C_P window 2 | C_P window 3 | C_P window range [%] | C_P Aitken gap [%] | C_P uncertainty interval [%] | C_T window range [%] | C_T Aitken gap [%] | C_T uncertainty interval [%] |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | ALM | ring | 0.5570 | 0.5557 | 0.5548 | 0.40 | -0.43 | -0.43 to +0.40 | 0.15 | -0.16 | -0.16 to +0.15 |
+| IEA 3.4 MW | ALM | point | 0.6227 | 0.6211 | 0.6198 | 0.46 | -0.38 | -0.38 to +0.46 | 0.17 | -0.16 | -0.16 to +0.17 |
+| IEA 3.4 MW | ASM | any | 0.5977 | 0.5962 | 0.5952 | 0.42 | -0.41 | -0.41 to +0.42 | 0.15 | -0.15 | -0.15 to +0.15 |
+| IEA 15 MW | ALM | ring | 0.5648 | 0.5635 | 0.5626 | 0.40 | -0.43 | -0.43 to +0.40 | 0.16 | -0.17 | -0.17 to +0.16 |
+| IEA 15 MW | ALM | point | 0.6236 | 0.6220 | 0.6208 | 0.46 | -0.42 | -0.42 to +0.46 | 0.18 | -0.17 | -0.17 to +0.18 |
+| IEA 15 MW | ASM | any | 0.6080 | 0.6065 | 0.6053 | 0.44 | -0.40 | -0.40 to +0.44 | 0.17 | -0.16 | -0.16 to +0.17 |
+| IEA 22 MW | ALM | ring | 0.4974 | 0.4969 | 0.4966 | 0.17 | -0.15 | -0.15 to +0.17 | 0.08 | -0.07 | -0.07 to +0.08 |
+| IEA 22 MW | ALM | point | 0.5342 | 0.5336 | 0.5332 | 0.19 | -0.12 | -0.12 to +0.19 | 0.09 | -0.06 | -0.06 to +0.09 |
+| IEA 22 MW | ASM | any | 0.5247 | 0.5241 | 0.5237 | 0.19 | -0.16 | -0.16 to +0.19 | 0.09 | -0.07 | -0.07 to +0.09 |
+
+*Provenance: App. C.1.*
+<!-- END table:multigeom_window|Table 3.14 -->
+
+*Reading.* On the nine runs the three window means of $C_P$ differ by at most <!-- BEGIN value:multigeom/window_summary/cp_range_pct_max|.2f -->0.46<!-- END value:multigeom/window_summary/cp_range_pct_max|.2f --> %, and the interval spanned by the means and the Aitken asymptote lies between <!-- BEGIN value:multigeom/window_summary/cp_interval_pct_min|+.2f -->-0.43<!-- END value:multigeom/window_summary/cp_interval_pct_min|+.2f --> and <!-- BEGIN value:multigeom/window_summary/cp_interval_pct_max|+.2f -->+0.46<!-- END value:multigeom/window_summary/cp_interval_pct_max|+.2f --> % of the production mean. The smallest excess over the top of the OLAF interval in Table 3.12 is <!-- BEGIN value:multigeom/iea15/cases/alm_ring/cp_vs_olaf_top_pct|+.1f -->+5.9<!-- END value:multigeom/iea15/cases/alm_ring/cp_vs_olaf_top_pct|+.1f --> % ($C_P$, 15 MW, ALM, ring sampling).
+
+**Excess against the spread of the references.**
+
+<!-- BEGIN table:multigeom_excess|Table 3.15 -->
+**Table 3.15. CFD excess over the references of the nine distinct runs: 'over top of references' = 100 (case - highest reference)/highest reference over all codes and provenances at the CFD operating point (the spread table of App. C.9); 'excess / spread' = (case - highest reference)/(highest - lowest reference), the excess in units of the code-to-code spread (above 1: the case lies beyond the references by more than the references differ among themselves); C_P/C_T = P/(T V), free of the R and rho normalisation of the coefficients**
+
+| turbine | model | sampling | C_P over top of references [%] | C_P excess / spread | C_T over top of references [%] | C_T excess / spread | C_P/C_T | C_P/C_T over top of references [%] |
+|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | ALM | ring | +7.5 | 0.84 | +0.4 | 0.07 | 0.6518 | +7.1 |
+| IEA 3.4 MW | ALM | point | +20.2 | 2.25 | +3.9 | 0.74 | 0.7036 | +15.7 |
+| IEA 3.4 MW | ASM | any | +15.4 | 1.72 | +2.2 | 0.42 | 0.6865 | +12.9 |
+| IEA 15 MW | ALM | ring | +5.9 | 0.45 | -8.8 | -0.61 | 0.6847 | +6.8 |
+| IEA 15 MW | ALM | point | +16.9 | 1.29 | -5.5 | -0.38 | 0.7293 | +13.8 |
+| IEA 15 MW | ASM | any | +14.0 | 1.07 | -6.5 | -0.45 | 0.7186 | +12.1 |
+| IEA 22 MW | ALM | ring | +7.0 | 2.86 | -0.8 | -0.24 | 0.7548 | +6.9 |
+| IEA 22 MW | ALM | point | +15.0 | 6.06 | +2.2 | 0.69 | 0.7869 | +11.4 |
+| IEA 22 MW | ASM | any | +12.9 | 5.23 | +1.3 | 0.42 | 0.7795 | +10.4 |
+
+*Provenance: App. C.1.*
+<!-- END table:multigeom_excess|Table 3.15 -->
+
+*Reading.* The $C_P$ excess of the ALM with ring sampling is smaller than the spread of the references on the 3.4 and 15 MW rotors (ratios <!-- BEGIN value:multigeom/iea34/cases/alm_ring/excess/cp_excess_over_spread|.2f -->0.84<!-- END value:multigeom/iea34/cases/alm_ring/excess/cp_excess_over_spread|.2f --> and <!-- BEGIN value:multigeom/iea15/cases/alm_ring/excess/cp_excess_over_spread|.2f -->0.45<!-- END value:multigeom/iea15/cases/alm_ring/excess/cp_excess_over_spread|.2f -->) and larger on the 22 MW rotor (<!-- BEGIN value:multigeom/iea22/cases/alm_ring/excess/cp_excess_over_spread|.2f -->2.86<!-- END value:multigeom/iea22/cases/alm_ring/excess/cp_excess_over_spread|.2f -->); with point sampling it is larger than the spread on all three (the spreads are in Table C.23). The ratio $C_P/C_T$ ($= P/(T V)$, free of the normalisation by $R$ and $\rho$) of the ALM with ring sampling is <!-- BEGIN value:multigeom/iea34/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f -->+7.1<!-- END value:multigeom/iea34/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f -->, <!-- BEGIN value:multigeom/iea15/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f -->+6.8<!-- END value:multigeom/iea15/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f --> and <!-- BEGIN value:multigeom/iea22/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f -->+6.9<!-- END value:multigeom/iea22/cases/alm_ring/excess/cp_over_ct_over_top_pct|+.1f --> % over the top of the references on the three rotors (the closure of the references is in Table C.24).
+
+**Scaling over the three rotors.**
+
+<!-- BEGIN table:multigeom_scaling|Table 3.16 -->
+**Table 3.16. Scaling of the excess over the three rotors (descriptive, n = 3: three rotors do not support a fitted trend): tip-speed ratio, geometric solidity N integral(c dr)/(pi R^2), chord in cells (h = dt Omega R/0.95 of the ALM ring case) and epsilon/c at r/R 0.75 and 0.9 with epsilon = max(2 m_f h, c/4), next to the C_P of the ALM with ring sampling, the ALM with point sampling and the ASM over the top of the OLAF interval (rotor-level table of §3.7.2)**
+
+| turbine | TSR | solidity | h [m] | chord at r/R 0.75 [cells] | chord at r/R 0.9 [cells] | epsilon/c at r/R 0.75 | epsilon/c at r/R 0.9 | ALM ring: C_P over OLAF top [%] | ALM point: C_P over OLAF top [%] | ASM: C_P over OLAF top [%] |
+|---|---|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | 8.01 | 0.0405 | 1.009 | 1.98 | 1.65 | 1.01 | 1.21 | +7.5 | +20.2 | +15.4 |
+| IEA 15 MW | 8.91 | 0.0312 | 1.870 | 1.62 | 1.22 | 1.23 | 1.64 | +5.9 | +16.9 | +14.0 |
+| IEA 22 MW | 9.15 | 0.0305 | 2.253 | 1.29 | 0.92 | 1.55 | 2.16 | +7.0 | +15.0 | +12.9 |
+
+*Provenance: App. C.1.*
+<!-- END table:multigeom_scaling|Table 3.16 -->
+
+*Reading.* From the 3.4 to the 22 MW rotor the tip-speed ratio and $\epsilon/c$ rise and the solidity and the chord in cells fall, while the $C_P$ excess of the ALM with ring sampling is <!-- BEGIN value:multigeom/iea34/cases/alm_ring/cp_vs_olaf_top_pct|+.1f -->+7.5<!-- END value:multigeom/iea34/cases/alm_ring/cp_vs_olaf_top_pct|+.1f -->, <!-- BEGIN value:multigeom/iea15/cases/alm_ring/cp_vs_olaf_top_pct|+.1f -->+5.9<!-- END value:multigeom/iea15/cases/alm_ring/cp_vs_olaf_top_pct|+.1f --> and <!-- BEGIN value:multigeom/iea22/cases/alm_ring/cp_vs_olaf_top_pct|+.1f -->+7.0<!-- END value:multigeom/iea22/cases/alm_ring/cp_vs_olaf_top_pct|+.1f --> % over the OLAF top. Three rotors ($n = 3$) cannot separate these parameters from one another or from the excess, so the table is descriptive.
 
 **Run note.** The 3.4 MW ALM case with point sampling was rerun from scratch (Slurm 11760212) after the first run (Slurm 11758953) aborted at step 4909 of 8510 (about 11 revolutions) on a network fault of one node (a UCX completion error in `MPI_Waitall`, not the solver); the job script has no restart. The complete 20-revolution rerun is the one in Table 3.12 and Table 3.13; the log of the first attempt is kept in the case directory.
 

@@ -47,6 +47,20 @@ is *pending* and a case that is not on disk is *missing*: neither carries a numb
 finishes fills it in.  With none of the three v1.4 directories on disk the step does not run and every other output
 is unchanged.  An explicit ``--v14-*`` that is not a directory is an input error (exit 2).
 
+Analyses on the same multi-geometry cases (validation report T20a; existing data only, nothing is simulated):
+
+* I2 ``multigeom_window``: the C_P and C_T means of three consecutive ``--revs``-revolution windows ending at the last
+  complete revolution, their range, the Aitken gap and the uncertainty interval they span (the error bars of Fig. 3.7);
+* I3 ``multigeom_excess``, ``multigeom_spread``, ``multigeom_closure``: the excess over the top of all references in units
+  of their spread, C_P/C_T, and the closure of each code (reported / from its loads / force-integrated from the OLAF
+  blade-node forces ``spanwise.csv`` of ``--iea22-runs`` / ``--iea34-runs`` and the blade tables ``data/ieaNNmw_blade.csv``);
+* I4 the nine distinct runs: the ASM ring and point cases are one row ('any sampling') when their ``turbine.csv`` histories
+  are byte-identical, else two rows (summary key ``asm_sampling_identical``, ``n_distinct_runs``);
+* I5 ``multigeom_scaling``: TSR, solidity, chord in cells and epsilon/c at r/R 0.75 and 0.9 next to the C_P excesses (n = 3).
+
+A sub-analysis whose input is not on disk is skipped (cells n/a, a *missing* line in ``data_availability``); no number is
+substituted.
+
 Output: ``<out>/*.png``, ``<out>/*.md``, ``<out>/*.csv`` and ``<out>/summary.json``
 (every scalar quoted by the report).  The asm-mesh arm is out of scope and is
 neither read nor plotted.
@@ -76,6 +90,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import re
@@ -1898,6 +1913,9 @@ def read_mg_case(ctx: Context, rot: Geometry, model, sampling):
         case["P_MW"], case["T_MN"] = plat["cp"] * q_dyn * rotor["V"] / 1e6, plat["ct"] * q_dyn / 1e6
         case["steps_per_rev"] = round(60.0 / rotor["rpm"] / dt) if dt else None
     ctx.note(label, path, "found", f"revs {case['revs_complete']} complete")
+    digest = hashlib.sha256(b"".join(f.read_bytes() for f in rh.history_files(path))).hexdigest()
+    ctx.cache.setdefault("mg", {})[(rot.tag, model, sampling)] = {
+        "table": [e for e in table if not e["partial"]], "path": path, "digest": digest, "dt_s": dt}
     return case, [(e["rev"], e["cp"]) for e in table if not e["partial"]]
 
 
@@ -2007,7 +2025,7 @@ def step_multigeom(ctx: Context):
     ident = ("turbine", "model", "sampling")
     rotor_rows, ref_rows, conv_rows, case_rows, contrast_rows = [], [], [], [], []
     summary: dict = {"required_revs": MG_REVS, "window_revs": ctx.revs}
-    series, intervals_by_rot = {}, {}
+    series, intervals_by_rot, per_rot = {}, {}, {}
     counts = {"complete": 0, "pending": 0, "missing": 0}
     pending = []
     cos3 = ctx.summary.get("reference_setup", {}).get("cos3_tilt")
@@ -2020,6 +2038,7 @@ def step_multigeom(ctx: Context):
                 cases[(model, sampling)] = case
                 rotor = rotor or case.get("rotor")
                 series[(rot.tag, model, sampling)] = rev_series
+        merged = mg_asm_identical(ctx, rot, cases)
         entries = mg_reference_entries(ctx, rot)
         for e in entries:
             e["same"] = mg_same_point(e, rotor)
@@ -2033,7 +2052,8 @@ def step_multigeom(ctx: Context):
             ref_rows.append((rot.label, e["label"], e["provenance"], fmt(e["v"], 3), fmt(e["rpm"], 3),
                              fmt(e["cp"]), fmt(e["ct"]), MG_CLASS_NAMES[e["klass"]], point,
                              "yes" if e["used"] else "no"))
-        entry_rot = {"rotor": rotor,
+        per_rot[rot.tag] = {"cases": cases, "entries": entries, "rotor": rotor, "merged": merged}
+        entry_rot = {"rotor": rotor, "asm_sampling_identical": merged,
                      "references": {klass: {qty: iv for qty, iv in by.items() if iv}
                                     for klass, by in intervals.items()},
                      "cases": {}}
@@ -2042,6 +2062,8 @@ def step_multigeom(ctx: Context):
                 case = cases[(model, sampling)]
                 name = case_name(model, sampling)
                 base = (rot.label, model.upper(), sampling)
+                shown = (rot.label, model.upper(), "any" if merged and model == "asm" else sampling)
+                row_wanted = not (merged and (model, sampling) == ("asm", "point"))      # one row for the one ASM run
                 counts[case["status"]] += 1
                 progress = f"{case.get('revs_done', 0)} of {MG_REVS}"
                 case_rows.append(base + (case["dir"], case["status"],
@@ -2052,7 +2074,8 @@ def step_multigeom(ctx: Context):
                     text = "pending" if case["status"] == "pending" else "not on disk"
                     if case["status"] == "pending":
                         pending.append(f"{rot.tag}/{name}")
-                    rotor_rows.append(base + (text,) * 8)
+                    if row_wanted:
+                        rotor_rows.append(shown + (text,) * 8)
                     conv_rows.append(base + ((f"pending ({progress} rev)" if case["status"] == "pending" else text),)
                                      + (text,) * 6)
                     continue
@@ -2063,15 +2086,18 @@ def step_multigeom(ctx: Context):
                 if earlier:                                  # the ring pair of the IEA configuration, before the near-tip option
                     entry["cp_vs_t19_pct"] = pct(case["cp"], earlier["cp"])
                     entry["ct_vs_t19_pct"] = pct(case["ct"], earlier["ct"])
-                rotor_rows.append(base + (fmt(case["cp"]), fmt(case.get("P_MW"), 2), fmt(case["ct"]),
-                                          fmt(case.get("T_MN"), 3), texts["C_P vs OLAF [%]"],
-                                          texts["C_T vs OLAF [%]"], texts["C_P vs BEM [%]"], texts["C_T vs BEM [%]"]))
+                if row_wanted:
+                    rotor_rows.append(shown + (fmt(case["cp"]), fmt(case.get("P_MW"), 2), fmt(case["ct"]),
+                                               fmt(case.get("T_MN"), 3), texts["C_P vs OLAF [%]"],
+                                               texts["C_T vs OLAF [%]"], texts["C_P vs BEM [%]"], texts["C_T vs BEM [%]"]))
                 conv_rows.append(base + (case["revs_complete"], f"{case['revs'][0]}-{case['revs'][1]}",
                                          fmt(case["drift_pct_per_rev"], 3, True), fmt(case["asymptote"]),
                                          fmt(case["asymptote_gap_pct"], 2, True) if case["asymptote"] else "n/a",
                                          fmt(case["dt_s"], 5), case.get("steps_per_rev", "n/a")))
         contrasts = {}
         for cname, title, (m_num, s_num), (m_den, s_den) in MG_CONTRASTS:
+            if merged and cname == "asm_point_over_ring":
+                continue                                   # the same run: no +0.00 contrast is listed
             num, den = cases[(m_num, s_num)], cases[(m_den, s_den)]
             states = {num["status"], den["status"]}
             if states == {"complete"}:
@@ -2086,9 +2112,11 @@ def step_multigeom(ctx: Context):
     summary.update(n_cases=sum(counts.values()), n_complete=counts["complete"], n_pending=counts["pending"],
                    n_missing=counts["missing"], pending=pending)
     ctx.summary["multigeom"] = summary
+    summary["n_distinct_runs"] = len({(tag, v["digest"]) for (tag, _, _), v in ctx.cache.get("mg", {}).items()})
+    multigeom_analyses(ctx, per_rot, summary)
     ctx.table("multigeom_rotor",
-              f"Rotor-level results of the production-definition cases on the three IEA rotors: mean of the last {ctx.revs:g} complete "
-              f"revolutions of {MG_REVS}; P and T from the coefficients with rho = {RHO} and each rotor's own R and V; "
+              f"Rotor-level results of the nine distinct runs on the three IEA rotors (near-tip correction on; ring or point sampling): mean of the last {ctx.revs:g} complete "
+              f"revolutions of {MG_REVS}; the ASM rows are 'any sampling': its ring and point cases have identical output and are one run; P and T from the coefficients with rho = {RHO} and each rotor's own R and V; "
               "'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the interval of the numerical "
               "references at the CFD operating point (App. C.9), with the position of the run against it; the "
               "BEM class is OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at "
@@ -2105,9 +2133,9 @@ def step_multigeom(ctx: Context):
               ("turbine", "reference", "provenance", "V [m/s]", "rpm", "C_P", "C_T", "class", "operating point",
                "used in interval"), ref_rows)
     ctx.table("multigeom_contrasts",
-              "Contrasts between the production-definition cases of each rotor (100 (first - second)/second of the 20-revolution "
+              "Contrasts between the cases of each rotor (100 (first - second)/second of the 20-revolution "
               "coefficients); the ASM does not read the velocity-sampling setting, so its ring and point cases "
-              "are the same run", ("turbine", "contrast", "C_P [%]", "C_T [%]"), contrast_rows)
+              "are the same run and no ASM point-over-ring contrast is listed", ("turbine", "contrast", "C_P [%]", "C_T [%]"), contrast_rows)
     ctx.table("multigeom_convergence",
               "Iterative convergence and time step of the production-definition cases: drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at "
               "the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; "
@@ -2117,6 +2145,366 @@ def step_multigeom(ctx: Context):
     ctx.table("multigeom_cases", "Run directory and state of each production-definition case (App. C.9)",
               ident + ("run directory", "status", "revolutions complete"), case_rows)
     multigeom_figures(ctx, series, intervals_by_rot, summary)
+
+
+def mg_asm_identical(ctx: Context, rot: Geometry, cases) -> bool:
+    """True when the ASM ring and point cases are both complete and their ``turbine.csv`` histories are byte-identical."""
+    cache = ctx.cache.get("mg", {})
+    ring, point = cache.get((rot.tag, "asm", "ring")), cache.get((rot.tag, "asm", "point"))
+    return bool(ring and point and ring["digest"] == point["digest"]
+                and cases[("asm", "ring")]["status"] == cases[("asm", "point")]["status"] == "complete")
+
+
+def mg_table_cases(merged):
+    """(model, sampling, shown sampling) of the rows of a distinct-run table: the ASM is one row when its two cases are one run."""
+    out = []
+    for model in MG_MODELS:
+        for sampling in MG_SAMPLING:
+            if merged and (model, sampling) == ("asm", "point"):
+                continue
+            out.append((model, sampling, "any" if merged and model == "asm" else sampling))
+    return out
+
+
+def mg_not_complete_text(case):
+    return "pending" if case["status"] == "pending" else "not on disk"
+
+
+# ------------------------------------------------------------------------ I2: window sensitivity
+#: number of consecutive, non-overlapping averaging windows compared (the production window is the last one)
+MG_WINDOWS = 3
+
+
+def window_stats(table, width):
+    """C_P and C_T means of three consecutive ``width``-revolution windows ending at the last complete revolution.
+
+    ``table`` holds the revolutions (``rev_table`` entries; a partial one is ignored).  The uncertainty interval of each
+    quantity is spanned by the three window means and the Aitken asymptote of the last three revolutions (when defined);
+    it is given in percent of the production mean (the last window, the one quoted in every table).  None when the run has
+    fewer than ``MG_WINDOWS * width`` complete revolutions.
+    """
+    complete = [e for e in table if not e["partial"]]
+    if width < 1 or len(complete) < MG_WINDOWS * width:
+        return None
+    groups = []
+    for k in range(MG_WINDOWS):
+        end = len(complete) - (MG_WINDOWS - 1 - k) * width
+        groups.append(complete[end - width:end])
+    out = {"windows": [[g[0]["rev"], g[-1]["rev"]] for g in groups]}
+    for qty, key in (("cp", "cp"), ("ct", "cd")):
+        means = [statistics.fmean(e[key] for e in g) for g in groups]
+        production = means[-1]
+        asymptote = aitken([e[key] for e in complete[-3:]])
+        spanned = means + ([asymptote] if asymptote is not None else [])
+        lo, hi = min(spanned), max(spanned)
+        out[qty] = {"means": means, "range_pct": 100.0 * (max(means) - min(means)) / production,
+                    "asymptote": asymptote,
+                    "asymptote_gap_pct": pct(asymptote, production) if asymptote is not None else None,
+                    "interval": [lo, hi], "interval_pct": [pct(lo, production), pct(hi, production)]}
+    return out
+
+
+def mg_window_rows(ctx: Context, per_rot, summary):
+    """I2: the window statistics of every complete case (into the summary) and the table of the distinct runs."""
+    rows, windows, distinct = [], None, []
+    for rot in GEOMETRIES:
+        info = per_rot[rot.tag]
+        for model in MG_MODELS:
+            for sampling in MG_SAMPLING:
+                case = info["cases"][(model, sampling)]
+                if case["status"] != "complete":
+                    continue
+                cache = ctx.cache["mg"][(rot.tag, model, sampling)]
+                stats = window_stats(cache["table"], ctx.revs)
+                if stats is None:
+                    ctx.note(f"{case['label']} window sensitivity", cache["path"], "skipped",
+                             f"fewer than {MG_WINDOWS * ctx.revs} complete revolutions")
+                    continue
+                summary[rot.tag]["cases"][case_name(model, sampling)]["window"] = stats
+                windows = windows or stats["windows"]
+        for model, sampling, shown in mg_table_cases(info["merged"]):
+            case = info["cases"][(model, sampling)]
+            base = (rot.label, model.upper(), shown)
+            if case["status"] != "complete":
+                rows.append(base + (mg_not_complete_text(case),) * 9)
+                continue
+            stats = summary[rot.tag]["cases"][case_name(model, sampling)].get("window")
+            if stats is None:
+                rows.append(base + ("n/a",) * 9)
+                continue
+            distinct.append(stats)
+            cells = [fmt(m) for m in stats["cp"]["means"]]
+            for qty in ("cp", "ct"):
+                one = stats[qty]
+                cells += [fmt(one["range_pct"], 2), fmt(one["asymptote_gap_pct"], 2, True),
+                          f"{one['interval_pct'][0]:+.2f} to {one['interval_pct'][1]:+.2f}"]
+            rows.append(base + tuple(cells))
+    if distinct:                                           # extremes over the distinct runs, quoted by the report
+        summary["window_summary"] = {
+            "n_runs": len(distinct), "windows_revs": ctx.revs,
+            "cp_range_pct_max": max(d["cp"]["range_pct"] for d in distinct),
+            "ct_range_pct_max": max(d["ct"]["range_pct"] for d in distinct),
+            "cp_interval_pct_min": min(d["cp"]["interval_pct"][0] for d in distinct),
+            "cp_interval_pct_max": max(d["cp"]["interval_pct"][1] for d in distinct),
+            "ct_interval_pct_min": min(d["ct"]["interval_pct"][0] for d in distinct),
+            "ct_interval_pct_max": max(d["ct"]["interval_pct"][1] for d in distinct)}
+    revs = ", ".join(f"{a}-{b}" for a, b in windows) if windows else "n/a"
+    ctx.table("multigeom_window",
+              f"Window sensitivity of the {ctx.revs:g}-revolution mean of the nine distinct runs: C_P of three consecutive windows of "
+              f"{ctx.revs:g} revolutions (revolutions {revs}; window 3 is the production mean of the rotor-level table of §3.7.2); range = 100 (largest - "
+              "smallest window mean)/window 3; Aitken gap = 100 (asymptote - window 3)/window 3 of the last three revolutions "
+              "(n/a: the revolutions do not decay geometrically); uncertainty interval = the span of the three window means and the "
+              "asymptote, in percent of window 3; the same for C_T on the right",
+              ("turbine", "model", "sampling", "C_P window 1", "C_P window 2", "C_P window 3", "C_P window range [%]",
+               "C_P Aitken gap [%]", "C_P uncertainty interval [%]", "C_T window range [%]", "C_T Aitken gap [%]",
+               "C_T uncertainty interval [%]"), rows)
+
+
+# --------------------------------------------------------------- I3: excess against the reference spread
+MG_RATIO = ("cp_over_ct", "C_P/C_T")
+MG_SPREAD_QUANTITIES = (("cp", "C_P"), ("ct", "C_T"), MG_RATIO)
+
+
+def mg_quantity(entry, qty):
+    """C_P, C_T or C_P/C_T (= P/(T V): free of the R, rho normalisation) of a reference entry or of a case."""
+    if qty == "cp_over_ct":
+        return entry["cp"] / entry["ct"] if entry.get("ct") else None
+    return entry[qty]
+
+
+def mg_width(values_):
+    return pct(max(values_), min(values_)) if len(values_) > 1 else None
+
+
+def mg_spread(entries):
+    """Range of every reference at the CFD point (all codes, all provenances) and the width of each class interval."""
+    used = [e for e in entries if e["used"]]
+    out = {}
+    for qty, _ in MG_SPREAD_QUANTITIES:
+        pairs = [(mg_quantity(e, qty), e) for e in used if mg_quantity(e, qty) is not None]
+        if not pairs:
+            continue
+        lo, hi = min(pairs, key=lambda p: p[0]), max(pairs, key=lambda p: p[0])
+        out[qty] = {"lo": lo[0], "hi": hi[0], "spread_pct": pct(hi[0], lo[0]),
+                    "lo_reference": f"{lo[1]['label']}, {lo[1]['provenance']}",
+                    "hi_reference": f"{hi[1]['label']}, {hi[1]['provenance']}",
+                    "olaf_width_pct": mg_width([v for v, e in pairs if e["klass"] == "olaf"]),
+                    "bem_width_pct": mg_width([v for v, e in pairs if e["klass"] == "bem"])}
+    return out
+
+
+def mg_excess(case, spread):
+    """Excess of a case over the top of all references in percent and in units of the reference spread."""
+    out = {"cp_over_ct": mg_quantity(case, "cp_over_ct")}
+    for qty, _ in MG_SPREAD_QUANTITIES:
+        ref = spread.get(qty)
+        if ref is None:
+            continue
+        value = mg_quantity(case, qty)
+        out[f"{qty}_over_top_pct"] = pct(value, ref["hi"])
+        out[f"{qty}_excess_over_spread"] = (value - ref["hi"]) / (ref["hi"] - ref["lo"]) if ref["hi"] > ref["lo"] else None
+    return out
+
+
+def mg_force_integrated(ctx: Context, rot: Geometry, rotor):
+    """OLAF blade-node forces of the 3.4 / 22 MW reference rotated into the rotor plane and integrated (None if not possible).
+
+    The procedure of ``olaf_force_profile`` (twist and pitch from the blade table, the AeroDyn chord-frame pair rotated into
+    the rotor plane, trapezoid over the node radii, no precone and no tilt) with the rotor's own R, V and rpm and the
+    normalisation 0.5 rho pi R^2 V^n.  The 15 MW value is the one the report already derives.
+    """
+    if rot.tag == "iea22":
+        root, runs, name = ctx.iea22_root, ctx.iea22_runs, "iea22mw-olaf-dp"
+    else:
+        root, runs, name = ctx.iea34_root, ctx.iea34_runs, "iea34mw-olaf-dp"
+    spanwise, metrics_path = runs / name / "spanwise.csv", runs / name / "metrics.json"
+    blade = root / "data" / f"{rot.tag}mw_blade.csv"
+    for what, path in (("OLAF node forces", spanwise), ("OLAF metrics", metrics_path), ("blade table", blade)):
+        if not path.is_file():
+            ctx.note(f"{rot.label} {what} (force integration)", path, "missing")
+            return None
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    pitch, speed, rpm = metrics.get("pitch"), metrics.get("U"), metrics.get("rpm")
+    if None in (pitch, speed, rpm) or not rotor:
+        ctx.note(f"{rot.label} OLAF node forces (force integration)", metrics_path, "missing",
+                 "metrics.json lacks pitch, U or rpm, or the CFD rotor is unreadable")
+        return None
+    table = [(float(r["r_over_R"]), float(r["twist_deg"])) for r in read_csv(blade)]
+    radius, fx, fy = [], [], []
+    for row in read_csv(spanwise):
+        x, y = cs.plane_components(float(row["Fn"]), float(row["Ft"]), cs.theta_deg(float(row["r_over_R"]), pitch, table))
+        radius.append(float(row["radius_m"]))
+        fx.append(x)
+        fy.append(y)
+    radius, fx, fy = np.array(radius), np.array(fx), np.array(fy)
+    thrust = N_BLADES * np.trapezoid(fx, radius)
+    torque = N_BLADES * np.trapezoid(fy * radius, radius)
+    q_dyn = 0.5 * RHO * math.pi * rotor["R"] ** 2 * speed ** 2
+    ctx.note(f"{rot.label} OLAF node forces (force integration)", spanwise, "found")
+    return {"cp": float(torque * rpm * 2.0 * math.pi / 60.0 / (q_dyn * speed)), "ct": float(thrust / q_dyn)}
+
+
+def mg_closure(ctx: Context, rot: Geometry, info, summary_rot):
+    """I3: per code, the reported coefficient, the one from the code's loads and the force-integrated one, and their gaps."""
+    groups: dict = {}
+    for e in info["entries"]:
+        if not e["used"]:
+            continue
+        label = "OLAF (free vortex wake)" if e["provenance"] == "force-integrated" else e["label"]
+        slot = ("forced" if e["provenance"] == "force-integrated" else
+                "reported" if e["provenance"] == "reported" else
+                "loads" if e["provenance"] in ("from rotor loads", "from shaft loads") else None)
+        if slot:
+            groups.setdefault((e["klass"], label), {})[slot] = e
+    if rot.tag in ("iea22", "iea34"):
+        forced = mg_force_integrated(ctx, rot, info["rotor"])
+        olaf = next((k for k in groups if k[0] == "olaf"), None)
+        if forced and olaf:
+            groups[olaf]["forced"] = forced
+    rows, closure = [], {}
+    for (klass, label), slots in groups.items():
+        if len(slots) < 2:
+            continue
+        for qty, name in MG_QUANTITIES:
+            vals = {slot: slots[slot][qty] if slot in slots else None for slot in ("reported", "loads", "forced")}
+
+            def gap(a, b):
+                return pct(vals[a], vals[b]) if vals[a] is not None and vals[b] is not None else None
+            gaps = {"loads_vs_reported_pct": gap("loads", "reported"),
+                    "force_integrated_vs_reported_pct": gap("forced", "reported"),
+                    "force_integrated_vs_loads_pct": gap("forced", "loads")}
+            closure.setdefault(klass, {})[qty] = {"code": label, "reported": vals["reported"], "loads": vals["loads"],
+                                                  "force_integrated": vals["forced"]} | gaps
+            rows.append((rot.label, label, name, fmt(vals["reported"]), fmt(vals["loads"]), fmt(vals["forced"]),
+                         fmt(gaps["loads_vs_reported_pct"], 2, True), fmt(gaps["force_integrated_vs_reported_pct"], 2, True),
+                         fmt(gaps["force_integrated_vs_loads_pct"], 2, True)))
+    summary_rot["closure"] = closure
+    return rows
+
+
+# ------------------------------------------------------------------------ I5: scaling of the three rotors
+SCALING_STATIONS = ((0.75, "0.75", "r075"), (0.9, "0.9", "r090"))
+
+
+def read_blade_table(path: Path):
+    """(r/R, radius [m], chord [m]) arrays of a repository blade table."""
+    rows = read_csv(path)
+    return (np.array([float(r["r_over_R"]) for r in rows]), np.array([float(r["radius_m"]) for r in rows]),
+            np.array([float(r["chord_m"]) for r in rows]))
+
+
+def mg_scaling_row(ctx: Context, rot: Geometry, info, summary_rot):
+    """I5: TSR, solidity, chord in cells and epsilon/c at r/R 0.75 and 0.9 of one rotor, next to its excesses."""
+    root = {"iea15": ctx.data_root, "iea22": ctx.iea22_root, "iea34": ctx.iea34_root}[rot.tag]
+    blade_path = root / "data" / f"{rot.tag}mw_blade.csv"
+    rotor = info["rotor"]
+    scaling: dict = {}
+    if rotor:
+        scaling["tsr"] = rotor["tsr"]
+    cache = ctx.cache.get("mg", {}).get((rot.tag, "alm", "ring"))
+    h = factor = None
+    if cache and rotor and cache["dt_s"]:
+        h = cache["dt_s"] * (rotor["rpm"] * 2.0 * math.pi / 60.0) * rotor["R"] / DT_RULE
+        factor = as_float(parse_config(cache["path"]).get("meshFactor"))
+        scaling["h_m"] = h
+        if factor is not None:
+            scaling["mesh_factor"] = factor
+    blade = None
+    if blade_path.is_file():
+        ctx.note(f"{rot.label} blade table", blade_path, "found")
+        blade = read_blade_table(blade_path)
+    else:
+        ctx.note(f"{rot.label} blade table", blade_path, "missing")
+    cells = {"r075": "n/a", "r090": "n/a"}
+    eps_c = dict(cells)
+    solidity = None
+    if blade is not None and rotor:
+        rr, radius, chord = blade
+        solidity = N_BLADES * float(np.trapezoid(chord, radius)) / (math.pi * rotor["R"] ** 2)
+        scaling["solidity"] = solidity
+        for target, _, key in SCALING_STATIONS:
+            if not rr[0] <= target <= rr[-1] or h is None or factor is None:
+                continue
+            c = float(np.interp(target, rr, chord))
+            epsilon = max(2.0 * factor * h, c / 4.0)                    # mesh branch, ALM floor c/4
+            scaling.setdefault("chord", {})[key] = c
+            scaling.setdefault("chord_over_h", {})[key] = c / h
+            scaling.setdefault("epsilon_over_chord", {})[key] = epsilon / c
+            cells[key], eps_c[key] = fmt(c / h, 2), fmt(epsilon / c, 2)
+    summary_rot["scaling"] = scaling
+
+    def excess(model, sampling):
+        case = info["cases"][(model, sampling)]
+        entry = summary_rot["cases"][case_name(model, sampling)]
+        return fmt(entry.get("cp_vs_olaf_top_pct") if case["status"] == "complete" else None, 1, True)
+    return (rot.label, fmt(scaling.get("tsr"), 2), fmt(solidity), fmt(h, 3), cells["r075"], cells["r090"], eps_c["r075"],
+            eps_c["r090"], excess("alm", "ring"), excess("alm", "point"), excess("asm", "ring"))
+
+
+def multigeom_analyses(ctx: Context, per_rot, summary):
+    """The analyses I2, I3 and I5 of the review (T20a) on the cases the step has read; nothing is simulated."""
+    mg_window_rows(ctx, per_rot, summary)
+    excess_rows, spread_rows, closure_rows, scaling_rows = [], [], [], []
+    for rot in GEOMETRIES:
+        info = per_rot[rot.tag]
+        spread = mg_spread(info["entries"])
+        summary[rot.tag]["spread"] = spread
+        for qty, name in MG_SPREAD_QUANTITIES:
+            ref = spread.get(qty)
+            if ref is None:
+                continue
+            spread_rows.append((rot.label, name, fmt(ref["lo"]), fmt(ref["hi"]), fmt(ref["spread_pct"], 2),
+                                fmt(ref["olaf_width_pct"], 2), fmt(ref["bem_width_pct"], 2),
+                                ref["lo_reference"], ref["hi_reference"]))
+        for model in MG_MODELS:
+            for sampling in MG_SAMPLING:
+                if info["cases"][(model, sampling)]["status"] == "complete":
+                    summary[rot.tag]["cases"][case_name(model, sampling)]["excess"] = mg_excess(
+                        info["cases"][(model, sampling)], spread)
+        for model, sampling, shown in mg_table_cases(info["merged"]):
+            case = info["cases"][(model, sampling)]
+            base = (rot.label, model.upper(), shown)
+            if case["status"] != "complete":
+                excess_rows.append(base + (mg_not_complete_text(case),) * 6)
+                continue
+            excess = summary[rot.tag]["cases"][case_name(model, sampling)]["excess"]
+            excess_rows.append(base + (fmt(excess.get("cp_over_top_pct"), 1, True), fmt(excess.get("cp_excess_over_spread"), 2),
+                                       fmt(excess.get("ct_over_top_pct"), 1, True), fmt(excess.get("ct_excess_over_spread"), 2),
+                                       fmt(excess["cp_over_ct"]), fmt(excess.get("cp_over_ct_over_top_pct"), 1, True)))
+        closure_rows += mg_closure(ctx, rot, info, summary[rot.tag])
+        if info["cases"][("alm", "ring")]["status"] == "complete":
+            scaling_rows.append(mg_scaling_row(ctx, rot, info, summary[rot.tag]))
+    ctx.table("multigeom_excess",
+              "CFD excess over the references of the nine distinct runs: 'over top of references' = 100 (case - highest reference)/highest "
+              "reference over all codes and provenances at the CFD operating point (the spread table of App. C.9); 'excess / spread' = (case - highest "
+              "reference)/(highest - lowest reference), the excess in units of the code-to-code spread (above 1: the case lies beyond "
+              "the references by more than the references differ among themselves); C_P/C_T = P/(T V), free of the R and rho "
+              "normalisation of the coefficients",
+              ("turbine", "model", "sampling", "C_P over top of references [%]", "C_P excess / spread",
+               "C_T over top of references [%]", "C_T excess / spread", "C_P/C_T", "C_P/C_T over top of references [%]"),
+              excess_rows)
+    ctx.table("multigeom_spread",
+              "Spread of the numerical references of each rotor at the CFD operating point: lowest and highest value over all codes "
+              "and provenances (the references table of App. C.9, 'used'), their spread 100 (highest - lowest)/lowest, and the width of the OLAF interval and "
+              "of the BEM-class interval on their own; C_P/C_T is the ratio of the two coefficients of each reference",
+              ("turbine", "quantity", "lowest reference", "highest reference", "spread [%]", "OLAF interval width [%]",
+               "BEM-class interval width [%]", "lowest is", "highest is"), spread_rows)
+    ctx.table("multigeom_closure",
+              "Closure of the references: for each code at the CFD operating point, the coefficient it reports, the one re-derived from its "
+              "own rotor (OpenFAST) or shaft (ElastoDyn) loads over 0.5 rho pi R^2 V^n, and the one integrated from the OLAF blade-node "
+              "forces (twist and pitch from the blade table, no precone or tilt); gaps in percent. For the 3.4 and 22 MW rotors the "
+              "force-integrated value is a check and does not enter the reference intervals of the rotor-level and references tables (for the 15 MW rotor "
+              "it does, as before); n/a = the inputs are not available",
+              ("turbine", "code", "quantity", "reported", "from loads", "force-integrated", "loads vs reported [%]",
+               "force-integrated vs reported [%]", "force-integrated vs loads [%]"), closure_rows)
+    ctx.table("multigeom_scaling",
+              "Scaling of the excess over the three rotors (descriptive, n = 3: three rotors do not support a fitted trend): tip-speed ratio, "
+              "geometric solidity N integral(c dr)/(pi R^2), chord in cells (h = dt Omega R/0.95 of the ALM ring case) and epsilon/c at "
+              "r/R 0.75 and 0.9 with epsilon = max(2 m_f h, c/4), next to the C_P of the ALM with ring sampling, the ALM with point "
+              "sampling and the ASM over the top of the OLAF interval (rotor-level table of §3.7.2)",
+              ("turbine", "TSR", "solidity", "h [m]", "chord at r/R 0.75 [cells]", "chord at r/R 0.9 [cells]",
+               "epsilon/c at r/R 0.75", "epsilon/c at r/R 0.9", "ALM ring: C_P over OLAF top [%]",
+               "ALM point: C_P over OLAF top [%]", "ASM: C_P over OLAF top [%]"), scaling_rows)
 
 
 def multigeom_figures(ctx: Context, series, intervals_by_rot, summary):
@@ -2164,18 +2552,23 @@ def multigeom_figures(ctx: Context, series, intervals_by_rot, summary):
                 if interval:
                     ax.axhspan(interval["lo"], interval["hi"], color=colour, alpha=0.25, zorder=1, label=tag)
                     top = max(top, interval["hi"])
-            for model in MG_MODELS:
-                for sampling in MG_SAMPLING:
-                    case = summary[rot.tag]["cases"][case_name(model, sampling)]
-                    labels.append(f"{model.upper()}\n{sampling}")
-                    if case["status"] == "complete":
-                        top = max(top, case[qty])
-                        ax.bar(pos, case[qty], color=colours[model], width=0.6, zorder=3,
-                               hatch="//" if sampling == "point" else None, edgecolor="white")
-                        ax.text(pos, case[qty], f"{case[qty]:.3f}", ha="center", va="bottom", fontsize=7, zorder=4)
-                    else:
-                        ax.text(pos, 0.01, case["status"], ha="center", va="bottom", fontsize=7, rotation=90)
-                    pos += 1
+            for model, sampling, shown in mg_table_cases(summary[rot.tag]["asm_sampling_identical"]):
+                case = summary[rot.tag]["cases"][case_name(model, sampling)]
+                labels.append(f"{model.upper()}\n{'any sampling' if shown == 'any' else sampling}")
+                if case["status"] == "complete":
+                    top = max(top, case[qty])
+                    ax.bar(pos, case[qty], color=colours[model], width=0.6, zorder=3,
+                           hatch="//" if sampling == "point" else None, edgecolor="white")
+                    interval = case.get("window", {}).get(qty, {}).get("interval")
+                    label_y = max(case[qty], interval[1]) if interval else case[qty]
+                    if interval:                              # window sensitivity and Aitken asymptote (Table 3.14)
+                        ax.errorbar(pos, case[qty], yerr=[[case[qty] - interval[0]], [interval[1] - case[qty]]], color="black",
+                                    capsize=3, lw=1.0, zorder=5)
+                        top = max(top, interval[1])
+                    ax.text(pos, label_y, f"{case[qty]:.3f}", ha="center", va="bottom", fontsize=7, zorder=4)
+                else:
+                    ax.text(pos, 0.01, case["status"], ha="center", va="bottom", fontsize=7, rotation=90)
+                pos += 1
             ax.set_xticks(range(len(labels)), labels, fontsize=7)
             ax.set(ylabel=name, ylim=(0, 1.15 * (top or 1.0)), title=f"{rot.label}: {name}, last {ctx.revs:g} rev")
             ax.grid(alpha=0.3, axis="y")

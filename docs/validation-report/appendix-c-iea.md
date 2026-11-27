@@ -111,6 +111,11 @@ The spanwise reader, the module-normalised rotor integration, the two-run band c
 | IEA 22 MW, ASM, point sampling | turbinesFoam/validation/iea22mw/runs-v14/20rev-asm-point | found | revs 1-20 complete |
 | IEA 22 MW OLAF (free vortex wake) metrics | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/metrics.json | found |  |
 | IEA 22 MW OpenFAST BEM metrics | turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json | found |  |
+| IEA 3.4 MW OLAF node forces (force integration) | turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/spanwise.csv | found |  |
+| IEA 3.4 MW blade table | turbinesFoam/validation/iea34mw/data/iea34mw_blade.csv | found |  |
+| IEA 15 MW blade table | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/iea15mw_blade.csv | found |  |
+| IEA 22 MW OLAF node forces (force integration) | /scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/spanwise.csv | found |  |
+| IEA 22 MW blade table | turbinesFoam/validation/iea22mw/data/iea22mw_blade.csv | found |  |
 
 *Source: `figures/iea/data_availability.csv`.*
 <!-- END table:data_availability|Table C.2 -->
@@ -612,6 +617,53 @@ The $c_n$ ratio is the ALM rotor-plane normal coefficient over the AeroDyn chord
 
 *Source: `figures/iea/multigeom_cases.csv`.*
 <!-- END table:multigeom_cases|Table C.22 -->
+
+**Spread of the references.**
+
+<!-- BEGIN table:multigeom_spread|Table C.23 -->
+**Table C.23. Spread of the numerical references of each rotor at the CFD operating point: lowest and highest value over all codes and provenances (the references table of App. C.9, 'used'), their spread 100 (highest - lowest)/lowest, and the width of the OLAF interval and of the BEM-class interval on their own; C_P/C_T is the ratio of the two coefficients of each reference**
+
+| turbine | quantity | lowest reference | highest reference | spread [%] | OLAF interval width [%] | BEM-class interval width [%] | lowest is | highest is |
+|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | C_P | 0.4697 | 0.5159 | 9.83 | 1.74 | 4.48 | CCBlade BEM, on pi R^2 | OLAF (free vortex wake), reported |
+| IEA 3.4 MW | C_T | 0.8036 | 0.8481 | 5.54 | 1.41 | 2.48 | CCBlade BEM, on pi R^2 | OLAF (free vortex wake), reported |
+| IEA 3.4 MW | C_P/C_T | 0.5845 | 0.6083 | 4.07 | 0.33 | 1.96 | CCBlade BEM, published (its own area) | OLAF (free vortex wake), reported |
+| IEA 15 MW | C_P | 0.4618 | 0.5312 | 15.03 | 4.92 | 6.32 | WISDEM (published), reported | OLAF (free vortex wake), reported |
+| IEA 15 MW | C_T | 0.7718 | 0.9008 | 16.72 | 10.73 | 2.81 | WISDEM (published), from shaft loads | OLAF (free vortex wake), from shaft loads |
+| IEA 15 MW | C_P/C_T | 0.5734 | 0.6409 | 11.78 | 11.78 | 3.42 | OLAF (free vortex wake), from shaft loads | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_P | 0.4524 | 0.4639 | 2.53 | 1.72 | 1.72 | OpenFAST BEM, from rotor loads | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_T | 0.6417 | 0.6629 | 3.31 | 1.54 | 1.54 | OpenFAST BEM, from rotor loads | OLAF (free vortex wake), reported |
+| IEA 22 MW | C_P/C_T | 0.6985 | 0.7063 | 1.11 | 0.17 | 0.17 | OLAF (free vortex wake), from rotor loads | OpenFAST BEM, reported |
+
+*Source: `figures/iea/multigeom_spread.csv`.*
+<!-- END table:multigeom_spread|Table C.23 -->
+
+*Reading.* The spread of the references in $C_P$ is <!-- BEGIN value:multigeom/iea34/spread/cp/spread_pct|.1f -->9.8<!-- END value:multigeom/iea34/spread/cp/spread_pct|.1f -->, <!-- BEGIN value:multigeom/iea15/spread/cp/spread_pct|.1f -->15.0<!-- END value:multigeom/iea15/spread/cp/spread_pct|.1f --> and <!-- BEGIN value:multigeom/iea22/spread/cp/spread_pct|.1f -->2.5<!-- END value:multigeom/iea22/spread/cp/spread_pct|.1f --> % on the 3.4, 15 and 22 MW rotors. The OLAF interval alone is <!-- BEGIN value:multigeom/iea34/spread/cp/olaf_width_pct|.1f -->1.7<!-- END value:multigeom/iea34/spread/cp/olaf_width_pct|.1f -->, <!-- BEGIN value:multigeom/iea15/spread/cp/olaf_width_pct|.1f -->4.9<!-- END value:multigeom/iea15/spread/cp/olaf_width_pct|.1f --> and <!-- BEGIN value:multigeom/iea22/spread/cp/olaf_width_pct|.1f -->1.7<!-- END value:multigeom/iea22/spread/cp/olaf_width_pct|.1f --> % wide.
+
+**Closure of the references.**
+
+<!-- BEGIN table:multigeom_closure|Table C.24 -->
+**Table C.24. Closure of the references: for each code at the CFD operating point, the coefficient it reports, the one re-derived from its own rotor (OpenFAST) or shaft (ElastoDyn) loads over 0.5 rho pi R^2 V^n, and the one integrated from the OLAF blade-node forces (twist and pitch from the blade table, no precone or tilt); gaps in percent. For the 3.4 and 22 MW rotors the force-integrated value is a check and does not enter the reference intervals of the rotor-level and references tables (for the 15 MW rotor it does, as before); n/a = the inputs are not available**
+
+| turbine | code | quantity | reported | from loads | force-integrated | loads vs reported [%] | force-integrated vs reported [%] | force-integrated vs loads [%] |
+|---|---|---|---|---|---|---|---|---|
+| IEA 3.4 MW | OLAF (free vortex wake) | C_P | 0.5159 | 0.5071 | 0.5071 | -1.71 | -1.70 | +0.01 |
+| IEA 3.4 MW | OLAF (free vortex wake) | C_T | 0.8481 | 0.8363 | 0.8345 | -1.39 | -1.61 | -0.22 |
+| IEA 3.4 MW | OpenFAST BEM | C_P | 0.4908 | 0.4824 | n/a | -1.70 | n/a | n/a |
+| IEA 3.4 MW | OpenFAST BEM | C_T | 0.8235 | 0.8121 | n/a | -1.38 | n/a | n/a |
+| IEA 15 MW | WISDEM (published) | C_P | 0.4618 | 0.4619 | n/a | +0.02 | n/a | n/a |
+| IEA 15 MW | WISDEM (published) | C_T | 0.7718 | 0.7718 | n/a | -0.01 | n/a | n/a |
+| IEA 15 MW | OLAF (free vortex wake) | C_P | 0.5312 | 0.5165 | 0.5063 | -2.77 | -4.69 | -1.97 |
+| IEA 15 MW | OLAF (free vortex wake) | C_T | 0.8288 | 0.9008 | 0.8135 | +8.69 | -1.85 | -9.69 |
+| IEA 22 MW | OLAF (free vortex wake) | C_P | 0.4639 | 0.4560 | 0.4521 | -1.69 | -2.54 | -0.86 |
+| IEA 22 MW | OLAF (free vortex wake) | C_T | 0.6629 | 0.6529 | 0.6499 | -1.52 | -1.97 | -0.45 |
+| IEA 22 MW | OpenFAST BEM | C_P | 0.4602 | 0.4524 | n/a | -1.69 | n/a | n/a |
+| IEA 22 MW | OpenFAST BEM | C_T | 0.6516 | 0.6417 | n/a | -1.52 | n/a | n/a |
+
+*Source: `figures/iea/multigeom_closure.csv`.*
+<!-- END table:multigeom_closure|Table C.24 -->
+
+*Reading.* The OLAF $C_P$ re-derived from the code's loads is <!-- BEGIN value:multigeom/iea34/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-1.71<!-- END value:multigeom/iea34/closure/olaf/cp/loads_vs_reported_pct|+.2f -->, <!-- BEGIN value:multigeom/iea15/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-2.77<!-- END value:multigeom/iea15/closure/olaf/cp/loads_vs_reported_pct|+.2f --> and <!-- BEGIN value:multigeom/iea22/closure/olaf/cp/loads_vs_reported_pct|+.2f -->-1.69<!-- END value:multigeom/iea22/closure/olaf/cp/loads_vs_reported_pct|+.2f --> % from the reported value on the 3.4, 15 and 22 MW rotors. The $C_P$ integrated from the OLAF blade-node forces is <!-- BEGIN value:multigeom/iea34/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-1.70<!-- END value:multigeom/iea34/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->, <!-- BEGIN value:multigeom/iea15/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-4.69<!-- END value:multigeom/iea15/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f --> and <!-- BEGIN value:multigeom/iea22/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f -->-2.54<!-- END value:multigeom/iea22/closure/olaf/cp/force_integrated_vs_reported_pct|+.2f --> % from the reported value.
 
 **The ASM ignores the sampling setting.** The `turbine.csv` of the ring and of the point ASM case are byte-identical for each of the three rotors (`cmp` of the 15 MW `20rev-asm-v14` and `20rev-asm-point-v14`, and of `20rev-asm-{ring,point}` of the 22 and 3.4 MW rotors). In the source, `velocitySampleRadius` is read only by `actuatorLineElement.C`; `actuatorSurfaceElement::calculateInflowVelocity` (`turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorSurfaceElement.C`) interpolates the velocity at the midpoint of each of the chord strips and averages, and no code under `bladeSurface/` refers to the setting. The rendered ASM ring cases still carry the `velocitySampleRadius 3.3` and `nVelocitySamples 16` lines, which the ASM does not use. The ring and point ASM cases are therefore one run each in the physics, run twice; this is why Table 3.13 gives `+0.00` for "ASM: point over ring".
 

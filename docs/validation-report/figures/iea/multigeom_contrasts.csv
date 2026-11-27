@@ -1,13 +1,10 @@
 turbine,contrast,C_P [%],C_T [%]
 IEA 3.4 MW,ALM: point over ring,+11.73,+3.50
-IEA 3.4 MW,ASM: point over ring,+0.00,+0.00
 IEA 3.4 MW,"ASM over ALM, ring sampling",+7.28,+1.86
 IEA 3.4 MW,"ASM over ALM, point sampling",-3.98,-1.58
 IEA 15 MW,ALM: point over ring,+10.35,+3.60
-IEA 15 MW,ASM: point over ring,+0.00,+0.00
 IEA 15 MW,"ASM over ALM, ring sampling",+7.60,+2.54
 IEA 15 MW,"ASM over ALM, point sampling",-2.49,-1.02
 IEA 22 MW,ALM: point over ring,+7.38,+3.01
-IEA 22 MW,ASM: point over ring,+0.00,+0.00
 IEA 22 MW,"ASM over ALM, ring sampling",+5.47,+2.13
 IEA 22 MW,"ASM over ALM, point sampling",-1.78,-0.86
