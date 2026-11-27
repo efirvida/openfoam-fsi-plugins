@@ -375,6 +375,10 @@ def test_controlled_pairs_are_ratios_of_the_means(built):
     assert "Du-Selig rotational augmentation on over off" not in rows
     availability = {r["dataset"]: r["status"] for r in table(built["out"], "data_availability")}
     assert availability["pair: Du-Selig rotational augmentation on over off"] == "missing"
+    # the body table keeps the blade-model and tip-treatment pairs only, in the order and with the values of the full table
+    main = table(built["out"], "model_pairs_main")
+    assert [r["pair"] for r in main] == ["ASM over ALM, Glauert tip + root", "ASM over ALM, D&S tip + Glauert root"]
+    assert main == [r for r in table(built["out"], "model_pairs") if r["pair"] in {m["pair"] for m in main}]
 
 
 def test_asm_over_alm_bands_use_the_two_run_comparison(built):
@@ -509,6 +513,8 @@ def test_literature_context_compares_the_alm_to_the_cited_values(built):
 def test_iea22_state_is_reported(built):
     rows = {r["case"]: r for r in table(built["out"], "iea22_rotor")}
     assert rows["OpenFAST OLAF (double precision)"]["C_P"] == "0.4560"
+    assert "C_P (reported)" in rows["OpenFAST OLAF (double precision)"]       # one vocabulary: reported / from loads
+    assert not any("AeroDyn norm" in key for key in rows["OpenFAST OLAF (double precision)"])
     alm = rows["ALM, D&S tip"]
     assert alm["C_P"] == "0.4968" and alm["C_T"] == "0.6577"
     summary = json.loads((built["out"] / "summary.json").read_text())
@@ -963,7 +969,8 @@ def test_iea_configuration_is_read_from_the_rendered_cases(built):
 
 
 BODY_TABLES = ("operating_point", "iea_configuration", "reference_setup", "reference_interval", "mesh_screening",
-               "timestep_check", "rotor_main", "model_pairs", "spanwise_main", "torque_excess", "iea22_rotor")
+               "timestep_check", "rotor_main", "model_pairs", "spanwise_main", "torque_excess", "iea22_rotor",
+               "reference_interval_brief", "model_pairs_main")
 
 
 def test_body_table_captions_carry_no_provenance(built):

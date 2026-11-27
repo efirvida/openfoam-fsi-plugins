@@ -39,20 +39,23 @@ Appendix common to the whole report. It collects what a reader needs to decode t
 | ALM | actuator line model: one Gaussian-smeared body force per blade element |
 | ASM | actuator surface model: the element force spread over $N=5$ chordwise strips with chord-averaged sampling. "ASM-mesh" (a force deposited on blade-surface nodes) was discarded and is not part of the report |
 | BEM | blade-element momentum theory (annulus momentum balance); in Section 3 OpenFAST/AeroDyn run as steady BEM and CCBlade |
-| CCBlade | BEM code of [Ning2014], used as a numerical reference on the IEA 15 MW rotor |
+| BEM class | the references of Section 3 that are blade-element-momentum codes: OpenFAST/AeroDyn BEM, CCBlade and the WISDEM table (§3.1) |
+| CCBlade | BEM code of [Ning2014], used as a numerical reference on the IEA 3.4 and 15 MW rotors |
 | CFD | computational fluid dynamics |
 | D&S | Dag–Sørensen induced-velocity tip correction [DagSorensen2020] |
 | DBEMT | dynamic BEM theory (AeroDyn's time-lag model of the induction) |
 | FSI | fluid–structure interaction |
 | FVW | free vortex wake |
-| IEA 15 MW, IEA 22 MW | IEA Wind 15-240-RWT [Gaertner2020] and 22-280-RWT [Zahle2024] reference rotors; RWT = reference wind turbine |
+| IEA 3.4 MW, IEA 15 MW, IEA 22 MW | IEA Wind 3.4-130-RWT [Bortolotti2019], 15-240-RWT [Gaertner2020] and 22-280-RWT [Zahle2024] reference rotors; RWT = reference wind turbine |
 | LES | large-eddy simulation |
 | LSSTQCOR, ROTPOW, EAEROTH, EAERORFB | UAE channel names: corrected low-speed-shaft torque, rotor power, aerodynamic thrust, blade-1 aerodynamic root flap moment (Table 2.2) |
-| OLAF | the OpenFAST free-vortex-wake module [OpenFAST-OLAF]; "reported", "shaft-derived" and "force-integrated" are the three OLAF $C_P$/$C_T$ values of Table 3.4 (`RtFldCp`/`RtFldCt` are the OpenFAST rotor-field output channels) |
+| OLAF | the OpenFAST free-vortex-wake module [OpenFAST-OLAF]; "reported", "from loads" (shaft-derived on the 15 MW rotor) and "force-integrated" are the three OLAF $C_P$/$C_T$ values of Table 3.5, defined in §3.1 (`RtFldCp`/`RtFldCt` are the OpenFAST rotor-field output channels) |
 | OpenFAST, AeroDyn | NREL aero-servo-elastic code and its blade-element aerodynamics module [OpenFAST-AD]; `UA_Mod` selects the unsteady-airfoil model, `Wake_Mod` the wake model |
 | OSU | Oregon State University, source of the S809 polar measured at $Re=10^6$ |
+| production definition | the Phase VI configuration of Table 1.2: velocity sampled at the element (point sampling) and the near-tip correction on. The IEA sets of runs are named in Table 3.2: "IEA configuration" (ring sampling, no near-tip correction), "ring sampling with the near-tip correction" and the production definition |
 | RA | rotational augmentation (3-D stall-delay models: Du–Selig [DuSelig1998], Chaviaropoulos–Hansen [ChaviaropoulosHansen2000]) |
 | RANS, URANS | (unsteady) Reynolds-averaged Navier–Stokes; the solver of Sections 2 and 3 is URANS with $k$–$\omega$ SST |
+| reference interval; over the top, over the bottom | the interval spanned by the values of one class of references at the CFD operating point; a deviation is 100 (case − end)/end at the highest value (over the top) or the lowest (over the bottom), see §3.1 |
 | rev | rotor revolution; "20 rev" a run of 20 revolutions |
 | S809 | NREL airfoil of the Phase VI blade |
 | SOWFA | NREL Simulator fOr Wind Farm Applications, an OpenFOAM actuator line code (Churchfield et al.) |
@@ -77,7 +80,7 @@ The body names runs by descriptive labels. This table maps each label to the nam
 | projection-width study (Table 2.17) | `analysis/p14` (`alm-hubfix`, `asm-mf0p5`, `asm-mf1`, `asm-mf2`, `asm-mf4`) |
 | ASM chordwise deposition runs | `analysis/asm-v14-cpshape` (`H7-uniform`, `H7-cpshape`, `H7-cpshape-nc10`) |
 
-**IEA 15 MW and 22 MW** (full table with directories and libraries: App. C.1, Table C.1):
+**IEA 3.4, 15 and 22 MW** (full table with directories and libraries: App. C.1, Table C.1):
 
 | label in the body | short run name (keys of `summary.json`, campaign notes) |
 | --- | --- |
@@ -93,8 +96,8 @@ The body names runs by descriptive labels. This table maps each label to the nam
 | ASM, D&S tip, 20 rev | `t19_asm` |
 | ALM, D&S tip, nacelle on / off (revs 24–26) | `nac_on`, `nac_off` |
 | finest mesh (snappy, 0.94 m) and its half-time-step check | "L3" / "M4" and "M5" in earlier notes; defined, never launched |
-| IEA-22 ALM, D&S tip | `iea22mw-l2-ds` |
-| **Production definition (v1.4), multi-geometry**: IEA 3.4/15/22 MW, ALM and ASM, ring and point sampling, 20 rev (§3.7.2) | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` in the report worktree (15 MW ring pair: `20rev-{alm,asm}-v14`); rendered and submitted with each package's `scripts/slurm/v14-20rev.slurm`, 8–15 h each on 96 ranks; Slurm jobs listed in `odd/tasks/validation-report.md` L14, L16 |
+| IEA-22 ALM, D&S tip, IEA configuration (earlier run, App. C.8) | `iea22mw-l2-ds` |
+| **Three-rotor runs (v1.4)**: IEA 3.4/15/22 MW, ALM and ASM, ring sampling with the near-tip correction and the production definition (point sampling), 20 rev (§3.7) | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` in the report worktree (15 MW ring pair: `20rev-{alm,asm}-v14`); rendered and submitted with each package's `scripts/slurm/v14-20rev.slurm`, 8–15 h each on 96 ranks; Slurm jobs listed in `odd/tasks/validation-report.md` L14, L16 |
 
 ## D.4 Generator commands
 
@@ -135,7 +138,7 @@ python3 turbinesFoam/validation/iea15mw/scripts/report_iea.py \
     --update-section docs/validation-report/appendix-c-iea.md
 ```
 
-`figures/iea/summary.json` holds every scalar quoted in Section 3; `figures/iea/data_availability.csv` lists the datasets found and those documented as lost. The multi-geometry production-definition runs (D.3) are read with `--iea34-root` and `--v14-iea15` (§3.7.2); a case still running is rendered "pending" and is filled in by a plain rerun. The tools are registered in `turbinesFoam/validation/tools/README.md`.
+`figures/iea/summary.json` holds every scalar quoted in Section 3; `figures/iea/data_availability.csv` lists the datasets found and those documented as lost. The three-rotor runs (D.3) are read with `--iea34-root` and `--v14-iea15` (§3.7); a case still running is rendered "pending" and is filled in by a plain rerun. The tools are registered in `turbinesFoam/validation/tools/README.md`.
 
 Never edit inside a marker block by hand; change the generator and regenerate. Figures are changed in the generator, never as image edits.
 
@@ -154,7 +157,7 @@ Run outputs are untracked and live outside the report worktree. `<main checkout>
 | IEA-15 OpenFAST/OLAF/BEM references | `<main checkout>/turbinesFoam/validation/iea15mw/reference/` (`olaf-15rev`, `bem-15rev`) |
 | IEA-15 reference store, blade table, polars | `turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv`, `data/iea15mw_blade.csv`, `data/polars/` (tracked) |
 | IEA-22 runs and references | `<tip-pitch worktree>/turbinesFoam/validation/iea22mw/runs/`; tracked `turbinesFoam/validation/iea22mw/analysis/` |
-| production-definition (v1.4) runs, 3.4/15/22 MW | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` of the report worktree |
+| three-rotor (v1.4) runs, 3.4/15/22 MW | `turbinesFoam/validation/iea{34,15,22}mw/runs-v14/` of the report worktree |
 | paper library, reference registry, OpenFAST checkout | `<main checkout>/turbinesFoam/articles/`, `REFERENCES.md`, `refs/openfast/` (untracked; OpenFAST v5.0.0) |
 
 Datasets not on disk are listed by the generators (`figures/phasevi/manifest.md`, `figures/iea/data_availability.csv`) and are never substituted; App. B.2 and C.2 state which were lost.

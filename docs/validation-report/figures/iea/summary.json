@@ -301,6 +301,12 @@
       "status": "found"
     },
     {
+      "dataset": "IEA 3.4 MW OLAF node forces (force integration)",
+      "detail": "",
+      "path": "turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/spanwise.csv",
+      "status": "found"
+    },
+    {
       "dataset": "IEA 3.4 MW OpenFAST BEM metrics",
       "detail": "",
       "path": "turbinesFoam/validation/iea34mw/analysis/bem-rated-metrics.json",
@@ -367,15 +373,15 @@
       "status": "found"
     },
     {
-      "dataset": "IEA 22 MW OpenFAST BEM metrics",
+      "dataset": "IEA 22 MW OLAF node forces (force integration)",
       "detail": "",
-      "path": "turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json",
+      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/spanwise.csv",
       "status": "found"
     },
     {
-      "dataset": "IEA 3.4 MW OLAF node forces (force integration)",
+      "dataset": "IEA 22 MW OpenFAST BEM metrics",
       "detail": "",
-      "path": "turbinesFoam/validation/iea34mw/runs/iea34mw-olaf-dp/spanwise.csv",
+      "path": "turbinesFoam/validation/iea22mw/analysis/bem-rated-metrics.json",
       "status": "found"
     },
     {
@@ -388,12 +394,6 @@
       "dataset": "IEA 15 MW blade table",
       "detail": "",
       "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/iea15mw/data/iea15mw_blade.csv",
-      "status": "found"
-    },
-    {
-      "dataset": "IEA 22 MW OLAF node forces (force integration)",
-      "detail": "",
-      "path": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/.worktrees/tip-pitch/turbinesFoam/validation/iea22mw/runs/iea22mw-olaf-dp/spanwise.csv",
       "status": "found"
     },
     {
@@ -882,6 +882,44 @@
     "lo": 0.476
   },
   "multigeom": {
+    "headline": {
+      "alm_point": {
+        "cp_bottom_max_pct": 22.61090788144331,
+        "cp_bottom_min_pct": 17.945337190295152,
+        "cp_top_max_pct": 20.150464138317957,
+        "cp_top_min_pct": 14.951111940451188,
+        "n_rotors": 3
+      },
+      "alm_point_over_ring": {
+        "cp_max_pct": 11.732516976955202,
+        "cp_min_pct": 7.382051291087488,
+        "n_rotors": 3
+      },
+      "alm_ring": {
+        "cp_bottom_max_pct": 11.114523744543312,
+        "cp_bottom_min_pct": 9.406812406626875,
+        "cp_top_max_pct": 7.534017302321179,
+        "cp_top_min_pct": 5.906972232200691,
+        "n_rotors": 3
+      },
+      "asm": {
+        "cp_bottom_max_pct": 19.560552990683647,
+        "cp_bottom_min_pct": 15.844197639678194,
+        "cp_top_max_pct": 15.367084287744497,
+        "cp_top_min_pct": 12.903313074983595,
+        "n_rotors": 3
+      },
+      "asm_over_alm_point": {
+        "cp_max_pct": -1.7814519850216208,
+        "cp_min_pct": -3.9811580295410285,
+        "n_rotors": 3
+      },
+      "asm_over_alm_ring": {
+        "cp_max_pct": 7.601192860762369,
+        "cp_min_pct": 5.469091606805475,
+        "n_rotors": 3
+      }
+    },
     "iea15": {
       "asm_sampling_identical": true,
       "cases": {
@@ -1420,22 +1458,22 @@
           "cp_position_olaf": "above",
           "cp_vs_bem_bottom_pct": 17.8574728725549,
           "cp_vs_bem_top_pct": 15.867209534838992,
-          "cp_vs_olaf_bottom_pct": 16.928775782016068,
+          "cp_vs_olaf_bottom_pct": 17.945337190295152,
           "cp_vs_olaf_top_pct": 14.951111940451188,
           "cq": 0.058254852446630694,
           "ct": 0.6776529618565947,
           "ct_vs_bem_bottom_pct": 5.6006181406959845,
           "ct_vs_bem_top_pct": 3.997531607448987,
-          "ct_vs_olaf_bottom_pct": 3.796548822617706,
+          "ct_vs_olaf_bottom_pct": 4.2694917254911715,
           "ct_vs_olaf_top_pct": 2.2178883141446653,
           "dir": "20rev-alm-point",
           "drift_pct_per_rev": -0.029785329556501528,
           "drift_rev": 20,
           "dt_s": 0.021000000000000796,
           "excess": {
-            "cp_excess_over_spread": 6.062909291382462,
+            "cp_excess_over_spread": 5.889383035822904,
             "cp_over_ct": 0.7868614399367518,
-            "cp_over_ct_excess_over_spread": 10.381718852712481,
+            "cp_over_ct_excess_over_spread": 7.583454901044314,
             "cp_over_ct_over_top_pct": 11.413422745641226,
             "cp_over_top_pct": 14.951111940451188,
             "ct_excess_over_spread": 0.6923709221539557,
@@ -1513,22 +1551,22 @@
           "cp_position_olaf": "above",
           "cp_vs_bem_bottom_pct": 9.75528168396691,
           "cp_vs_bem_top_pct": 7.901840337125089,
-          "cp_vs_olaf_bottom_pct": 8.890428499125665,
+          "cp_vs_olaf_bottom_pct": 9.837105710127554,
           "cp_vs_olaf_top_pct": 7.048720487603425,
           "cq": 0.054250083460131895,
           "ct": 0.6578500564870504,
           "ct_vs_bem_bottom_pct": 2.514674205209831,
           "ct_vs_bem_top_pct": 0.9584343216551868,
-          "ct_vs_olaf_bottom_pct": 0.7633248131068234,
+          "ct_vs_olaf_bottom_pct": 1.2224470082169203,
           "ct_vs_olaf_top_pct": -0.7692028420923553,
           "dir": "20rev-alm-ring",
           "drift_pct_per_rev": -0.02847133282171181,
           "drift_rev": 20,
           "dt_s": 0.021000000000000796,
           "excess": {
-            "cp_excess_over_spread": 2.858366194224284,
+            "cp_excess_over_spread": 2.776557023269549,
             "cp_over_ct": 0.7548262448341266,
-            "cp_over_ct_excess_over_spread": 6.255806608828059,
+            "cp_over_ct_excess_over_spread": 4.5696312875307274,
             "cp_over_ct_over_top_pct": 6.877489792827112,
             "cp_over_top_pct": 7.048720487603425,
             "ct_excess_over_spread": -0.24012646520855863,
@@ -1606,22 +1644,22 @@
           "cp_position_olaf": "above",
           "cp_vs_bem_bottom_pct": 15.757898582570451,
           "cp_vs_bem_top_pct": 13.803090830591442,
-          "cp_vs_olaf_bottom_pct": 14.845745784785862,
+          "cp_vs_olaf_bottom_pct": 15.844197639678194,
           "cp_vs_olaf_top_pct": 12.903313074983595,
           "cq": 0.057217070221043165,
           "ct": 0.6718343755531175,
           "ct_vs_bem_bottom_pct": 4.693891032666006,
           "ct_vs_bem_top_pct": 3.104569210666022,
-          "ct_vs_olaf_bottom_pct": 2.905312140536629,
+          "ct_vs_olaf_bottom_pct": 3.374194175603294,
           "ct_vs_olaf_top_pct": 1.3402066121632479,
           "dir": "20rev-asm-point",
           "drift_pct_per_rev": -0.030700079871348852,
           "drift_rev": 20,
           "dt_s": 0.021000000000000796,
           "excess": {
-            "cp_excess_over_spread": 5.23249488355941,
+            "cp_excess_over_spread": 5.082735881611424,
             "cp_over_ct": 0.7795372850842716,
-            "cp_over_ct_excess_over_spread": 9.438418208369674,
+            "cp_over_ct_excess_over_spread": 6.894409281914425,
             "cp_over_ct_over_top_pct": 10.376379729656716,
             "cp_over_top_pct": 12.903313074983595,
             "ct_excess_over_spread": 0.4183799887588802,
@@ -1699,22 +1737,22 @@
           "cp_position_olaf": "above",
           "cp_vs_bem_bottom_pct": 15.757898582570451,
           "cp_vs_bem_top_pct": 13.803090830591442,
-          "cp_vs_olaf_bottom_pct": 14.845745784785862,
+          "cp_vs_olaf_bottom_pct": 15.844197639678194,
           "cp_vs_olaf_top_pct": 12.903313074983595,
           "cq": 0.057217070221043165,
           "ct": 0.6718343755531175,
           "ct_vs_bem_bottom_pct": 4.693891032666006,
           "ct_vs_bem_top_pct": 3.104569210666022,
-          "ct_vs_olaf_bottom_pct": 2.905312140536629,
+          "ct_vs_olaf_bottom_pct": 3.374194175603294,
           "ct_vs_olaf_top_pct": 1.3402066121632479,
           "dir": "20rev-asm-ring",
           "drift_pct_per_rev": -0.030700079871348852,
           "drift_rev": 20,
           "dt_s": 0.021000000000000796,
           "excess": {
-            "cp_excess_over_spread": 5.23249488355941,
+            "cp_excess_over_spread": 5.082735881611424,
             "cp_over_ct": 0.7795372850842716,
-            "cp_over_ct_excess_over_spread": 9.438418208369674,
+            "cp_over_ct_excess_over_spread": 6.894409281914425,
             "cp_over_ct_over_top_pct": 10.376379729656716,
             "cp_over_top_pct": 12.903313074983595,
             "ct_excess_over_spread": 0.4183799887588802,
@@ -1857,14 +1895,14 @@
           "cp": {
             "hi": 0.46386587858333334,
             "hi_reference": "OLAF (free vortex wake), reported",
-            "lo": 0.4560203267140468,
-            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+            "lo": 0.4520899240667562,
+            "lo_reference": "OLAF, force-integrated, force-integrated"
           },
           "ct": {
             "hi": 0.66294948275,
             "hi_reference": "OLAF (free vortex wake), reported",
-            "lo": 0.6528665640075032,
-            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+            "lo": 0.6499053084872056,
+            "lo_reference": "OLAF, force-integrated, force-integrated"
           }
         }
       },
@@ -1897,19 +1935,19 @@
           "bem_width_pct": 1.7177105979388196,
           "hi": 0.46386587858333334,
           "hi_reference": "OLAF (free vortex wake), reported",
-          "lo": 0.4524269631340907,
-          "lo_reference": "OpenFAST BEM, from rotor loads",
-          "olaf_width_pct": 1.7204390702974492,
-          "spread_pct": 2.5283452095785814
+          "lo": 0.4520899240667562,
+          "lo_reference": "OLAF, force-integrated, force-integrated",
+          "olaf_width_pct": 2.6047814582211957,
+          "spread_pct": 2.6047814582211957
         },
         "cp_over_ct": {
           "bem_width_pct": 0.1735691438138349,
           "hi": 0.706253717501499,
           "hi_reference": "OpenFAST BEM, reported",
-          "lo": 0.6984893266931126,
-          "lo_reference": "OLAF (free vortex wake), from rotor loads",
-          "olaf_width_pct": 0.1733544910284113,
-          "spread_pct": 1.1115976310111573
+          "lo": 0.6956242981290501,
+          "lo_reference": "OLAF, force-integrated, force-integrated",
+          "olaf_width_pct": 0.5859328364753197,
+          "spread_pct": 1.5280402655625667
         },
         "ct": {
           "bem_width_pct": 1.5414659448822665,
@@ -1917,7 +1955,7 @@
           "hi_reference": "OLAF (free vortex wake), reported",
           "lo": 0.6417130636051109,
           "lo_reference": "OpenFAST BEM, from rotor loads",
-          "olaf_width_pct": 1.5444072798895705,
+          "olaf_width_pct": 2.007088431568205,
           "spread_pct": 3.309332527155352
         }
       }
@@ -1942,7 +1980,7 @@
           "ct": 0.8809493935691776,
           "ct_vs_bem_bottom_pct": 9.628961541822616,
           "ct_vs_bem_top_pct": 6.979833505550851,
-          "ct_vs_olaf_bottom_pct": 5.3346766283745675,
+          "ct_vs_olaf_bottom_pct": 5.570792150681933,
           "ct_vs_olaf_top_pct": 3.873051909297886,
           "dir": "20rev-alm-point",
           "drift_pct_per_rev": -0.08078087613123293,
@@ -2035,7 +2073,7 @@
           "ct": 0.8511494007036076,
           "ct_vs_bem_bottom_pct": 5.920528009028973,
           "ct_vs_bem_top_pct": 3.3610123808673236,
-          "ct_vs_olaf_bottom_pct": 1.7715064452326073,
+          "ct_vs_olaf_bottom_pct": 1.99963485621261,
           "ct_vs_olaf_top_pct": 0.35932430085837985,
           "dir": "20rev-alm-ring",
           "drift_pct_per_rev": -0.07006608786394039,
@@ -2128,7 +2166,7 @@
           "ct": 0.8669867805670135,
           "ct_vs_bem_bottom_pct": 7.891396620373588,
           "ct_vs_bem_top_pct": 5.284255955718921,
-          "ct_vs_olaf_bottom_pct": 3.665174002904405,
+          "ct_vs_olaf_bottom_pct": 3.897547210743031,
           "ct_vs_olaf_top_pct": 2.2267153140853537,
           "dir": "20rev-asm-point",
           "drift_pct_per_rev": -0.07450747742917893,
@@ -2221,7 +2259,7 @@
           "ct": 0.8669867805670135,
           "ct_vs_bem_bottom_pct": 7.891396620373588,
           "ct_vs_bem_top_pct": 5.284255955718921,
-          "ct_vs_olaf_bottom_pct": 3.665174002904405,
+          "ct_vs_olaf_bottom_pct": 3.897547210743031,
           "ct_vs_olaf_top_pct": 2.2267153140853537,
           "dir": "20rev-asm-ring",
           "drift_pct_per_rev": -0.07450747742917893,
@@ -2379,8 +2417,8 @@
           "ct": {
             "hi": 0.8481019642500001,
             "hi_reference": "OLAF (free vortex wake), reported",
-            "lo": 0.8363336953861892,
-            "lo_reference": "OLAF (free vortex wake), from rotor loads"
+            "lo": 0.8344631840138059,
+            "lo_reference": "OLAF, force-integrated, force-integrated"
           }
         }
       },
@@ -2433,7 +2471,7 @@
           "hi_reference": "OLAF (free vortex wake), reported",
           "lo": 0.803573600606535,
           "lo_reference": "CCBlade BEM, on pi R^2",
-          "olaf_width_pct": 1.4071259987171405,
+          "olaf_width_pct": 1.6344376237895821,
           "spread_pct": 5.541292497644912
         }
       }

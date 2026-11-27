@@ -1,4 +1,4 @@
-case,C_P,C_T,C_Q,C_P (AeroDyn norm.),C_T (AeroDyn norm.)
+case,C_P,C_T,C_Q,C_P (reported),C_T (reported)
 OpenFAST OLAF (double precision),0.4560,0.6529,0.04982,0.4639,0.6629
 OpenFAST BEM,0.4524,0.6417,0.04943,0.4602,0.6516
 "ALM, D&S tip",0.4968,0.6577,0.05427,,

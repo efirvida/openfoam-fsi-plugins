@@ -50,10 +50,18 @@ is unchanged.  An explicit ``--v14-*`` that is not a directory is an input error
 Analyses on the same multi-geometry cases (validation report T20a; existing data only, nothing is simulated):
 
 * I2 ``multigeom_window``: the C_P and C_T means of three consecutive ``--revs``-revolution windows ending at the last
-  complete revolution, their range, the Aitken gap and the uncertainty interval they span (the error bars of Fig. 3.7);
+  complete revolution, their range, the Aitken gap and the uncertainty interval they span (the error bars of Fig. 3.6);
 * I3 ``multigeom_excess``, ``multigeom_spread``, ``multigeom_closure``: the excess over the top of all references in units
   of their spread, C_P/C_T, and the closure of each code (reported / from its loads / force-integrated from the OLAF
   blade-node forces ``spanwise.csv`` of ``--iea22-runs`` / ``--iea34-runs`` and the blade tables ``data/ieaNNmw_blade.csv``);
+* D5 the OLAF interval of every rotor spans the same provenance set (reported, from the code's loads, force-integrated),
+  so the force-integrated value of the 3.4 and 22 MW rotors enters ``references`` and the intervals; ``summary["multigeom"]
+  ["headline"]`` holds the range over the three rotors of the C_P excess over the top and the bottom of the OLAF interval;
+* an optional input that is present but unreadable or incomplete (OLAF ``metrics.json`` or ``spanwise.csv``, a blade or CCBlade
+  table) is skipped with a *missing* note in ``data_availability``, like an absent one;
+* the body of Section 3 shows ``reference_interval_brief`` (the intervals only) and ``model_pairs_main`` (the blade-model and
+  tip-treatment pairs); the full tables ``reference_interval`` and ``model_pairs`` are in App. C.  ``iea22_rotor`` names the
+  coefficients AeroDyn itself reports 'reported', as the reference tables do;
 * I4 the nine distinct runs: the ASM ring and point cases are one row ('any sampling') when their ``turbine.csv`` histories
   are byte-identical, else two rows (summary key ``asm_sampling_identical``, ``n_distinct_runs``);
 * I5 ``multigeom_scaling``: TSR, solidity, chord in cells and epsilon/c at r/R 0.75 and 0.9 next to the C_P excesses (n = 3).
@@ -745,7 +753,7 @@ def reference_interval(ctx: Context, refs):
                 entries.append((quantity, key, ref["label"], "from shaft loads", ref[derived], used))
     if not entries:
         return
-    rows, summary = [], {}
+    rows, brief, summary = [], [], {}
     point = lambda key, ref: ("same as CFD" if ref["same_operating_point"]  # noqa: E731
                               else f"{ref['v']:g} m/s / {ref['rpm']:g} rpm (not the CFD point)")
     for quantity, name in (("C_P", "cp"), ("C_T", "ct")):
@@ -764,11 +772,19 @@ def reference_interval(ctx: Context, refs):
             rows.append((quantity, title, f"min: {lo[2]}, {lo[3]}; max: {hi[2]}, {hi[3]}",
                          f"{fmt(lo[4], 4)} to {fmt(hi[4], 4)}",
                          "same as CFD", ""))
+            named = lambda e: e[2] if e[3] in e[2] else f"{e[2]}, {e[3]}"      # noqa: E731  (no repeated provenance word)
+            brief.append((quantity, "OLAF" if tag == "olaf" else "all codes at the CFD point", fmt(lo[4], 4),
+                          fmt(hi[4], 4), named(lo), named(hi)))
     ctx.table("reference_interval", "Reference values with their provenance and the intervals they span "
               "(coefficients as reported by the code, re-derived from the OpenFAST shaft torque and thrust, "
               "or integrated from the OLAF blade forces); the OpenFAST BEM run is at another operating "
               "point and is not used in an interval",
               ("quantity", "reference", "provenance", "value", "operating point", "used in interval"), rows)
+    ctx.table("reference_interval_brief", "Reference intervals of the IEA 15-240-RWT at the CFD operating point: the OLAF "
+              "interval spans the value the code reports, the one from its shaft loads and the one from its integrated "
+              "blade forces; the other interval spans all codes at that point (the OpenFAST BEM run is at another "
+              "operating point and is not used). Every value with its provenance: App. C.3",
+              ("quantity", "interval", "lowest", "highest", "lowest is", "highest is"), brief)
     ctx.summary["reference_interval"] = summary
 
 
@@ -1269,7 +1285,7 @@ def configuration_table(ctx: Context, store, summary):
         sampling += "; ASM: chord strips (the ring is not used)"
     arms = [f"{name}: {tip_label(store[key]['config'])}" for name, key in
             (("D&S arms", "t19_alm"), ("Glauert arms", "m3")) if key in store]
-    near = "F_Cl on" if summary["near_tip"] else "none (the production-definition cases of Section 3.7.2 have it)"
+    near = "F_Cl on" if summary["near_tip"] else "none (the three-rotor runs of §3.7 have it)"
     width = "n/a"
     if "epsilon_m" in summary:
         width = (f"epsilon = 2 m_f h with m_f = {summary['mesh_factor']:g} and h = {summary['h_m']:.2f} m the finest "
@@ -1355,6 +1371,10 @@ PAIRS = (
 )
 
 
+#: the pairs of the body table (the blade model and the tip treatment); the others are in the appendix table
+MAIN_PAIRS = tuple(label for label, *_ in PAIRS[:3])
+
+
 def step_pairs(ctx: Context):
     store = ctx.cache.get("long", {})
     rows, summary = [], {}
@@ -1370,8 +1390,12 @@ def step_pairs(ctx: Context):
                      fmt(sb["cp"], 4), fmt(sa["cp"], 4), fmt(entry["cp_pct"], 2, True),
                      fmt(entry["ct_pct"], 2, True), fmt(entry["cq_pct"], 2, True)))
     if rows:
+        header = ("pair", "mean of revs B / A", "C_P B", "C_P A", "C_P [%]", "C_T [%]", "C_Q [%]")
         ctx.table("model_pairs", "Controlled pairs at the rotor level (B over A; mean of the revolutions of B / A)",
-                  ("pair", "mean of revs B / A", "C_P B", "C_P A", "C_P [%]", "C_T [%]", "C_Q [%]"), rows)
+                  header, rows)
+        ctx.table("model_pairs_main", "Controlled pairs at the rotor level: the blade model and the tip treatment (B over A; "
+                  "mean of the revolutions of B / A); the rotational-augmentation and nacelle pairs: App. C.3",
+                  header, [row for row in rows if row[0] in MAIN_PAIRS])
     ctx.summary["pairs"] = summary
 
 
@@ -1751,11 +1775,10 @@ def step_iea22(ctx: Context):
     metrics = {}
     for key, path in (("olaf", runs / "iea22mw-olaf-dp" / "metrics.json"),
                       ("bem", root / "analysis" / "bem-rated-metrics.json")):
-        if path.is_file():
-            metrics[key] = json.loads(path.read_text(encoding="utf-8"))
+        data = read_optional_json(ctx, f"IEA-22 {key} metrics", path, required=("cp", "ct", "cq"))
+        if data is not None:                      # an unreadable or incomplete file is skipped like an absent one
+            metrics[key] = data
             ctx.note(f"IEA-22 {key} metrics", path, "found")
-        else:
-            ctx.note(f"IEA-22 {key} metrics", path, "missing")
     rows = []
     for key, label in (("olaf", "OpenFAST OLAF (double precision)"), ("bem", "OpenFAST BEM")):
         if key in metrics:
@@ -1768,9 +1791,9 @@ def step_iea22(ctx: Context):
     if rows:
         ctx.table("iea22_rotor", "IEA-22-280-RWT rated point (11.134927 m/s, 6.853997 rpm, pitch "
                   "4.127462 deg, tilt off), illustrative only (one mesh, one run, no time-step study): ALM against "
-                  "the OpenFAST references (C_T and C_Q of the ALM "
-                  "are the module outputs; the AeroDyn columns are the OpenFAST AeroDyn "
-                  "normalisation)", ("case", "C_P", "C_T", "C_Q", "C_P (AeroDyn norm.)", "C_T (AeroDyn norm.)"), rows)
+                  "the OpenFAST references (C_P, C_T and C_Q of the ALM are the module outputs, those of OpenFAST are "
+                  "re-derived from its rotor loads with the CFD normalisation; 'reported' = the coefficients the AeroDyn "
+                  "module itself reports)", ("case", "C_P", "C_T", "C_Q", "C_P (reported)", "C_T (reported)"), rows)
     summary = {"alm": {k: v for k, v in out.get("alm", {}).items() if isinstance(v, (int, float, tuple))},
                "metrics": {k: {kk: vv for kk, vv in v.items() if isinstance(vv, (int, float))}
                            for k, v in metrics.items()}}
@@ -1919,23 +1942,51 @@ def read_mg_case(ctx: Context, rot: Geometry, model, sampling):
     return case, [(e["rev"], e["cp"]) for e in table if not e["partial"]]
 
 
+def finite_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def read_optional_json(ctx: Context, label, path: Path, required=()):
+    """The JSON object of an optional input, or None with a *missing* note.
+
+    A file that is absent, unreadable, not an object or without a finite number under every ``required`` key is
+    skipped like an absent one: it never aborts the report and never contributes a number.
+    """
+    if not path.is_file():
+        ctx.note(label, path, "missing")
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        ctx.note(label, path, "missing", f"unreadable: {error}")
+        return None
+    lacking = [key for key in required if not isinstance(data, dict) or not finite_number(data.get(key))]
+    if not isinstance(data, dict) or lacking:
+        ctx.note(label, path, "missing", f"incomplete: no number under {', '.join(lacking) or 'an object'}")
+        return None
+    return data
+
+
 def mg_metrics_entries(ctx: Context, rot: Geometry, path: Path, klass, label):
     """Reference entries of an OpenFAST ``metrics.json`` (BEM or OLAF): AeroDyn-reported and loads-based."""
-    if not path.is_file():
-        ctx.note(f"{rot.label} {label} metrics", path, "missing")
+    metrics = read_optional_json(ctx, f"{rot.label} {label} metrics", path, required=("cp", "ct"))
+    if metrics is None:
         return []
     ctx.note(f"{rot.label} {label} metrics", path, "found")
-    metrics = json.loads(path.read_text(encoding="utf-8"))
     base = {"klass": klass, "label": label, "v": metrics.get("U"), "rpm": metrics.get("rpm")}
     out = []
-    if metrics.get("cp_ad") is not None and math.isfinite(metrics["cp_ad"]):
+    if finite_number(metrics.get("cp_ad")) and finite_number(metrics.get("ct_ad")):
         out.append(base | {"provenance": "reported", "cp": metrics["cp_ad"], "ct": metrics["ct_ad"]})
     out.append(base | {"provenance": "from rotor loads", "cp": metrics["cp"], "ct": metrics["ct"]})
     return out
 
 
-def mg_reference_entries(ctx: Context, rot: Geometry):
-    """Every numerical reference value of a rotor, with its provenance (no constant is typed here)."""
+def mg_reference_entries(ctx: Context, rot: Geometry, rotor=None):
+    """Every numerical reference value of a rotor, with its provenance (no constant is typed here).
+
+    The OLAF values of the three rotors have the same provenance set: reported, from the code's loads and force-integrated
+    (the last one when the node forces can be read; the BEM-class codes have no such value).
+    """
     entries = []
     if rot.tag == "iea15":
         refs = ctx.cache.get("refs", {})
@@ -1959,19 +2010,24 @@ def mg_reference_entries(ctx: Context, rot: Geometry):
         root, runs = ctx.iea34_root, ctx.iea34_runs
         olaf_path = runs / "iea34mw-olaf-dp" / "metrics.json"
     entries += mg_metrics_entries(ctx, rot, olaf_path, "olaf", "OLAF (free vortex wake)")
+    forced = mg_force_integrated(ctx, rot, rotor)
+    if forced:
+        entries.append({"klass": "olaf", "label": "OLAF, force-integrated", "v": forced["v"], "rpm": forced["rpm"],
+                        "provenance": "force-integrated", "cp": forced["cp"], "ct": forced["ct"]})
     entries += mg_metrics_entries(ctx, rot, root / "analysis" / "bem-rated-metrics.json", "bem", "OpenFAST BEM")
     if rot.tag == "iea34":
         ccblade = root / "analysis" / "ccblade-rated.json"
-        if ccblade.is_file():
+        data = read_optional_json(ctx, f"{rot.label} CCBlade table", ccblade)
+        if data is not None:
             ctx.note(f"{rot.label} CCBlade table", ccblade, "found")
-            data = json.loads(ccblade.read_text(encoding="utf-8"))
             base = {"klass": "bem", "label": "CCBlade BEM", "v": data.get("wind_speed_ms"),
                     "rpm": data.get("rotor_speed_rpm")}
             for field, provenance in (("published", "published (its own area)"), ("on_package_area", "on pi R^2")):
-                if field in data:
-                    entries.append(base | {"provenance": provenance, "cp": data[field]["cp"], "ct": data[field]["ct"]})
-        else:
-            ctx.note(f"{rot.label} CCBlade table", ccblade, "missing")
+                values_ = data.get(field)
+                if isinstance(values_, dict) and finite_number(values_.get("cp")) and finite_number(values_.get("ct")):
+                    entries.append(base | {"provenance": provenance, "cp": values_["cp"], "ct": values_["ct"]})
+                elif field in data:
+                    ctx.note(f"{rot.label} CCBlade table ({field})", ccblade, "missing", "incomplete: no cp and ct")
     return entries
 
 
@@ -2039,7 +2095,7 @@ def step_multigeom(ctx: Context):
                 rotor = rotor or case.get("rotor")
                 series[(rot.tag, model, sampling)] = rev_series
         merged = mg_asm_identical(ctx, rot, cases)
-        entries = mg_reference_entries(ctx, rot)
+        entries = mg_reference_entries(ctx, rot, rotor)
         for e in entries:
             e["same"] = mg_same_point(e, rotor)
             e["used"] = bool(e["same"])
@@ -2066,8 +2122,10 @@ def step_multigeom(ctx: Context):
                 row_wanted = not (merged and (model, sampling) == ("asm", "point"))      # one row for the one ASM run
                 counts[case["status"]] += 1
                 progress = f"{case.get('revs_done', 0)} of {MG_REVS}"
-                case_rows.append(base + (case["dir"], case["status"],
-                                         case.get("revs_complete", progress if case["status"] == "pending" else "n/a")))
+                directory = (f"{case['dir']}, {cases[('asm', 'point')]['dir']}" if shown[2] == "any" else case["dir"])
+                if row_wanted:                               # the nine distinct runs: one row for the one ASM run
+                    case_rows.append(shown + (directory, case["status"],
+                                              case.get("revs_complete", progress if case["status"] == "pending" else "n/a")))
                 entry = {k: v for k, v in case.items() if k not in ("rotor", "label")}
                 entry_rot["cases"][name] = entry
                 if case["status"] != "complete":
@@ -2076,8 +2134,9 @@ def step_multigeom(ctx: Context):
                         pending.append(f"{rot.tag}/{name}")
                     if row_wanted:
                         rotor_rows.append(shown + (text,) * 8)
-                    conv_rows.append(base + ((f"pending ({progress} rev)" if case["status"] == "pending" else text),)
-                                     + (text,) * 6)
+                    if row_wanted:
+                        conv_rows.append(shown + ((f"pending ({progress} rev)" if case["status"] == "pending" else text),)
+                                         + (text,) * 6)
                     continue
                 texts = mg_deviation(case, intervals, entry)
                 if rot.tag == "iea15" and cos3 and olaf_reported:
@@ -2090,10 +2149,11 @@ def step_multigeom(ctx: Context):
                     rotor_rows.append(shown + (fmt(case["cp"]), fmt(case.get("P_MW"), 2), fmt(case["ct"]),
                                                fmt(case.get("T_MN"), 3), texts["C_P vs OLAF [%]"],
                                                texts["C_T vs OLAF [%]"], texts["C_P vs BEM [%]"], texts["C_T vs BEM [%]"]))
-                conv_rows.append(base + (case["revs_complete"], f"{case['revs'][0]}-{case['revs'][1]}",
-                                         fmt(case["drift_pct_per_rev"], 3, True), fmt(case["asymptote"]),
-                                         fmt(case["asymptote_gap_pct"], 2, True) if case["asymptote"] else "n/a",
-                                         fmt(case["dt_s"], 5), case.get("steps_per_rev", "n/a")))
+                if row_wanted:
+                    conv_rows.append(shown + (case["revs_complete"], f"{case['revs'][0]}-{case['revs'][1]}",
+                                              fmt(case["drift_pct_per_rev"], 3, True), fmt(case["asymptote"]),
+                                              fmt(case["asymptote_gap_pct"], 2, True) if case["asymptote"] else "n/a",
+                                              fmt(case["dt_s"], 5), case.get("steps_per_rev", "n/a")))
         contrasts = {}
         for cname, title, (m_num, s_num), (m_den, s_den) in MG_CONTRASTS:
             if merged and cname == "asm_point_over_ring":
@@ -2114,14 +2174,15 @@ def step_multigeom(ctx: Context):
     ctx.summary["multigeom"] = summary
     summary["n_distinct_runs"] = len({(tag, v["digest"]) for (tag, _, _), v in ctx.cache.get("mg", {}).items()})
     multigeom_analyses(ctx, per_rot, summary)
+    summary["headline"] = mg_headline(summary)
     ctx.table("multigeom_rotor",
-              f"Rotor-level results of the nine distinct runs on the three IEA rotors (near-tip correction on; ring or point sampling): mean of the last {ctx.revs:g} complete "
-              f"revolutions of {MG_REVS}; the ASM rows are 'any sampling': its ring and point cases have identical output and are one run; P and T from the coefficients with rho = {RHO} and each rotor's own R and V; "
-              "'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the interval of the numerical "
-              "references at the CFD operating point (App. C.9), with the position of the run against it; the "
-              "BEM class is OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at "
-              "another operating point); the 15 MW references carry a shaft tilt that the CFD cases do not; "
-              "pending = the case has not finished, not on disk = the case is not there",
+              f"Rotor-level results of the nine distinct runs on the three IEA rotors (ALM and ASM, ring or point sampling, near-tip correction on): mean of the last {ctx.revs:g} complete "
+              f"revolutions of {MG_REVS}; P and T from the coefficients with rho = {RHO} and each rotor's own R and V; the ASM rows are 'any sampling' "
+              "(its ring and point cases have identical output and are one run); 'vs OLAF' and 'vs BEM' = percent over the top and over the bottom of the "
+              "interval of the numerical references at the CFD operating point, with the position of the run against it. The OLAF interval has the same provenance set on "
+              "every rotor: the coefficient 'reported' by the code, the one 'from rotor loads' (3.4 and 22 MW; 'from shaft loads' for the 15 MW) and the force-integrated one; the BEM class is "
+              "OpenFAST BEM (3.4 and 22 MW) or CCBlade and WISDEM (15 MW, whose OpenFAST BEM run is at another operating point) and has no such value; "
+              "the 15 MW references carry a shaft tilt that the CFD cases do not (App. C.9)",
               ident + ("C_P", "P [MW]", "C_T", "T [MN]", "C_P vs OLAF [%]", "C_T vs OLAF [%]",
                        "C_P vs BEM [%]", "C_T vs BEM [%]"), rotor_rows)
     ctx.table("multigeom_references",
@@ -2137,14 +2198,39 @@ def step_multigeom(ctx: Context):
               "coefficients); the ASM does not read the velocity-sampling setting, so its ring and point cases "
               "are the same run and no ASM point-over-ring contrast is listed", ("turbine", "contrast", "C_P [%]", "C_T [%]"), contrast_rows)
     ctx.table("multigeom_convergence",
-              "Iterative convergence and time step of the production-definition cases: drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at "
+              "Iterative convergence and time step of the nine distinct three-rotor runs (the ASM row is 'any sampling'): drift = (C_P,n - C_P,n-1)/C_P,n-1 in %/rev at "
               "the last complete revolution n; asymptote = Aitken extrapolation of the last three revolution means; "
               "dt and steps per revolution from the first four revolutions",
               ident + ("revs complete", "window", "drift [%/rev]", "C_P asymptote (Aitken)",
                        "asymptote vs mean [%]", "dt [s]", "steps/rev"), conv_rows)
-    ctx.table("multigeom_cases", "Run directory and state of each production-definition case (App. C.9)",
+    ctx.table("multigeom_cases", "Run directory and state of the nine distinct three-rotor runs (the ASM row lists the ring and the point directory, whose output is identical)",
               ident + ("run directory", "status", "revolutions complete"), case_rows)
     multigeom_figures(ctx, series, intervals_by_rot, summary)
+
+
+def mg_headline(summary):
+    """Range over the three rotors of the C_P excess over the OLAF interval of each case, and of the ALM sampling contrast.
+
+    Top = percent over the highest value of the interval, bottom = over its lowest; the report quotes these ranges,
+    never a mix of the two ends.  A rotor whose case is not complete does not enter its range.
+    """
+    out = {}
+    for name, case in (("alm_ring", "alm_ring"), ("alm_point", "alm_point"), ("asm", "asm_ring")):
+        tops, bottoms = [], []
+        for rot in GEOMETRIES:
+            entry = summary.get(rot.tag, {}).get("cases", {}).get(case, {})
+            if entry.get("status") == "complete" and "cp_vs_olaf_top_pct" in entry:
+                tops.append(entry["cp_vs_olaf_top_pct"])
+                bottoms.append(entry["cp_vs_olaf_bottom_pct"])
+        if tops:
+            out[name] = {"n_rotors": len(tops), "cp_top_min_pct": min(tops), "cp_top_max_pct": max(tops),
+                         "cp_bottom_min_pct": min(bottoms), "cp_bottom_max_pct": max(bottoms)}
+    for name in ("alm_point_over_ring", "asm_over_alm_ring", "asm_over_alm_point"):
+        found = [summary[rot.tag]["contrasts"][name]["cp_pct"] for rot in GEOMETRIES
+                 if name in summary.get(rot.tag, {}).get("contrasts", {})]
+        if found:
+            out[name] = {"n_rotors": len(found), "cp_min_pct": min(found), "cp_max_pct": max(found)}
+    return out
 
 
 def mg_asm_identical(ctx: Context, rot: Geometry, cases) -> bool:
@@ -2251,7 +2337,7 @@ def mg_window_rows(ctx: Context, per_rot, summary):
     revs = ", ".join(f"{a}-{b}" for a, b in windows) if windows else "n/a"
     ctx.table("multigeom_window",
               f"Window sensitivity of the {ctx.revs:g}-revolution mean of the nine distinct runs: C_P of three consecutive windows of "
-              f"{ctx.revs:g} revolutions (revolutions {revs}; window 3 is the production mean of the rotor-level table of §3.7.2); range = 100 (largest - "
+              f"{ctx.revs:g} revolutions (revolutions {revs}; window 3 is the mean of the rotor-level results of §3.7); range = 100 (largest - "
               "smallest window mean)/window 3; Aitken gap = 100 (asymptote - window 3)/window 3 of the last three revolutions "
               "(n/a: the revolutions do not decay geometrically); uncertainty interval = the span of the three window means and the "
               "asymptote, in percent of window 3; the same for C_T on the right",
@@ -2319,29 +2405,44 @@ def mg_force_integrated(ctx: Context, rot: Geometry, rotor):
         root, runs, name = ctx.iea34_root, ctx.iea34_runs, "iea34mw-olaf-dp"
     spanwise, metrics_path = runs / name / "spanwise.csv", runs / name / "metrics.json"
     blade = root / "data" / f"{rot.tag}mw_blade.csv"
-    for what, path in (("OLAF node forces", spanwise), ("OLAF metrics", metrics_path), ("blade table", blade)):
+    what = f"{rot.label} OLAF node forces (force integration)"
+    for part, path in (("OLAF node forces", spanwise), ("blade table", blade)):
         if not path.is_file():
-            ctx.note(f"{rot.label} {what} (force integration)", path, "missing")
+            ctx.note(f"{rot.label} {part} (force integration)", path, "missing")
             return None
-    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    metrics = read_optional_json(ctx, f"{rot.label} OLAF metrics (force integration)", metrics_path)
+    if metrics is None:
+        return None
     pitch, speed, rpm = metrics.get("pitch"), metrics.get("U"), metrics.get("rpm")
-    if None in (pitch, speed, rpm) or not rotor:
+    if not all(finite_number(x) for x in (pitch, speed, rpm)) or not rotor:
         ctx.note(f"{rot.label} OLAF node forces (force integration)", metrics_path, "missing",
                  "metrics.json lacks pitch, U or rpm, or the CFD rotor is unreadable")
         return None
-    table = [(float(r["r_over_R"]), float(r["twist_deg"])) for r in read_csv(blade)]
+    try:
+        table = [(float(r["r_over_R"]), float(r["twist_deg"])) for r in read_csv(blade)]
+    except (OSError, KeyError, ValueError) as error:
+        ctx.note(f"{rot.label} blade table (force integration)", blade, "missing", f"unreadable or incomplete: {error!r}")
+        return None
     radius, fx, fy = [], [], []
-    for row in read_csv(spanwise):
-        x, y = cs.plane_components(float(row["Fn"]), float(row["Ft"]), cs.theta_deg(float(row["r_over_R"]), pitch, table))
-        radius.append(float(row["radius_m"]))
-        fx.append(x)
-        fy.append(y)
+    try:
+        for row in read_csv(spanwise):
+            x, y = cs.plane_components(float(row["Fn"]), float(row["Ft"]), cs.theta_deg(float(row["r_over_R"]), pitch, table))
+            radius.append(float(row["radius_m"]))
+            fx.append(x)
+            fy.append(y)
+    except (OSError, KeyError, ValueError) as error:
+        ctx.note(what, spanwise, "missing", f"unreadable or incomplete: {error!r}")
+        return None
+    if len(radius) < 2 or not table:
+        ctx.note(what, spanwise, "missing", "fewer than two stations")
+        return None
     radius, fx, fy = np.array(radius), np.array(fx), np.array(fy)
     thrust = N_BLADES * np.trapezoid(fx, radius)
     torque = N_BLADES * np.trapezoid(fy * radius, radius)
     q_dyn = 0.5 * RHO * math.pi * rotor["R"] ** 2 * speed ** 2
-    ctx.note(f"{rot.label} OLAF node forces (force integration)", spanwise, "found")
-    return {"cp": float(torque * rpm * 2.0 * math.pi / 60.0 / (q_dyn * speed)), "ct": float(thrust / q_dyn)}
+    ctx.note(what, spanwise, "found")
+    return {"cp": float(torque * rpm * 2.0 * math.pi / 60.0 / (q_dyn * speed)), "ct": float(thrust / q_dyn),
+            "v": float(speed), "rpm": float(rpm)}
 
 
 def mg_closure(ctx: Context, rot: Geometry, info, summary_rot):
@@ -2356,11 +2457,6 @@ def mg_closure(ctx: Context, rot: Geometry, info, summary_rot):
                 "loads" if e["provenance"] in ("from rotor loads", "from shaft loads") else None)
         if slot:
             groups.setdefault((e["klass"], label), {})[slot] = e
-    if rot.tag in ("iea22", "iea34"):
-        forced = mg_force_integrated(ctx, rot, info["rotor"])
-        olaf = next((k for k in groups if k[0] == "olaf"), None)
-        if forced and olaf:
-            groups[olaf]["forced"] = forced
     rows, closure = [], {}
     for (klass, label), slots in groups.items():
         if len(slots) < 2:
@@ -2411,8 +2507,11 @@ def mg_scaling_row(ctx: Context, rot: Geometry, info, summary_rot):
             scaling["mesh_factor"] = factor
     blade = None
     if blade_path.is_file():
-        ctx.note(f"{rot.label} blade table", blade_path, "found")
-        blade = read_blade_table(blade_path)
+        try:
+            blade = read_blade_table(blade_path)
+            ctx.note(f"{rot.label} blade table", blade_path, "found")
+        except (OSError, KeyError, ValueError) as error:
+            ctx.note(f"{rot.label} blade table", blade_path, "missing", f"unreadable or incomplete: {error!r}")
     else:
         ctx.note(f"{rot.label} blade table", blade_path, "missing")
     cells = {"r075": "n/a", "r090": "n/a"}
@@ -2492,19 +2591,27 @@ def multigeom_analyses(ctx: Context, per_rot, summary):
     ctx.table("multigeom_closure",
               "Closure of the references: for each code at the CFD operating point, the coefficient it reports, the one re-derived from its "
               "own rotor (OpenFAST) or shaft (ElastoDyn) loads over 0.5 rho pi R^2 V^n, and the one integrated from the OLAF blade-node "
-              "forces (twist and pitch from the blade table, no precone or tilt); gaps in percent. For the 3.4 and 22 MW rotors the "
-              "force-integrated value is a check and does not enter the reference intervals of the rotor-level and references tables (for the 15 MW rotor "
-              "it does, as before); n/a = the inputs are not available",
+              "forces (twist and pitch from the blade table, no precone or tilt); gaps in percent; the three values are the "
+              "provenance set of the OLAF interval on every rotor; n/a = the inputs are not available",
               ("turbine", "code", "quantity", "reported", "from loads", "force-integrated", "loads vs reported [%]",
                "force-integrated vs reported [%]", "force-integrated vs loads [%]"), closure_rows)
     ctx.table("multigeom_scaling",
               "Scaling of the excess over the three rotors (descriptive, n = 3: three rotors do not support a fitted trend): tip-speed ratio, "
               "geometric solidity N integral(c dr)/(pi R^2), chord in cells (h = dt Omega R/0.95 of the ALM ring case) and epsilon/c at "
               "r/R 0.75 and 0.9 with epsilon = max(2 m_f h, c/4), next to the C_P of the ALM with ring sampling, the ALM with point "
-              "sampling and the ASM over the top of the OLAF interval (rotor-level table of §3.7.2)",
+              "sampling and the ASM over the top of the OLAF interval (rotor-level results of §3.7)",
               ("turbine", "TSR", "solidity", "h [m]", "chord at r/R 0.75 [cells]", "chord at r/R 0.9 [cells]",
                "epsilon/c at r/R 0.75", "epsilon/c at r/R 0.9", "ALM ring: C_P over OLAF top [%]",
                "ALM point: C_P over OLAF top [%]", "ASM: C_P over OLAF top [%]"), scaling_rows)
+
+
+def window_error_bar(value, interval):
+    """Lower and upper half-lengths of the window-sensitivity error bar around ``value``, never negative.
+
+    ``interval`` is the span of the window means and the Aitken asymptote; the production mean lies inside it, but a
+    rounding difference or a value taken from another reader must not give matplotlib a negative ``yerr``.
+    """
+    return max(value - interval[0], 0.0), max(interval[1] - value, 0.0)
 
 
 def multigeom_figures(ctx: Context, series, intervals_by_rot, summary):
@@ -2562,8 +2669,8 @@ def multigeom_figures(ctx: Context, series, intervals_by_rot, summary):
                     interval = case.get("window", {}).get(qty, {}).get("interval")
                     label_y = max(case[qty], interval[1]) if interval else case[qty]
                     if interval:                              # window sensitivity and Aitken asymptote (Table 3.14)
-                        ax.errorbar(pos, case[qty], yerr=[[case[qty] - interval[0]], [interval[1] - case[qty]]], color="black",
-                                    capsize=3, lw=1.0, zorder=5)
+                        low, high = window_error_bar(case[qty], interval)
+                        ax.errorbar(pos, case[qty], yerr=[[low], [high]], color="black", capsize=3, lw=1.0, zorder=5)
                         top = max(top, interval[1])
                     ax.text(pos, label_y, f"{case[qty]:.3f}", ha="center", va="bottom", fontsize=7, zorder=4)
                 else:

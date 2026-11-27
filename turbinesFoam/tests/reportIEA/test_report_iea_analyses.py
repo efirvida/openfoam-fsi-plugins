@@ -293,9 +293,10 @@ def test_closure_integrates_the_olaf_node_forces_of_the_3_4_and_22_mw_rotors(tmp
         assert float(rows[(label, "OLAF (free vortex wake)", "C_T")]["force-integrated"]) == pytest.approx(ct, abs=6e-5)
         reported = float(row["reported"])
         assert row["force-integrated vs reported [%]"] == f"{pct(float(row['force-integrated']), reported):+.2f}"
-    # the integrated value is a closure check: it does not enter the reference interval of Table 3.12
+    # the integrated value enters the OLAF interval, as on the 15 MW rotor (the same provenance set on all rotors)
     interval = summary_of(out)["multigeom"]["iea22"]["references"]["olaf"]["cp"]
-    assert interval["lo"] == REF22["olaf"][2] and interval["hi"] == REF22["olaf"][0]
+    assert interval["lo"] == pytest.approx(min(REF22["olaf"][2], REF22["olaf"][0], expected["iea22"][0]), abs=6e-5)
+    assert interval["hi"] == pytest.approx(max(REF22["olaf"][2], REF22["olaf"][0], expected["iea22"][0]), abs=6e-5)
 
 
 # ------------------------------------------------------------------------------------------ I4

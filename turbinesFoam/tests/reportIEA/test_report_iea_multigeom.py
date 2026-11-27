@@ -336,8 +336,9 @@ def test_cases_table_names_each_directory_and_the_body_table_does_not(mg):
     rows = table(mg["out"], "multigeom_cases")
     dirs = {(r["turbine"], r["model"], r["sampling"]): r["run directory"] for r in rows}
     assert dirs[("IEA 15 MW", "ALM", "point")] == "20rev-alm-point-v14"
-    assert dirs[("IEA 15 MW", "ASM", "ring")] == "20rev-asm-v14"
-    assert dirs[("IEA 3.4 MW", "ASM", "point")] == "20rev-asm-point"
+    assert dirs[("IEA 15 MW", "ASM", "any")] == "20rev-asm-v14, 20rev-asm-point-v14"
+    assert dirs[("IEA 3.4 MW", "ASM", "any")] == "20rev-asm-ring, 20rev-asm-point"      # one row for the one ASM run
+    assert ("IEA 3.4 MW", "ASM", "point") not in dirs
     body = (mg["out"] / "multigeom_rotor.md").read_text()
     assert "20rev-" not in body
 
