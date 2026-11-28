@@ -145,10 +145,17 @@ class GeometryError(ValueError):
     """Raised when the blade geometry source is not the expected format."""
 
 
-def read_blade_table(path: Path | str | None = None) -> list[dict[str, float]]:
+#: Number of blade stations of the IEA 15-240-RWT AeroDyn table (other
+#: turbines that reuse these readers, e.g. ``iea22mw``, pass their own count).
+N_STATIONS = 50
+
+
+def read_blade_table(
+    path: Path | str | None = None, n_stations: int = N_STATIONS
+) -> list[dict[str, float]]:
     """Parse the AeroDyn15 blade table into per-station dictionaries.
 
-    50 numeric rows are expected; the header block and the unit line have fewer
+    ``n_stations`` numeric rows are expected (50 for the IEA 15-240-RWT); the header block and the unit line have fewer
     than seven numeric tokens and are skipped.
     """
     source = Path(path) if path is not None else DEFAULT_BLADE_FILE
@@ -174,9 +181,9 @@ def read_blade_table(path: Path | str | None = None) -> list[dict[str, float]]:
                 "af_id": values[6],
             }
         )
-    if len(rows) != 50:
+    if len(rows) != n_stations:
         raise GeometryError(
-            f"{source}: expected 50 blade stations, found {len(rows)}"
+            f"{source}: expected {n_stations} blade stations, found {len(rows)}"
         )
     if any(b["span"] <= a["span"] for a, b in zip(rows, rows[1:])):
         raise GeometryError(f"{source}: blade span must be strictly increasing")
@@ -254,7 +261,9 @@ def build_rows(
     return rows
 
 
-def read_geometry(path: Path | str | None = None) -> list[dict[str, float]]:
+def read_geometry(
+    path: Path | str | None = None, n_stations: int = N_STATIONS
+) -> list[dict[str, float]]:
     """Read the committed geometry CSV into per-station dictionaries."""
     source = Path(path) if path is not None else BLADE_CSV
     rows: list[dict[str, float]] = []
@@ -264,8 +273,10 @@ def read_geometry(path: Path | str | None = None) -> list[dict[str, float]]:
         )
         for record in reader:
             rows.append({key: float(record[key]) for key in COLUMNS})
-    if len(rows) != 50:
-        raise GeometryError(f"{source}: expected 50 rows, found {len(rows)}")
+    if len(rows) != n_stations:
+        raise GeometryError(
+            f"{source}: expected {n_stations} rows, found {len(rows)}"
+        )
     return rows
 
 
@@ -278,20 +289,28 @@ def element_rows(
 
     The radius is the along-blade radius (``HubRad + span``); the case should
     apply ``coneAngle`` 4 deg so the ALM projects it onto the rotor plane.
-    ``axialDistance`` is the prebend (``-BlCrvAC``), ``azimuth`` the sweep and
+    ``axialDistance`` is the prebend (``+BlCrvAC``), ``azimuth`` the sweep and
     ``curveAngle`` the AeroDyn ``BlCrvAng`` section tilt (the 7th column is
     additive: a 6-column table keeps the legacy zero curve angle).
+
+    The rotor axis is the DOWNWIND axis (S7: the rotor turns clockwise seen
+    from upwind, right-handed about the downwind axis), so ``+axis`` is
+    downwind and ``azimuth``/``curveAngle`` (rotations about the axis and about
+    the tangential ``axis ^ vertical``, both along the rotation) take the sign
+    opposite to the committed CSV columns ``axial_distance_m``, ``azimuth_deg``
+    and ``curve_angle_deg``, which keep the legacy upwind-axis convention
+    (``-BlCrvAC``, ``+asin(BlSwpAC/r)``): +BlSwpAC is opposite to the rotation.
     """
     rows = read_geometry(path)
     return [
         [
-            row["axial_distance_m"],
+            -row["axial_distance_m"],
             row["radius_m"],
-            row["azimuth_deg"],
+            -row["azimuth_deg"],
             row["chord_m"],
             row["chord_mount"],
             -(row["twist_deg"] + collective_pitch_deg),
-            row["curve_angle_deg"],
+            -row["curve_angle_deg"],
         ]
         for row in rows
     ]

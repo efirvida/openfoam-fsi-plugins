@@ -1,0 +1,5 @@
+group,cases,power,thrust,c_n r/R 0.30,c_n r/R 0.47,c_n r/R 0.63,c_n r/R 0.80,c_n r/R 0.95,drift flag raised,max C_P spread per revolution [%]
+S+H 5-7 (attached),6,6/6,6/6,1/6,6/6,4/6,6/6,6/6,0/6,0.13
+S+H 8-10 (transitional),6,3/6,4/6,0/6,0/6,4/6,6/6,6/6,0/6,0.01
+S+H 5-10,12,9/12,10/12,1/12,6/12,8/12,12/12,12/12,0/12,0.13
+S 13-25 (stalled),4,0/4,0/4,0/4,1/4,1/4,3/4,3/4,0/4,0.01

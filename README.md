@@ -156,6 +156,7 @@ Each plugin can also be built on its own; see its README.
 | The adapter fork and its divergence | [`precice-openfoam-adapter/README.md`](precice-openfoam-adapter/README.md), [`docs/`](precice-openfoam-adapter/docs/) |
 | The turbine models and their fork extensions | [`turbinesFoam/README.md`](turbinesFoam/README.md) |
 | NREL Phase VI validation package | [`turbinesFoam/validation/phaseVI/README.md`](turbinesFoam/validation/phaseVI/README.md) |
+| Literature behind every implemented model (keys, DOIs, equation numbers) | [`REFERENCES.md`](REFERENCES.md) |
 | Change history and provenance | [`CHANGELOG.md`](CHANGELOG.md) |
 | Build environment gotchas, layout and contributor conventions | [`AGENTS.md`](AGENTS.md) |
 
@@ -166,6 +167,11 @@ uniform-inflow validation package for the NREL/NASA-Ames Phase VI rotor with the
 (ALM) and actuator-surface (ASM) models: a YAML single source of truth renders the case at
 D/32, D/48 or D/64 with per-speed measured TSR kinematics, committed experimental anchors and
 per-directory provenance. Its staged run plan is part of the package.
+
+Its definition of record is **Model Definition v1.4** (v1.3 plus the Trigaux et al. 2024 near-tip
+virtual-camber correction, adopted 2026-11-11; v1.3 and v1.2 are frozen and reproducible). Its tip
+error at S U7 goes from +26.2 to +7.9 %, at a 2-3 % power cost; stall is an extrapolation and is
+documented as a limitation. See `odd/tasks/validation-model-definition-v1-4-record.md`.
 
 ## Status
 

@@ -39,7 +39,7 @@ Description
     - the body-frame transform (optional \c bodyOrigin and \c bodyAxis entries,
       completed deterministically) and the body-frame node geometry
     - the local cell size (findCell + reduce(minOp) sentinel)
-    - the paper's smoothed four-point cosine kernel (Eq. 8, support |r| <= 2.5)
+    - the [YangSotiropoulos2018]'s smoothed four-point cosine kernel (Eq. 8, support |r| <= 2.5)
       and the kernel-smoothed velocity interpolation (Eq. 7)
     - the Eq. 18 distribution helper: candidate list optional, \c nullptr means
       "all local cells" (the original nacelle behavior, byte-for-byte)
@@ -49,6 +49,13 @@ Description
     lists (\c nacelleSurfaceSampler is the static-frame, direct-forcing/friction
     consumer; the blade surface sampler is the rotating-frame, BEM-distribution
     consumer). This class never calls a force model.
+
+    Reference: [YangSotiropoulos2018] X. Yang, F. Sotiropoulos, "A new class of
+    actuator surface models for wind turbines", Wind Energy (2018),
+    doi:10.1002/we.2162, arXiv:1702.02108v4 (journal volume/pages not
+    verified); Eq. 7 velocity interpolation, Eq. 8 smoothed four-point cosine
+    kernel, Eq. 18 force distribution. Entry in the repository REFERENCES.md.
+
 
 SourceFiles
     surfaceSamplerBase.C
@@ -139,6 +146,9 @@ protected:
         //  displacement) appended every step, for the correctness checker
         word fsiDebugFile_;
 
+        //- Significant digits of the debug file (default 6, the stream default)
+        label fsiDebugPrecision_;
+
         //- Owning FSI registry fields; created only when the layer is active
         autoPtr<vectorIOField> fsiCoordFieldPtr_;
         autoPtr<vectorIOField> fsiForceFieldPtr_;
@@ -158,6 +168,47 @@ protected:
 
         //- True once the FSI geometry reference has been captured
         bool fsiGeometryInitialized_;
+
+        //- fem-shell exchange contract (fsi { contract femShell; }): the
+        //  preCICE vertices are the raw frame-f file vertices, the force is
+        //  written in the solid frame and the displacement is the solid's
+        //  R_s(theta)*u (see createFsiFields()). Default: the legacy
+        //  global-frame contract
+        bool fsiFemShell_;
+
+        //- femShell: unit rotation axis of the solid (fsi solidRotationAxis,
+        //  default +y of the blade frame f)
+        vector fsiSolidAxis_;
+
+        //- femShell: name of the blade whose elastic displacement this
+        //  surface copies (fsi deformationFrom); empty = own preCICE fields
+        word fsiDeformationFrom_;
+
+        //- femShell: registry displacement field of that blade (injected by
+        //  the turbine as fsi deformationFromField)
+        word fsiDeformationField_;
+
+        //- femShell: registry coordinate field of that blade (injected as
+        //  fsi deformationFromCoordField); its vertices must equal this
+        //  surface's raw vertices, checked at the first geometry update
+        word fsiDeformationCoordField_;
+        bool fsiDeformationChecked_;
+
+        //- femShell: static placement rotation R_b (raw vertex -> global at
+        //  zero rotor azimuth), captured with the FSI reference
+        tensor fsiPlacementRotation_;
+
+        //- Surface vertices after the owner's placement transform (global
+        //  frame, same order as the raw file). Empty for a sampler that
+        //  never places its surface (nacelle): surfacePoints() then falls
+        //  back to the raw file vertices
+        pointField placedPoints_;
+
+        //- Placement transform, raw file vertex -> global (static rotor
+        //  placement: construction frame, azimuth, tilt, yaw, pitch):
+        //      placed = placementRotation_ & raw + placementTranslation_
+        tensor placementRotation_;
+        vector placementTranslation_;
 
 
     // Protected Member Functions
@@ -190,6 +241,21 @@ protected:
 
         //- Refresh the body-frame positions/normals from the global lists
         void updateBodyFrame();
+
+        //- Set the placement transform raw vertex -> global and recompute
+        //  the placed vertex cloud (the FSI reference and the preCICE
+        //  coordinates are taken from it, S9)
+        void setPlacement(const tensor& R, const vector& t);
+
+        //- Compose a rigid rotation about a point into the placement
+        void rotatePlacement(const point& rotationPoint, const tensor& RM);
+
+        //- Compose a translation into the placement
+        void translatePlacement(const vector& translation);
+
+        //- Displacement field the geometry update reads: the own registry
+        //  field or, with deformationFrom, the donor blade's field
+        const List<vector>& fsiDisplacementSource() const;
 
         //- Create the optional FSI registry fields from the 'fsi' sub-dict;
         //  no-op when the sub-dict is absent (the coupling layer stays off)
@@ -237,8 +303,23 @@ public:
             //- Number of nodes (face centroids)
             inline label nNodes() const;
 
-            //- Surface mesh vertices in the global frame (the FSI point cloud)
+            //- Surface mesh vertices in the global frame (the FSI point
+            //  cloud): the placed vertices when the owner placed the
+            //  surface, otherwise the raw file vertices
             inline const pointField& surfacePoints() const;
+
+            //- Surface vertices exactly as read from the file (the owner's
+            //  input frame, e.g. the structural mesh frame)
+            inline const pointField& rawSurfacePoints() const;
+
+            //- Placement rotation, raw vertex -> global (identity if the
+            //  surface was never placed). Together with
+            //  placementTranslation() this is the transform the FSI
+            //  reference cloud was built with
+            inline const tensor& placementRotation() const;
+
+            //- Placement translation, raw vertex -> global
+            inline const vector& placementTranslation() const;
 
             //- Node positions in the body frame
             inline const List<point>& positions() const;
@@ -268,6 +349,9 @@ public:
 
             //- True once the FSI geometry reference has been captured
             inline bool fsiGeometryInitialized() const;
+
+            //- True for the fem-shell exchange contract
+            inline bool fsiFemShell() const;
 
             //- Current FSI surface vertices (valid after fsiUpdateGeometry())
             inline const List<point>& fsiCurrentPoints() const;

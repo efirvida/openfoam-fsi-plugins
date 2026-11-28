@@ -1,0 +1,104 @@
+Phase VI matrix physics check #1: label var-tip-pitch-dag-sorensen-total-neartip-m20chk-r20, 72 cases, 40 cells
+
+cell   models               alm vs asm  alm vs asm-mesh  verdict
+S5     alm,asm,asm-mesh     SAME        SAME             SAME
+S6     alm,asm,asm-mesh     SAME        SAME             SAME
+S7     alm,asm,asm-mesh     SAME        SAME             SAME
+S8     alm,asm,asm-mesh     SAME        SAME             SAME
+S9     alm,asm,asm-mesh     SAME        SAME             SAME
+S10    alm,asm,asm-mesh     SAME        SAME             SAME
+S13    alm,asm,asm-mesh     SAME        SAME             SAME
+S15    alm,asm,asm-mesh     SAME        SAME             SAME
+S20    alm,asm,asm-mesh     SAME        SAME             SAME
+S25    alm,asm,asm-mesh     SAME        SAME             SAME
+H5     alm,asm,asm-mesh     SAME        SAME             SAME
+H6     alm,asm,asm-mesh     SAME        SAME             SAME
+H7     alm,asm,asm-mesh     SAME        SAME             SAME
+H8     alm,asm,asm-mesh     SAME        SAME             SAME
+H9     alm,asm,asm-mesh     SAME        SAME             SAME
+H10    alm,asm,asm-mesh     SAME        SAME             SAME
+I5     alm                  -           -                SAME
+I6     alm                  -           -                SAME
+I7     alm                  -           -                SAME
+I8     alm                  -           -                SAME
+I9     alm                  -           -                SAME
+I10    alm                  -           -                SAME
+T5     alm                  -           -                SAME
+T6     alm                  -           -                SAME
+T7     alm                  -           -                SAME
+T8     alm                  -           -                SAME
+T9     alm                  -           -                SAME
+T10    alm                  -           -                SAME
+U5     alm                  -           -                SAME
+U6     alm                  -           -                SAME
+U7     alm                  -           -                SAME
+U8     alm                  -           -                SAME
+U9     alm                  -           -                SAME
+U10    alm                  -           -                SAME
+J5     alm                  -           -                SAME
+J6     alm                  -           -                SAME
+J7     alm                  -           -                SAME
+J8     alm                  -           -                SAME
+J9     alm                  -           -                SAME
+J10    alm                  -           -                SAME
+
+Cells: SAME 40, DIFF 0, INCOMPLETE 0; cases per model: alm 40, asm 16, asm-mesh 16
+
+Model-only entries (excluded from the comparison; asm family only, relative to alm):
+    asm run.json: model='asm'
+    asm run.json: n_chordwise=None
+    asm system/fvOptions: elementType actuatorSurfaceElement;
+    asm system/fvOptions: nChordwise 5;
+    asm-mesh run.json: model='asm-mesh'
+    asm-mesh run.json: n_chordwise=None
+    asm-mesh run.json: staged_stl_sha256='39dac6b5c13e828abd998ee6c0bc3532ca65667574c217bceb99705423615387'
+    asm-mesh system/fvOptions: elementType actuatorSurfaceElement;
+    asm-mesh system/fvOptions: nChordwise 5;
+    asm-mesh system/fvOptions: surfaceGeometry "constant/triSurface/phaseVI_blade.stl";
+
+Cell-specific values (alm case; the only values allowed to differ between cells):
+    cell    U [m/s]      TSR  pitch  endTime [s]
+    S5          5.0     7.55    3.0    16.740736
+    S6          6.0    6.299    3.0    16.721246
+    S7          7.0    5.407    3.0    16.696948
+    S8          8.0     4.74    3.0    16.665685
+    S9          9.0    4.219    3.0    16.643301
+    S10        10.0    3.797    3.0    16.643739
+    S13        13.0    2.921    3.0    16.642424
+    S15        15.0     2.53    3.0    16.652511
+    S20        20.0    1.896    3.0    16.665685
+    S25        25.0     1.52    3.0    16.630599
+    H5          5.0    7.549    3.0    16.742953
+    H6          6.0    6.299    3.0    16.721246
+    H7          7.0    5.408    3.0     16.69386
+    H8          8.0    4.739    3.0    16.669202
+    H9          9.0     4.22    3.0    16.639357
+    H10        10.0    3.798    3.0    16.639357
+    I5          5.0     7.55    0.0    16.740736
+    I6          6.0    6.299    0.0    16.721246
+    I7          7.0    5.407    0.0    16.696948
+    I8          8.0     4.74    0.0    16.665685
+    I9          9.0    4.219    0.0    16.643301
+    I10        10.0    3.797    0.0    16.643739
+    T5          5.0     7.55    2.0    16.740736
+    T6          6.0    6.299    2.0    16.721246
+    T7          7.0    5.407    2.0    16.696948
+    T8          8.0     4.74    2.0    16.665685
+    T9          9.0    4.219    2.0    16.643301
+    T10        10.0    3.797    2.0    16.643739
+    U5          5.0     7.55    4.0    16.740736
+    U6          6.0    6.299    4.0    16.721246
+    U7          7.0    5.407    4.0    16.696948
+    U8          8.0     4.74    4.0    16.665685
+    U9          9.0    4.219    4.0    16.643301
+    U10        10.0    3.797    4.0    16.643739
+    J5          5.0     7.55    6.0    16.740736
+    J6          6.0    6.299    6.0    16.721246
+    J7          7.0    5.407    6.0    16.696948
+    J8          8.0     4.74    6.0    16.665685
+    J9          9.0    4.219    6.0    16.643301
+    J10        10.0    3.797    6.0    16.643739
+
+Cross-cell check (only speed/TSR/pitch/sequence-specific values may differ; 20 revolutions): PASS
+
+RESULT: PASS

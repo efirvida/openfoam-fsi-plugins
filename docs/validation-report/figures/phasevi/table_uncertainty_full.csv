@@ -1,0 +1,17 @@
+seq,U [m/s],records,repetitions,repeatability method,P repeatability [%],T repeatability [%],P blockage bound [%],T blockage bound [%],blockage method,P window [%],T window [%],P combined [%],T combined [%]
+S,5,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.63,0.04,7.74,4.627,BEM-estimated blockage sensitivity,0.037,0.022,7.766,4.627
+S,6,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.254,0.077,6.531,3.955,BEM-estimated blockage sensitivity,0.02,0.012,6.536,3.956
+S,7,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.364,0.168,4.19,2.429,BEM-estimated blockage sensitivity,0.007,0.003,4.206,2.435
+S,8,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.387,0.192,3.566,1.675,BEM-estimated blockage sensitivity,0.001,0.001,3.587,1.686
+S,9,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.017,0.011,2.734,1.258,BEM-estimated blockage sensitivity,0.0,0.0,2.734,1.258
+S,10,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.148,0.025,1.187,0.017,BEM-estimated blockage sensitivity,0.0,0.0,1.196,0.03
+S,13,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.722,0.319,4.532,0.827,BEM-estimated blockage sensitivity,0.0,0.0,4.589,0.886
+S,15,2,"0,1","file-to-file (n=2 files, sample standard deviation)",3.21,2.999,10.911,1.82,BEM-estimated blockage sensitivity,0.0,0.0,11.373,3.508
+S,20,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.386,1.509,9.223,3.733,BEM-estimated blockage sensitivity,0.001,0.0,9.231,4.027
+S,25,1,1,"in-file SEM (per-revolution means, autocorrelation effective sample size)",0.296,0.318,8.105,4.807,BEM-estimated blockage sensitivity,0.0,0.0,8.11,4.817
+H,5,4,"0,1,0,1","file-to-file (n=4 files, sample standard deviation)",1.202,1.204,7.739,4.627,BEM-estimated blockage sensitivity,0.037,0.022,7.832,4.781
+H,6,2,"0,1","file-to-file (n=2 files, sample standard deviation)",1.378,0.658,6.531,3.955,BEM-estimated blockage sensitivity,0.02,0.012,6.675,4.01
+H,7,4,"0,1,0,1","file-to-file (n=4 files, sample standard deviation)",1.629,0.792,4.193,2.431,BEM-estimated blockage sensitivity,0.006,0.003,4.499,2.557
+H,8,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.135,0.115,3.564,1.676,BEM-estimated blockage sensitivity,0.002,0.001,3.566,1.68
+H,9,2,"0,1","file-to-file (n=2 files, sample standard deviation)",0.191,0.172,2.738,1.26,BEM-estimated blockage sensitivity,0.0,0.0,2.745,1.272
+H,10,4,"0,1,0,1","file-to-file (n=4 files, sample standard deviation)",2.227,0.788,1.195,0.019,BEM-estimated blockage sensitivity,0.0,0.0,2.527,0.788

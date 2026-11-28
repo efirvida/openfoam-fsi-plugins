@@ -1,0 +1,23 @@
+{
+  "component": "iea22mw_blade",
+  "format_version": 1,
+  "generator": "turbinesFoam/validation/iea22mw/tools/make_blade_stl.py (structured loft)",
+  "input_sha256": "b744908dbde4bf057b435e7386fc26420bcb86e03c864672b9be34450be5b55f",
+  "inputs": {
+    "airfoil_position": "validation/iea22mw/geometry/airfoil_position.csv",
+    "airfoils": "validation/iea22mw/geometry/airfoils/*.csv (WindIO IEA-22-280-RWT.yaml, windio_airfoils.py export)",
+    "blade_csv": "validation/iea22mw/data/iea22mw_blade.csv",
+    "collective_pitch_deg": 4.127462,
+    "n_chordwise_per_side": 51,
+    "sections_per_segment": 10
+  },
+  "n_sections": 581,
+  "n_triangles": 117362,
+  "note": "Blade surface for the ASM-mesh twin (surfaceGeometry). Case frame as the IEA-15 STL: section plane z = radius (root at HubRad, tip at HubRad + span), pivot at (swp_ac, crv_ac), chord LE -> TE along +x rotated by twist + collective pitch (= -pitch of the elementData rows), suction side +y, flat root and tip caps. BlCrvAng is not applied (as IEA-15). Run at another collective pitch: regenerate.",
+  "span_extent_m": [
+    4.2,
+    142.0
+  ],
+  "stl_sha256": "34f44d5167d40be1e67de74f42321799e0eef76cd71c4f5c91f2dfa1dbcef331",
+  "units": "m"
+}

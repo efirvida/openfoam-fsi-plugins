@@ -47,10 +47,24 @@ kinematics:
       tsr: 7.549
       rotor_speed_rpm: 71.674
       row: h0500000
+    # 6 and 8 m/s: archive-derived rows (data/experiment/uae6-archive), H attached-flow series.
+    6:
+      tsr: 6.299
+      rotor_speed_rpm: 71.765
+      row: h0600000
     7:
       tsr: 5.408
       rotor_speed_rpm: 71.878
       row: h0700000
+    8:
+      tsr: 4.739
+      rotor_speed_rpm: 71.995
+      row: h0800000
+    # 9 m/s: archive row h0900000 (rpm 72.11541, TSR 4.219839), H attached-flow series (extension T9).
+    9:
+      tsr: 4.220
+      rotor_speed_rpm: 72.115
+      row: h0900000
     10:
       tsr: 3.798
       rotor_speed_rpm: 72.107
@@ -180,6 +194,14 @@ domain_squat_D:
   x: [-5.0, 10.0]
   y: [-3.0, 3.0]
   z_offset: [-3.0, 3.0]
+
+# NASA-Ames 24.4 m x 36.6 m test section. Selected with `--domain tunnel`.
+# Physical extents in metres (y from the rotor axis, z from the floor; the hub
+# is at turbine.hub_height); x as `domain_D`. The walls are slip
+# (symmetryPlane): no tunnel wall boundary layer, so blockage is an upper bound.
+domain_tunnel:
+  y_m: [-18.3, 18.3]
+  z_m: [0.0, 24.4]
 
 # Block breaks shared by every resolution (x/y absolute D, z hub offset in D).
 # Cells and grading are per resolution; the hub-adjacent cell is the finest

@@ -148,6 +148,17 @@ for exact channel definitions and the zero-difference S7/H7 enrichment check.
 `compareInflowAngle.py` still compares a force-direction proxy, **not probes**;
 probe-angle interpretation for T13 remains separate from this extraction.
 
+## Chordwise pressure distributions (`chordwise_cp.csv`)
+
+Per-tap record-mean Cp and its standard deviation at the five primary stations
+(r/R 0.30/0.47/0.63/0.80/0.95, 22 taps each; the ten 2-tap secondary stations are
+excluded). 13 750 rows = 125 test points (sequences I, T, H, S, U, J, 0 deg yaw,
+one canonical file per speed, the same files as `yaw-pitch/pitch_spanwise.csv`) x
+110 taps. Columns: `file_name, sequence, wind_speed_m_s, r_over_R, tap_id,
+surface (upper|lower|leading|trailing), x_over_c, cp_mean, cp_std, qnorm_pa`.
+Reproduce with `python3 scripts/extractChordwiseCp.py --check-cn 12`; details and
+the integral check in [PROVENANCE.md](PROVENANCE.md#chordwise-cp-table-chordwise_cpcsv).
+
 ## Which sequence should the ALM validation use?
 
 The committed case is an upwind, rigid rotor, 0° cone, 3° tip pitch, rotating at

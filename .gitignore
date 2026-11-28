@@ -30,3 +30,4 @@ refs/
 # Slurm output logs
 slurm-*.out
 **/slurm-*.out
+.tools/

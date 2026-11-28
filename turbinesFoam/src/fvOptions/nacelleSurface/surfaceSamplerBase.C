@@ -92,6 +92,54 @@ void Foam::fv::surfaceSamplerBase::createBodyFrame
 }
 
 
+void Foam::fv::surfaceSamplerBase::setPlacement
+(
+    const tensor& R,
+    const vector& t
+)
+{
+    placementRotation_ = R;
+    placementTranslation_ = t;
+
+    const pointField& raw = surface_->points();
+
+    placedPoints_.setSize(raw.size());
+
+    forAll(raw, i)
+    {
+        placedPoints_[i] = (R & raw[i]) + t;
+    }
+}
+
+
+void Foam::fv::surfaceSamplerBase::rotatePlacement
+(
+    const point& rotationPoint,
+    const tensor& RM
+)
+{
+    placementRotation_ = RM & placementRotation_;
+    placementTranslation_ =
+        rotationPoint + (RM & (placementTranslation_ - rotationPoint));
+
+    forAll(placedPoints_, i)
+    {
+        placedPoints_[i] = rotationPoint + (RM & (placedPoints_[i] - rotationPoint));
+    }
+}
+
+
+void Foam::fv::surfaceSamplerBase::translatePlacement(const vector& translation)
+{
+    placementTranslation_ += translation;
+
+    forAll(placedPoints_, i)
+    {
+        placedPoints_[i] += translation;
+    }
+}
+
+
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
 Foam::fv::surfaceSamplerBase::surfaceSamplerBase
@@ -118,6 +166,7 @@ Foam::fv::surfaceSamplerBase::surfaceSamplerBase
     fsiDispFieldName_(word::null),
     fsiCoordFileName_(fileName::null),
     fsiDebugFile_(word::null),
+    fsiDebugPrecision_(6),
     fsiCoordFieldPtr_(),
     fsiForceFieldPtr_(),
     fsiDispFieldPtr_(),
@@ -126,7 +175,17 @@ Foam::fv::surfaceSamplerBase::surfaceSamplerBase
     fsiRotationPoint_(vector::zero),
     fsiRotationAxis_(vector(0, 0, 1)),
     fsiTotalAngle_(0.0),
-    fsiGeometryInitialized_(false)
+    fsiGeometryInitialized_(false),
+    fsiFemShell_(false),
+    fsiSolidAxis_(vector(0, 1, 0)),
+    fsiDeformationFrom_(word::null),
+    fsiDeformationField_(word::null),
+    fsiDeformationCoordField_(word::null),
+    fsiDeformationChecked_(false),
+    fsiPlacementRotation_(tensor::I),
+    placedPoints_(),
+    placementRotation_(tensor::I),
+    placementTranslation_(vector::zero)
 {
     if (!dict.found(geometryKey))
     {
@@ -227,10 +286,82 @@ void Foam::fv::surfaceSamplerBase::createFsiFields(const dictionary& dict)
         fsiDict.getOrDefault<fileName>("coordinateFile", fileName::null);
     fsiDebugFile_ =
         fsiDict.getOrDefault<word>("debugFile", word::null);
+    fsiDebugPrecision_ =
+        fsiDict.getOrDefault<label>("debugPrecision", 6);
+
+    // Exchange contract: legacy (global-frame cloud/force/displacement, the
+    // default) or the fem-shell contract (S12)
+    {
+        const word contract = fsiDict.getOrDefault<word>("contract", "legacy");
+
+        if (contract == "femShell")
+        {
+            fsiFemShell_ = true;
+        }
+        else if (contract != "legacy")
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "Unknown fsi contract '" << contract << "'" << nl
+                << "Valid contracts: legacy, femShell (default legacy)" << nl
+                << exit(FatalIOError);
+        }
+    }
+
+    if (fsiFemShell_)
+    {
+        fsiSolidAxis_ =
+            fsiDict.getOrDefault<vector>("solidRotationAxis", vector(0, 1, 0));
+
+        if (mag(fsiSolidAxis_) < SMALL)
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "fsi solidRotationAxis must be non-zero" << nl
+                << exit(FatalIOError);
+        }
+
+        fsiSolidAxis_ /= mag(fsiSolidAxis_);
+    }
+
+    fsiDeformationFrom_ =
+        fsiDict.getOrDefault<word>("deformationFrom", word::null);
+
+    if (!fsiDeformationFrom_.empty())
+    {
+        if (!fsiFemShell_)
+        {
+            FatalIOErrorInFunction(fsiDict)
+                << "fsi deformationFrom requires 'contract femShell'" << nl
+                << exit(FatalIOError);
+        }
+
+        // The turbine injects the donor's displacement field name; a bare
+        // sampler falls back to the default registry name
+        fsiDeformationField_ =
+            fsiDict.getOrDefault<word>
+            (
+                "deformationFromField",
+                "surfaceDisplacement"
+            );
+
+        fsiDeformationCoordField_ =
+            fsiDict.getOrDefault<word>
+            (
+                "deformationFromCoordField",
+                "surfaceCoords"
+            );
+
+        // This surface owns no preCICE fields: it copies the donor's elastic
+        // displacement (S10); geometry and element updates still run
+        Info<< "Surface sampler: FSI deformation copied from "
+            << fsiDeformationFrom_ << " (registry field "
+            << fsiDeformationField_ << ")" << endl;
+
+        return;
+    }
 
     const Time& runTime = mesh_.time();
 
-    const label nPts = surfacePoints().size();
+    const label nPts = surface_->points().size();
 
     // Surface vertices (global frame): the preCICE point cloud. In-memory
     // only (NO_READ/NO_WRITE); the adapter binds to it by name in the registry
@@ -270,6 +401,10 @@ void Foam::fv::surfaceSamplerBase::createFsiFields(const dictionary& dict)
         )
     );
 
+    // femShell test hook: a start-time file "<fsiDispFieldName_>" (the
+    // solid-frame displacement d_i, one vector per vertex) is read when
+    // present, so the contract can be exercised without preCICE. The legacy
+    // contract never reads it (bitwise unchanged)
     fsiDispFieldPtr_.reset
     (
         new vectorIOField
@@ -279,12 +414,23 @@ void Foam::fv::surfaceSamplerBase::createFsiFields(const dictionary& dict)
                 fsiDispFieldName_,
                 runTime.timeName(),
                 runTime,
-                IOobject::NO_READ,
+                fsiFemShell_
+              ? IOobject::READ_IF_PRESENT
+              : IOobject::NO_READ,
                 IOobject::NO_WRITE
             ),
             zeroVecs
         )
     );
+
+    if (fsiDispFieldPtr_->size() != nPts)
+    {
+        FatalErrorInFunction
+            << "FSI displacement field \"" << fsiDispFieldName_
+            << "\" read from the start time has " << fsiDispFieldPtr_->size()
+            << " entries but the surface has " << nPts << " vertices" << nl
+            << exit(FatalError);
+    }
 
     Info<< "Surface sampler: FSI coupling active (" << nPts << " vertices)"
         << nl
@@ -296,13 +442,16 @@ void Foam::fv::surfaceSamplerBase::createFsiFields(const dictionary& dict)
 
 void Foam::fv::surfaceSamplerBase::writeCoordinateField()
 {
-    if (!fsiActive_)
+    // A surface that copies another blade's deformation owns no cloud
+    if (!fsiActive_ || !fsiCoordFieldPtr_.valid())
     {
         return;
     }
 
-    // Assign the current surface vertices (global frame) to the registry field
-    *fsiCoordFieldPtr_ = surfacePoints();
+    // Assign the current surface vertices (global frame) to the registry
+    // field; the fem-shell contract registers the raw frame-f file vertices
+    // (the structural mesh coordinates at theta = 0)
+    *fsiCoordFieldPtr_ = fsiFemShell_ ? rawSurfacePoints() : surfacePoints();
 }
 
 
@@ -311,7 +460,8 @@ void Foam::fv::surfaceSamplerBase::writeForceField
     const List<vector>& faceForces
 )
 {
-    if (!fsiActive_)
+    // A surface that copies another blade's deformation exports no force
+    if (!fsiActive_ || !fsiForceFieldPtr_.valid())
     {
         return;
     }
@@ -343,7 +493,24 @@ void Foam::fv::surfaceSamplerBase::writeForceField
         }
     }
 
-    // Registry the global-frame force per vertex for the preCICE adapter
+    if (fsiFemShell_)
+    {
+        // fem-shell contract: the solid receives the inertial force in its
+        // frame-f axes at theta = 0 and applies R^T(theta) itself, so the
+        // written force is R_s(th) (Q(th) R_b)^T F_G
+        const scalar th = fsiTotalAngle_;
+        const tensor Q = rotationTensor(fsiRotationAxis_, th);
+        const tensor Rs = rotationTensor(fsiSolidAxis_, th);
+        const tensor M = Rs & (Q & fsiPlacementRotation_).T();
+
+        forAll(vertexForces, i)
+        {
+            vertexForces[i] = M & vertexForces[i];
+        }
+    }
+
+    // Registry the per-vertex force for the preCICE adapter (global frame
+    // for the legacy contract)
     *fsiForceFieldPtr_ = vertexForces;
 
     // Optional correctness trace
@@ -353,7 +520,12 @@ void Foam::fv::surfaceSamplerBase::writeForceField
 
 void Foam::fv::surfaceSamplerBase::writeFsiDebug()
 {
-    if (fsiDebugFile_.empty() || !Pstream::master())
+    if
+    (
+        fsiDebugFile_.empty()
+     || !Pstream::master()
+     || !fsiForceFieldPtr_.valid()
+    )
     {
         return;
     }
@@ -364,6 +536,8 @@ void Foam::fv::surfaceSamplerBase::writeFsiDebug()
     {
         return;
     }
+
+    os.precision(fsiDebugPrecision_);
 
     const vectorIOField& F = *fsiForceFieldPtr_;
     const vectorIOField& u = *fsiDispFieldPtr_;
@@ -415,10 +589,16 @@ void Foam::fv::surfaceSamplerBase::initializeFsiGeometry()
         return;
     }
 
-    // The reference is the post-setup configuration: the imported vertices
-    // and face centroids after the static azimuth/tilt/yaw transforms
+    // The reference is the post-setup configuration: the placed vertices
+    // (surfacePoints(): the owner's placement and the static azimuth/tilt/
+    // yaw/pitch transforms, the same ones the face centroids went through)
+    // and the face centroids
     fsiReferencePoints_ = surfacePoints();
     fsiReferenceCentroids_ = positions_;
+
+    // femShell: the static placement R_b (raw vertex -> global at zero rotor
+    // azimuth); the vertices rotate rigidly about the rotor axis afterwards
+    fsiPlacementRotation_ = placementRotation_;
 
     fsiRotationPoint_ = vector::zero;
     fsiRotationAxis_ = vector(0, 0, 1);
@@ -431,17 +611,21 @@ void Foam::fv::surfaceSamplerBase::initializeFsiGeometry()
 
     // Optionally write the reference cloud to a plain file, so an external
     // structural participant can register the same vertices
-    if (!fsiCoordFileName_.empty())
+    if (!fsiCoordFileName_.empty() && fsiCoordFieldPtr_.valid())
     {
+        // The fem-shell contract shares the raw frame-f vertices
+        const pointField& cloud =
+            fsiFemShell_ ? rawSurfacePoints() : surfacePoints();
+
         OFstream os(fsiCoordFileName_);
-        os << "# FSI reference vertices (" << fsiReferencePoints_.size()
+        os << "# FSI reference vertices (" << cloud.size()
            << ")" << nl;
 
-        forAll(fsiReferencePoints_, i)
+        forAll(cloud, i)
         {
-            os << fsiReferencePoints_[i].x() << ' '
-               << fsiReferencePoints_[i].y() << ' '
-               << fsiReferencePoints_[i].z() << nl;
+            os << cloud[i].x() << ' '
+               << cloud[i].y() << ' '
+               << cloud[i].z() << nl;
         }
 
         Info<< "Surface sampler: wrote the FSI reference cloud to "
@@ -466,6 +650,27 @@ void Foam::fv::surfaceSamplerBase::accumulateFsiRotation
 }
 
 
+const Foam::List<Foam::vector>&
+Foam::fv::surfaceSamplerBase::fsiDisplacementSource() const
+{
+    if (fsiDeformationFrom_.empty())
+    {
+        return *fsiDispFieldPtr_;
+    }
+
+    if (!mesh_.time().foundObject<vectorIOField>(fsiDeformationField_))
+    {
+        FatalErrorInFunction
+            << "fsi deformationFrom " << fsiDeformationFrom_
+            << ": the displacement field \"" << fsiDeformationField_
+            << "\" of that blade is not registered" << nl
+            << exit(FatalError);
+    }
+
+    return mesh_.time().lookupObject<vectorIOField>(fsiDeformationField_);
+}
+
+
 void Foam::fv::surfaceSamplerBase::fsiUpdateGeometry()
 {
     if (!fsiActive_ || !fsiGeometryInitialized_)
@@ -473,12 +678,57 @@ void Foam::fv::surfaceSamplerBase::fsiUpdateGeometry()
         return;
     }
 
-    const vectorIOField& u = *fsiDispFieldPtr_;
+    const List<vector>& u = fsiDisplacementSource();
+
+    // A copied displacement only makes sense on the very same vertices: the
+    // donor's registered cloud (raw frame-f vertices) must equal this one
+    if (!fsiDeformationFrom_.empty() && !fsiDeformationChecked_)
+    {
+        if (!mesh_.time().foundObject<vectorIOField>(fsiDeformationCoordField_))
+        {
+            FatalErrorInFunction
+                << "fsi deformationFrom " << fsiDeformationFrom_
+                << ": the coordinate field \"" << fsiDeformationCoordField_
+                << "\" of that blade is not registered" << nl
+                << exit(FatalError);
+        }
+
+        const vectorIOField& donor =
+            mesh_.time().lookupObject<vectorIOField>(fsiDeformationCoordField_);
+        const pointField& own = rawSurfacePoints();
+
+        scalar maxDiff = 0;
+
+        if (donor.size() == own.size())
+        {
+            forAll(own, i)
+            {
+                maxDiff = max(maxDiff, mag(donor[i] - own[i]));
+            }
+        }
+
+        if (donor.size() != own.size() || maxDiff > 1e-6)
+        {
+            FatalErrorInFunction
+                << "fsi deformationFrom " << fsiDeformationFrom_
+                << ": the surface vertex coordinates differ from those of "
+                << "the target blade's surface (frame f): " << own.size()
+                << " vs " << donor.size() << " vertices, max difference "
+                << maxDiff << " m" << nl
+                << "The displacement can only be copied between blades that "
+                << "read the same surface file" << nl
+                << exit(FatalError);
+        }
+
+        fsiDeformationChecked_ = true;
+    }
 
     if (u.size() != fsiReferencePoints_.size())
     {
         FatalErrorInFunction
-            << "FSI displacement field \"" << fsiDispFieldName_ << "\" has "
+            << "FSI displacement field \""
+            << (fsiDeformationFrom_.empty() ? fsiDispFieldName_ : fsiDeformationField_)
+            << "\" has "
             << u.size() << " entries but the surface has "
             << fsiReferencePoints_.size() << " vertices" << nl
             << exit(FatalError);
@@ -486,14 +736,40 @@ void Foam::fv::surfaceSamplerBase::fsiUpdateGeometry()
 
     const tensor R = rotationTensor(fsiRotationAxis_, fsiTotalAngle_);
 
-    // current = rotationPoint + R & (reference + u_fsi - rotationPoint)
     pointField curVerts(fsiReferencePoints_.size());
 
-    forAll(curVerts, i)
+    if (fsiFemShell_)
     {
-        curVerts[i] =
-            fsiRotationPoint_
-          + (R & (fsiReferencePoints_[i] + u[i] - fsiRotationPoint_));
+        // fem-shell contract: the solid publishes d = R_s(th)*u with u the
+        // elastic displacement in the body frame f, so u = R_s(th)^T d, and
+        // current = O + Q(th) (reference + R_b u - O), reference = R_b X + t_b
+        const tensor RsT = rotationTensor(fsiSolidAxis_, fsiTotalAngle_).T();
+
+        forAll(curVerts, i)
+        {
+            const vector uBody = RsT & u[i];
+
+            curVerts[i] =
+                fsiRotationPoint_
+              + (
+                    R
+                  & (
+                        fsiReferencePoints_[i]
+                      + (fsiPlacementRotation_ & uBody)
+                      - fsiRotationPoint_
+                    )
+                );
+        }
+    }
+    else
+    {
+        // current = rotationPoint + R & (reference + u_fsi - rotationPoint)
+        forAll(curVerts, i)
+        {
+            curVerts[i] =
+                fsiRotationPoint_
+              + (R & (fsiReferencePoints_[i] + u[i] - fsiRotationPoint_));
+        }
     }
 
     // Publish the current vertices (the element FSI update consumes them)
@@ -625,7 +901,7 @@ Foam::vector Foam::fv::surfaceSamplerBase::interpolateVelocity
     // be assigned back: a discarded return keeps the rank-local partial
     // sums, making each rank interpolate from its own subset (a rank with
     // no cell in the stencil would report a zero velocity) instead of the
-    // paper's Eq. 7 global kernel average.
+    // [YangSotiropoulos2018]'s Eq. 7 global kernel average.
     sumW = returnReduce(sumW, sumOp<scalar>());
     sumU = returnReduce(sumU, sumOp<vector>());
 
@@ -672,7 +948,7 @@ void Foam::fv::surfaceSamplerBase::distributeForce
 
                 if (w > 0.0)
                 {
-                    // Eq. 18 with the paper's negative sign: the distributed
+                    // Eq. 18 with the [YangSotiropoulos2018]'s negative sign: the distributed
                     // force acts on the flow, F_i acts on the body
                     ff[cellI] -= F*(w/mesh_.V()[cellI]);
                 }
@@ -716,7 +992,7 @@ void Foam::fv::surfaceSamplerBase::distributeForce
 
             if (w > 0.0)
             {
-                // Eq. 18 with the paper's negative sign: the distributed
+                // Eq. 18 with the [YangSotiropoulos2018]'s negative sign: the distributed
                 // force acts on the flow, F_i acts on the body
                 ff[cellI] -= F*(w/mesh_.V()[cellI]);
             }

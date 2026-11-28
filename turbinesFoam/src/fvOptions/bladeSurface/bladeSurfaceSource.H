@@ -36,7 +36,7 @@ Description
 
     - per node: \c F_node = patchAreaShare_i*elements_[patch_i].force()
       (per unit density, force on the blade)
-    - per candidate cell: \c forceField_[c] -= F_node*(w/V_c), the paper's
+    - per candidate cell: \c forceField_[c] -= F_node*(w/V_c), the [YangSotiropoulos2018]'s
       Eq. 18 with the S1 sign, over the node's bounded candidate list
     - the returned total is the distributed force (global, \c returnReduce);
       partition of unity makes it equal the summed element forces in the
@@ -58,7 +58,7 @@ Description
 
     \verbatim
     <owner>.surface.csv              per-station (writePerf, default true)
-    <owner>.surface_nodes.csv        per-node (writeNodePerf, default false)
+    <owner>.surface_nodes.csv        per-node (writeNodePerf, default false; independent of writePerf)
     <owner>.surface_distribution.csv per-addSup instrumentation (logDistribution)
     \endverbatim
 
@@ -81,6 +81,74 @@ Description
     the distribution result is unchanged. The schema is
     \c time,nodes,candidates,mean_candidates,max_candidates,seconds.
 
+    FSI force export distribution (fsi-surface-pressure-forces T4, opt-in).
+    The 'fsi' sub-dictionary key \c forceDistribution selects how the element
+    force is split over the faces of its patch in the EXPORTED nodal force
+    field only (the copy handed to writeForceField); the flow deposition
+    (\c distributed above) and the reported torque are never touched:
+
+    - \c areaUniform (default): the area share, bitwise the delivered export;
+    - \c pressure: per face f_i = -kappa Cp_i A_i n_i (Cp of the face side at
+      its chord fraction from the airfoil table at the element alpha and Re,
+      key \c cpTable plus the ASM chordwise limits \c alphaMin, \c alphaMax,
+      \c maxAlphaGap, \c minTotalCn), kappa fixing the normal component of the
+      patch sum to the element force, the remainder of the element force
+      spread by area (the tangential share), then the minimal-norm
+      correction below. Any table status but OK, a missing table, a zero
+      normal load, a wrong-signed kappa or a kappa outside the range below
+      falls back to the area split corrected the same way; fallbacks are
+      counted by reason.
+
+      kappa = normalE/sumNormal has a pole where the table loads cancel in
+      the normal direction (sumNormal -> 0). With q = rho |U_rel|^2/2 the
+      ratio kappa/q = F_n,element/(q sum(-Cp A n.n_e)) is ~ cn_polar/cn_table
+      (projected area ~ c span), 1 for a polar consistent with its table.
+      Accepted range [1/maxKappaRatio, maxKappaRatio] (key \c maxKappaRatio,
+      default 4, >= 1), else reason \c kappaRange; kappa and kappa/q are
+      columns of the station CSV.
+
+    Per-element tables (fsi-surface-pressure-forces T6b): instead of the single
+    \c cpTable the 'fsi' dictionary may give
+    \verbatim
+        cpTables   { "FFA-W3-211" "data/FFA-W3-211_cp.foam"; ... };  // table per airfoil
+        cpStations "data/stations_airfoils.foam";                    // station map
+    \endverbatim
+    (both keys together, not with \c cpTable). The station file
+    (tools/airfoil_cp_stations_to_foam.py, from stations_airfoils.csv) lists
+    \c spanFrac, \c airfoilA, \c airfoilB and \c weightB per blade station;
+    every element takes the station nearest to its \c rootDistance (span
+    fraction 0 root to 1 tip, as the polars). The Cp_upper/Cp_lower of both
+    airfoils are evaluated at the element (alpha, Re) and blended
+    Cp = (1 - weightB) Cp_A + weightB Cp_B. An airfoil absent from \c cpTables
+    has no table: when no needed airfoil has one the element is counted as
+    \c noTable, when one has and the other has not as \c mixedTable (owner
+    decision L9: the whole station falls back to the area split corrected to
+    the element force and moment, never the tabled airfoil alone). An airfoil
+    with weight exactly zero (A at weightB 1, B at weightB 0) is not needed.
+    The table statuses of either airfoil (alpha range or gap, Re range, low
+    load) fall the element back and are counted likewise.
+
+    Two-constraint correction. With r_i = X_i - p_q (p_q the element quarter
+    chord point, position + (chordMount - 1/4)*chord along the chord line) and
+    weights A_i, the correction d_i minimising sum |d_i|^2/A_i subject to
+    sum d_i = F_e - sum f_i and sum r_i x d_i = M_e - sum r_i x f_i is
+    d_i = A_i (lambda + mu x r_i): a uniform traction plus a force field
+    linear in position (the rigid-rotation pattern, which in the section plane
+    is the load linear in chord). lambda, mu solve the 6 x 6 symmetric system
+    [ A I, -[S]x ; [S]x, J ] (lambda, mu) = (dF, dM), S = sum A_i r_i,
+    J = sum A_i (|r_i|^2 I - r_i r_i). F_e is the element force in N and M_e
+    the element moment about p_q (cm term: 0.5 c^2 L cm |U|^2 rho along the
+    span axis, plus (position - p_q) x F_e), all with the reference density
+    (compressible: the element-local density). The patch force and moment of
+    the export equal F_e and M_e to roundoff.
+
+    Reference: [YangSotiropoulos2018] X. Yang, F. Sotiropoulos, "A new class of
+    actuator surface models for wind turbines", Wind Energy (2018),
+    doi:10.1002/we.2162, arXiv:1702.02108v4 (journal volume/pages not
+    verified); Eq. 7 velocity interpolation, Eq. 8 smoothed four-point cosine
+    kernel, Eq. 18 force distribution. Entry in the repository REFERENCES.md.
+
+
 SourceFiles
     bladeSurfaceSource.C
 
@@ -92,6 +160,7 @@ SourceFiles
 #include "bladeSurfaceSampler.H"
 #include "volFields.H"
 #include "OFstream.H"
+#include "chordwisePressureTable.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -149,6 +218,50 @@ class bladeSurfaceSource
         //- Wall seconds of the last distribute()
         scalar lastSeconds_;
 
+        //- Pressure-weighted FSI export (forceDistribution pressure)
+        bool pressureExport_;
+
+        //- Per element airfoil Cp tables of the pressure export: table of
+        //  airfoil A and B (null: the airfoil has no table) and the blend
+        //  weight of B. A single cpTable is A with weight 0
+        List<const fv::chordwisePressureTable*> cpTableA_;
+        List<const fv::chordwisePressureTable*> cpTableB_;
+        List<scalar> cpWeightB_;
+
+        //- Table validity limits (same keys as the ASM chordwise feature)
+        scalar cpAlphaMin_;
+        scalar cpAlphaMax_;
+        scalar cpMaxAlphaGap_;
+        scalar cpMinTotalCn_;
+
+        //- kappa/q is accepted in [1/cpMaxKappaRatio_, cpMaxKappaRatio_]
+        scalar cpMaxKappaRatio_;
+
+        //- Kinematic viscosity for the element Reynolds number
+        scalar nu_;
+
+        //- Faces of every element patch
+        List<List<label>> patchFaces_;
+
+        //- Exported SI face forces of the last distribute() (pressure export)
+        List<vector> exportedForces_;
+
+        //- Per element: quarter chord pivot, element moment about it (N m),
+        //  table used flag and fallback reason of the last distribute()
+        List<point> elementPivot_;
+        List<vector> elementMoment_;
+        List<label> elementShapeUsed_;
+        List<label> elementReason_;
+
+        //- kappa (normalE/sumNormal, N/m^2 per unit Cp) and kappa/q of the
+        //  last distribute() (0 when not computed)
+        List<scalar> elementKappa_;
+        List<scalar> elementKappaQ_;
+
+        //- Fallback counters by reason per element, and shape used count
+        List<List<label>> nFallback_;
+        label nShape_;
+
 
     // Private Member Functions
 
@@ -169,6 +282,19 @@ class bladeSurfaceSource
 
         //- Write the per-node CSV
         void writeNodeCsv();
+
+        //- Replace the exported face forces by the pressure-weighted
+        //  distribution of every element patch (see the class description).
+        //  \c elementRho is the density scaling the element moment.
+        void pressureExport
+        (
+            List<vector>& exported,
+            const List<scalar>& elementRho,
+            const bool compressible
+        );
+
+        //- Name of a fallback reason index (table status or export reason)
+        static word reasonName(const label i);
 
 
 public:

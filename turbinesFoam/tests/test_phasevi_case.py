@@ -81,7 +81,7 @@ def test_config_schema(cfg):
     assert turbine["pitch_deg"] == 3.0
     assert turbine["diameter"] == 2.0 * turbine["radius"]
     assert turbine["hub_height"] == 12.192
-    assert speed_keys(cfg) == ["5", "7", "10", "13", "15", "20", "25"]  # 5 m/s: P2.3 T13
+    assert speed_keys(cfg) == ["5", "6", "7", "8", "9", "10", "13", "15", "20", "25"]  # 5: P2.3 T13; 6, 8: phasevi-validation-extension S3; 9: T9
     assert cfg["solver"]["application"] == "pimpleFoam"
     assert cfg["solver"]["turbulence_model"] == "kOmegaSST"
     assert cfg["solver"]["adjust_time_step"] is False
@@ -1526,6 +1526,7 @@ def test_generated_case_is_current(cfg):
         PACKAGE / "case",
         generate_case.ASM_ELEMENT,
         surface_geometry=generate_case.SURFACE_GEOMETRY,
+        near_tip_correction=True,  # the committed twins are the v1.4 record render
     )
     committed = (PACKAGE / "case" / "system" / "fvOptions.ASM-MESH").read_text()
     assert committed == rendered
@@ -1536,7 +1537,7 @@ def test_generated_case_is_current(cfg):
         ("ASM", generate_case.ASM_ELEMENT),
     ):
         rendered_twin = generate_case.render_fv_options(
-            cfg, "7", "coarse", PACKAGE / "case", element_type
+            cfg, "7", "coarse", PACKAGE / "case", element_type, near_tip_correction=True
         )
         committed_twin = (
             PACKAGE / "case" / "system" / f"fvOptions.{name}"
@@ -1593,9 +1594,9 @@ def test_sequence_s_rejects_a_speed_outside_the_archive(cfg):
 
 
 def test_sequence_h_selection_is_unchanged_by_the_s_table(cfg):
-    assert speed_keys(cfg) == ["5", "7", "10", "13", "15", "20", "25"]  # 5 m/s: P2.3 T13
+    assert speed_keys(cfg) == ["5", "6", "7", "8", "9", "10", "13", "15", "20", "25"]  # 5: P2.3 T13; 6, 8: phasevi-validation-extension S3; 9: T9
     with pytest.raises(KeyError):
-        select_speed(cfg, "9", "H")
+        select_speed(cfg, "11", "H")
 
 
 def test_sequence_s_kinematics_render_for_every_archive_speed(cfg):
@@ -1848,7 +1849,7 @@ def test_h_speeds_accept_optional_archive_5ms_and_keep_the_required_set():
     with pytest.raises(ValueError, match="must define 7/10/13/15/20/25 m/s"):
         validate_config(missing)
     unknown = copy.deepcopy(cfg)
-    unknown["kinematics"]["speeds"][6] = dict(cfg["kinematics"]["speeds"][5])
+    unknown["kinematics"]["speeds"][11] = dict(cfg["kinematics"]["speeds"][5])
     with pytest.raises(ValueError, match="must define 7/10/13/15/20/25 m/s"):
         validate_config(unknown)
     wrong = copy.deepcopy(cfg)

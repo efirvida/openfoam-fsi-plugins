@@ -236,9 +236,57 @@ void Foam::fv::turbineALSource::createOmegaOverrideField()
 }
 
 
+void Foam::fv::turbineALSource::createFsiRotorFields()
+{
+    // Created in the Time registry so the preCICE adapter's globalData
+    // interface binds to them by name; a field already registered (the
+    // adapter's, or a previous read) is kept. The start-time file lets a run
+    // without preCICE preset them (value 0 otherwise)
+    const auto create =
+    [&](const word& name, const dimensionSet& dims, autoPtr<uniformDimensionedScalarField>& ptr)
+    {
+        if (time_.foundObject<uniformDimensionedScalarField>(name))
+        {
+            return;
+        }
+
+        ptr.reset
+        (
+            new uniformDimensionedScalarField
+            (
+                IOobject
+                (
+                    name,
+                    time_.timeName(),
+                    time_,
+                    IOobject::READ_IF_PRESENT,
+                    IOobject::NO_WRITE
+                ),
+                dimensionedScalar(name, dims, scalar(0))
+            )
+        );
+
+        Info<< "Created fsiRotor field " << name << " = " << ptr->value()
+            << endl;
+    };
+
+    create(fsiThetaField_, dimless, fsiThetaFieldPtr_);
+    create(fsiOmegaField_, dimensionSet(0, 0, -1, 0, 0, 0, 0), fsiOmegaFieldPtr_);
+}
+
+
 void Foam::fv::turbineALSource::updateTSROmega()
 {
-    if (hasOmegaOverride_)
+    if (hasFsiRotor_)
+    {
+        // Angular velocity [rad/s] published by the structural participant
+        omega_ = time_.lookupObject<uniformDimensionedScalarField>
+        (
+            fsiOmegaField_
+        ).value();
+        tipSpeedRatio_ = omega_*rotorRadius_/mag(freeStreamVelocity_);
+    }
+    else if (hasOmegaOverride_)
     {
         // Angular velocity [rad/s] supplied through the registry override
         // field (the preCICE adapter's globalData seam, mirroring fsiOmega)
@@ -317,7 +365,22 @@ void Foam::fv::turbineALSource::rotate()
     const scalar t = time_.value();
     const scalar anglePrev = angleDeg_;
 
-    if (hasOmegaOverride_)
+    if (hasFsiRotor_)
+    {
+        // fem-shell contract: the solid's Theta (rad, right-handed about the
+        // rotor axis) is the azimuth; the blade speed is the solid's omega.
+        // Idempotent, so a repeated call at the same time (implicit coupling
+        // iterations) re-applies only the Theta change
+        updateTSROmega();
+        angleDeg_ = radToDeg
+        (
+            time_.lookupObject<uniformDimensionedScalarField>
+            (
+                fsiThetaField_
+            ).value()
+        );
+    }
+    else if (hasOmegaOverride_)
     {
         // The override is an external stepwise signal: integrate it
         // incrementally, as its history cannot be recovered from
@@ -421,6 +484,11 @@ Foam::fv::turbineALSource::turbineALSource
     hasOmegaOverride_(false),
     omegaOverrideField_(word::null),
     omegaOverrideFieldPtr_(),
+    hasFsiRotor_(false),
+    fsiThetaField_(word::null),
+    fsiOmegaField_(word::null),
+    fsiThetaFieldPtr_(),
+    fsiOmegaFieldPtr_(),
     angleRadField_()
 {
     // Register the persisted azimuth field and seed the restart state
@@ -546,6 +614,36 @@ bool Foam::fv::turbineALSource::read(const dictionary& dict)
         if (hasOmegaOverride_)
         {
             createOmegaOverrideField();
+        }
+
+        // Optional fem-shell rotor drive: the azimuth and the angular
+        // velocity are the structural participant's Theta and AngularVelocity
+        // (absent: the legacy azimuth integration)
+        if (coeffs_.found("fsiRotor"))
+        {
+            if (hasOmegaOverride_)
+            {
+                FatalIOErrorInFunction(coeffs_)
+                    << "fsiRotor and omegaOverrideField are mutually "
+                    << "exclusive" << nl << exit(FatalIOError);
+            }
+
+            const dictionary& rotorDict = coeffs_.subDict("fsiRotor");
+
+            fsiThetaField_ = rotorDict.getOrDefault<word>("thetaField", "Theta");
+            fsiOmegaField_ =
+                rotorDict.getOrDefault<word>("omegaField", "AngularVelocity");
+
+            if (!hasFsiRotor_)
+            {
+                // The geometry is built at theta = 0 and Theta is absolute:
+                // the first rotation is Theta itself, also on a restart
+                angleDeg_ = 0.0;
+                angle0_ = 0.0;
+            }
+
+            hasFsiRotor_ = true;
+            createFsiRotorFields();
         }
 
         // Get blade information

@@ -4,7 +4,7 @@
 #
 # Usage:
 #   runPhaseVI.sh -m alm|asm|asm-mesh -u <wind-speed> [-mesh coarse|fine|ultra]
-#                 [--domain long|squat] [-s H|S] [--solver urans|iddes]
+#                 [--domain long|squat|tunnel] [-s H|S] [--solver urans|iddes]
 #                 [--div-phi-u "bounded Gauss linear"] [--polar FILE.dat]
 #                 [--nchordwise N] [--n-elements N] [--ranks N]
 #                 [--end-revs FLOAT] [--run-label WORD] [--stage0]
@@ -14,11 +14,15 @@
 #                 [--nacelle on|off] [--pitch-reference twist-zero|tip]
 #                 [--blade-dz DZ] [--end-effects-model Glauert|Shen|liftingLine]
 #                 [--velocity-sample-radius R] [--n-velocity-samples N]
+#                 [--chordwise-pressure on|off] [--chordwise-pressure-alpha-max DEG]
+#                 [--chordwise-sample-shift on|off]
 #                 [--run] [--submit]
 #
 # -m/-u select the model and the per-speed measured TSR from config/case.yaml.
 # -mesh selects the mesh (default coarse = D/32); -s S selects the Sequence S
-# 7 m/s repeat (s0700000). The case is rendered into runs/<id>/ (the committed
+# 7 m/s repeat (s0700000); -s T|U|J|I selects the pitch sequences (same rotor and
+# case as S at collective tip pitch 2/4/6/0 deg, ALM only, run id -seqT etc., pitch_deg
+# recorded in run.json and audited by compareYawPitch.py --pitch). The case is rendered into runs/<id>/ (the committed
 # case/ skeleton is never modified), the matching fvOptions twin is installed
 # as system/fvOptions, the shared mesh is hardlinked in and run.json is written.
 #
@@ -28,6 +32,23 @@
 # mismatch. Its --submit is refused (exit 2): the prepared array
 # scripts/slurm/asm-mesh.slurm is prepared-only and no ASM-mesh job may be
 # submitted by this change.
+#
+# --chordwise-pressure on (ASM only, -m asm; exit 2 for alm/asm-mesh) deposits the
+# element normal force over the chordwise strips following the tabulated airfoil
+# Cp_lower - Cp_upper shape (data/airfoil-cp/S809_Re1M_cp.foam, valid alpha -5..14
+# deg; uniform split outside, counted) instead of the uniform split. It is applied
+# to the rendered system/fvOptions by scripts/applyChordwisePressure.py, appends
+# -cpshape to the run id and is recorded as `chordwise_pressure` in run.json;
+# --chordwise-pressure-alpha-max DEG narrows the validity range. Default off
+# renders the case exactly as before. Needs a libturbinesFoam with the option
+# (e.g. runs/lib-asmshape-*); --submit cannot carry it. Per-element strip fractions
+# land in postProcessing/actuatorLineElementsChordwise (compareChordwiseCp.py).
+# --chordwise-sample-shift on (default off; needs --chordwise-pressure on, else exit
+# 2) writes `sampleShift on;` in the chordwisePressure block: the ASM inflow
+# velocity is then sampled at the strip points moved by (x_c - 0.5) c, x_c the force
+# centroid of the previous step's strip fractions, instead of at mid-chord. Appends
+# -shift to the run id (after -cpshape) and is recorded as `chordwise_sample_shift`
+# in run.json. Needs a libturbinesFoam with the option (runs/lib-asmshape-shift).
 #
 # --solver iddes renders the Stage 3 LES kOmegaSSTIDDES variant (fixed 0.0025 s
 # step) and appends -iddes to the run id. --nchordwise N overrides the ASM
@@ -58,8 +79,9 @@
 # pitch is measured. tip is Model Definition v1.3 (NREL/TP-500-29955 p.20: pitch at
 # the tip chord, tip mounting -pitch); twist-zero is v1.2 (pitch added to the report
 # twist, zero at 75 % span). Any other value exits 2. run.json records
-# `pitch_reference`. A plain render is the v1.3 record; v1.2 needs every knob passed
-# explicitly (scripts/slurm/v1-2-run.slurm).
+# `pitch_reference`. A plain render is the v1.4 record (v1.3 plus the near-tip
+# correction, on unless --near-tip-correction off); v1.3 needs `--near-tip-correction
+# off` and v1.2 every knob passed explicitly (scripts/slurm/v1-2-run.slurm).
 # --run-label WORD appends -WORD to the run id (`runs/<id>-WORD`) and records it
 # in run.json, so two render variants of the same (model, speed, mesh) live in
 # separate, independently restartable directories (the two-arm campaign uses it
@@ -90,7 +112,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/.." && pwd)
 
 usage() {
-    sed -n '2,68p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,82p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 model=""
@@ -112,6 +134,10 @@ rotational_augmentation_model=""
 root_effects=""
 tip_effects=""
 tip_correction=""
+near_tip_correction=""
+chordwise_pressure=""
+chordwise_alpha_max=""
+chordwise_sample_shift=""
 div_phi_u=""
 polar=""
 refine_level=0
@@ -145,6 +171,10 @@ while [ $# -gt 0 ]; do
         --root-effects) root_effects="$2"; shift ;;
         --tip-effects) tip_effects="$2"; shift ;;
         --tip-correction) tip_correction="$2"; shift ;;
+        --near-tip-correction) near_tip_correction="$2"; shift ;;
+        --chordwise-pressure) chordwise_pressure="$2"; shift ;;
+        --chordwise-pressure-alpha-max) chordwise_alpha_max="$2"; shift ;;
+        --chordwise-sample-shift) chordwise_sample_shift="$2"; shift ;;
         --div-phi-u) div_phi_u="$2"; shift ;;
         --polar) polar="$2"; shift ;;
         --refine-level) refine_level="$2"; shift ;;
@@ -179,14 +209,30 @@ case "$mesh" in
     *) echo "ERROR: unsupported mesh: $mesh" >&2; exit 2 ;;
 esac
 case "$domain" in
-    long|squat) ;;
+    long|squat|tunnel) ;;
     *) echo "ERROR: unsupported domain: $domain" >&2; exit 2 ;;
 esac
+# Pitch sequences share the Sequence S rotor and case; only the collective tip pitch
+# differs (T 2, U 4, J 6, I 0 deg; H and S are 3 deg). pitch_seq keeps the UAE letter for
+# the run id and run.json, sequence becomes S for the case selection and the renderer.
+pitch_seq=""
+pitch_deg=3
 case "$sequence" in
     h|H) sequence=H ;;
     s|S) sequence=S ;;
+    i|I) pitch_seq=I; pitch_deg=0 ;;
+    t|T) pitch_seq=T; pitch_deg=2 ;;
+    u|U) pitch_seq=U; pitch_deg=4 ;;
+    j|J) pitch_seq=J; pitch_deg=6 ;;
     *) echo "ERROR: unsupported sequence: $sequence" >&2; exit 2 ;;
 esac
+if [ -n "$pitch_seq" ]; then
+    sequence=S
+    if [ "$model" != "alm" ]; then
+        echo "ERROR: pitch sequence $pitch_seq is ALM-only (-m alm): the ASM twins and the lofted blade surface carry no pitch override" >&2
+        exit 2
+    fi
+fi
 case "$solver" in
     urans|iddes) ;;
     *) echo "ERROR: unsupported solver: $solver (choose urans or iddes)" >&2; exit 2 ;;
@@ -274,6 +320,39 @@ if [ -n "$tip_correction" ]; then
         *) echo "ERROR: --tip-correction must be on or off" >&2; exit 2 ;;
     esac
 fi
+if [ -n "$near_tip_correction" ]; then
+    case "$near_tip_correction" in
+        on|off) ;;
+        *) echo "ERROR: --near-tip-correction must be on or off" >&2; exit 2 ;;
+    esac
+fi
+if [ -n "$chordwise_pressure" ]; then
+    case "$chordwise_pressure" in
+        on|off) ;;
+        *) echo "ERROR: --chordwise-pressure must be on or off" >&2; exit 2 ;;
+    esac
+    if [ "$chordwise_pressure" = on ] && [ "$model" != asm ]; then
+        echo "ERROR: --chordwise-pressure on is ASM-only (-m asm): the ALM has no strips and the asm-mesh blade surface carries the force" >&2
+        exit 2
+    fi
+fi
+if [ -n "$chordwise_alpha_max" ]; then
+    if [ "$chordwise_pressure" != on ]; then
+        echo "ERROR: --chordwise-pressure-alpha-max needs --chordwise-pressure on" >&2; exit 2
+    fi
+    if ! python3 -c 'import sys; v = float(sys.argv[1]); sys.exit(0 if -90 < v < 90 else 1)' "$chordwise_alpha_max" 2>/dev/null; then
+        echo "ERROR: --chordwise-pressure-alpha-max must be a number of degrees" >&2; exit 2
+    fi
+fi
+if [ -n "$chordwise_sample_shift" ]; then
+    case "$chordwise_sample_shift" in
+        on|off) ;;
+        *) echo "ERROR: --chordwise-sample-shift must be on or off" >&2; exit 2 ;;
+    esac
+    if [ "$chordwise_sample_shift" = on ] && [ "$chordwise_pressure" != on ]; then
+        echo "ERROR: --chordwise-sample-shift needs --chordwise-pressure on" >&2; exit 2
+    fi
+fi
 if [ -n "$div_phi_u" ]; then
     # Scheme-sensitivity ablation: must be a div(phi,U) scheme token, never an
     # arbitrary string (it is rendered into fvSchemes).
@@ -357,9 +436,10 @@ if [ -n "$run_label" ]; then
 fi
 if [ "$submit" -eq 1 ] && { [ "$solver" = "iddes" ] || [ -n "$nchordwise" ] \
         || [ -n "$n_elements" ] || [ -n "$ranks_override" ] \
-        || [ -n "$end_revs" ] || [ -n "$run_label" ]; }; then
+        || [ -n "$end_revs" ] || [ -n "$run_label" ] \
+        || [ "$chordwise_pressure" = on ]; }; then
     echo "ERROR: --submit cannot carry --solver iddes, --nchordwise, --n-elements," >&2
-    echo "  --ranks, --end-revs or --run-label;" >&2
+    echo "  --ranks, --end-revs, --run-label or --chordwise-pressure;" >&2
     echo "  Stage 3 is submitted through its prepared arrays:" >&2
     echo "  scripts/slurm/stage3.slurm and scripts/slurm/stage3-d64.slurm." >&2
     exit 2
@@ -406,7 +486,9 @@ fi
 
 speed_token=$(printf '%g' "$speed")
 run_id="$model-U${speed_token}-$mesh"
-if [ "$sequence" = "S" ]; then
+if [ -n "$pitch_seq" ]; then
+    run_id="$run_id-seq$pitch_seq"
+elif [ "$sequence" = "S" ]; then
     run_id="$run_id-seqS"
 fi
 if [ "$solver" = "iddes" ]; then
@@ -414,6 +496,12 @@ if [ "$solver" = "iddes" ]; then
 fi
 if [ -n "$nchordwise" ]; then
     run_id="$run_id-nc$nchordwise"
+fi
+if [ "$chordwise_pressure" = on ]; then
+    run_id="$run_id-cpshape"
+    if [ "$chordwise_sample_shift" = on ]; then
+        run_id="$run_id-shift"
+    fi
 fi
 if [ "$stage0" -eq 1 ]; then
     run_id="$run_id-s0"
@@ -436,6 +524,9 @@ if [ -n "$blade_dz" ]; then
     render_args+=(--blade-dz "$blade_dz")
 fi
 render_args+=(--pitch-reference "$pitch_reference")
+if [ -n "$pitch_seq" ]; then
+    render_args+=(--pitch-deg "$pitch_deg")
+fi
 if [ -n "$end_effects_model" ]; then
     render_args+=(--end-effects-model "$end_effects_model")
 fi
@@ -472,6 +563,9 @@ if [ -n "$tip_effects" ]; then
 fi
 if [ -n "$tip_correction" ]; then
     render_args+=(--tip-correction "$tip_correction")
+fi
+if [ -n "$near_tip_correction" ]; then
+    render_args+=(--near-tip-correction "$near_tip_correction")
 fi
 if [ -n "$div_phi_u" ]; then
     render_args+=(--div-phi-u "$div_phi_u")
@@ -524,6 +618,20 @@ esac
 cp "$run_dir/system/$twin" "$run_dir/system/fvOptions"
 echo "Installed $twin as system/fvOptions"
 
+if [ "$chordwise_pressure" = on ]; then
+    cp_args=(--run-dir "$run_dir" --table "$root/data/airfoil-cp/S809_Re1M_cp.foam")
+    if [ -n "$chordwise_alpha_max" ]; then
+        cp_args+=(--alpha-max "$chordwise_alpha_max")
+    fi
+    if [ "$chordwise_sample_shift" = on ]; then
+        cp_args+=(--sample-shift)
+    fi
+    if ! python3 "$here/applyChordwisePressure.py" "${cp_args[@]}"; then
+        echo "ERROR: failed to enable the chordwise pressure shape in $run_dir" >&2
+        exit 3
+    fi
+fi
+
 # The ASM-mesh twin references the imported surface case-relatively; stage the
 # committed STL (sha256-checked against the geometry metadata) so the run
 # directory is self-contained for restarts and relocation.
@@ -567,8 +675,8 @@ if [ "$refine_level" -gt 0 ]; then
     # levels can never share a directory and borrow each other's mesh.
     mesh_dir="$mesh_dir-r$refine_level"
 fi
-if [ "$domain" = "squat" ]; then
-    mesh_dir="$mesh_dir-squat"
+if [ "$domain" = "squat" ] || [ "$domain" = "tunnel" ]; then
+    mesh_dir="$mesh_dir-$domain"
 fi
 if [ ! -d "$mesh_dir/constant/polyMesh" ]; then
     echo "Shared $mesh mesh at refinement level $refine_level not found; generating it"
@@ -580,7 +688,9 @@ echo "Linked shared $mesh mesh (refinement level $refine_level) from $mesh_dir"
 
 python3 - "$run_dir" "$root" "$model" "$speed_token" "$mesh" "$domain" "$sequence" \
     "$stage0" "$solver" "$nchordwise" "$ranks" "$staged_stl_sha256" "$run_label" \
-    "$mesh_factor" "$refine_level" "$blade_dz" "$nacelle" "$pitch_reference" <<'PY'
+    "$mesh_factor" "$refine_level" "$blade_dz" "$nacelle" "$pitch_reference" \
+    "${pitch_seq:-$sequence}" "$pitch_deg" "$chordwise_pressure" "$chordwise_alpha_max" \
+    "$chordwise_sample_shift" <<'PY'
 import datetime
 import hashlib
 import json
@@ -607,7 +717,12 @@ from pathlib import Path
     blade_dz,
     nacelle,
     pitch_reference,
-) = sys.argv[1:19]
+    sequence_label,
+    pitch_deg,
+    chordwise_pressure,
+    chordwise_alpha_max,
+    chordwise_sample_shift,
+) = sys.argv[1:24]
 run_dir = Path(run_dir)
 root = Path(root)
 
@@ -640,13 +755,17 @@ payload = {
     "wind_speed_m_s": float(speed),
     "mesh": mesh,
     "domain": domain,
-    "sequence": sequence,
+    "sequence": sequence_label,
+    "pitch_deg": float(pitch_deg),
     "solver": solver,
     "n_chordwise": int(nchordwise) if nchordwise else None,
     "mesh_factor": effective_mesh_factor,
     "blade_dz": float(blade_dz) if blade_dz else None,
     "nacelle": nacelle,
     "pitch_reference": pitch_reference,
+    "chordwise_pressure": chordwise_pressure or None,
+    "chordwise_pressure_alpha_max": float(chordwise_alpha_max) if chordwise_alpha_max else None,
+    "chordwise_sample_shift": chordwise_sample_shift or None,
     "ranks": int(ranks),
     "run_label": run_label or None,
     "stage0": stage0 == "1",
@@ -730,7 +849,7 @@ PY
         sbatch "$here/slurm/production.slurm"
     fi
 else
-    suggestion="$0 -m $model -u $speed_token -mesh $mesh --sequence $sequence --solver $solver --ranks $ranks"
+    suggestion="$0 -m $model -u $speed_token -mesh $mesh --sequence ${pitch_seq:-$sequence} --solver $solver --ranks $ranks"
     if [ "$refine_level" -gt 0 ]; then
         suggestion="$suggestion --refine-level $refine_level"
     fi
@@ -760,6 +879,18 @@ else
     fi
     if [ -n "$tip_correction" ]; then
         suggestion="$suggestion --tip-correction $tip_correction"
+    fi
+    if [ -n "$near_tip_correction" ]; then
+        suggestion="$suggestion --near-tip-correction $near_tip_correction"
+    fi
+    if [ -n "$chordwise_pressure" ]; then
+        suggestion="$suggestion --chordwise-pressure $chordwise_pressure"
+    fi
+    if [ -n "$chordwise_alpha_max" ]; then
+        suggestion="$suggestion --chordwise-pressure-alpha-max $chordwise_alpha_max"
+    fi
+    if [ -n "$chordwise_sample_shift" ]; then
+        suggestion="$suggestion --chordwise-sample-shift $chordwise_sample_shift"
     fi
     if [ -n "$div_phi_u" ]; then
         suggestion="$suggestion --div-phi-u \"$div_phi_u\""

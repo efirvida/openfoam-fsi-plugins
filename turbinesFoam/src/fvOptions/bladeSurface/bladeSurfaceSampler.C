@@ -62,10 +62,52 @@ static dictionary bladeBaseDict(const dictionary& dict)
 } // End namespace Foam
 
 
+Foam::point Foam::fv::bladeSurfaceSampler::rawToCanonical(const point& p) const
+{
+    if (!bladeRootFrame_)
+    {
+        return p;
+    }
+
+    // Frame f (+z span from the blade root, +x chord TE->LE, +y suction) to
+    // the canonical frame (+z span from the rotor origin, +y chord TE->LE,
+    // +x = y ^ z): Rz(+90 deg), x_c = -y_f, y_c = x_f, z_c = z_f + offset
+    return point(-p.y(), p.x(), p.z() + rootOffset_);
+}
+
+
+Foam::vector Foam::fv::bladeSurfaceSampler::rawToCanonicalVector
+(
+    const vector& v
+) const
+{
+    if (!bladeRootFrame_)
+    {
+        return v;
+    }
+
+    return vector(-v.y(), v.x(), v.z());
+}
+
+
 void Foam::fv::bladeSurfaceSampler::placeCanonicalNodes()
 {
-    // Raw STL centroids in the canonical generation frame (design 4.4)
+    // Raw STL centroids in the canonical generation frame (design 4.4); a
+    // blade-root-frame file is first mapped to it
     canonicalNodes_ = positions_;
+
+    if (bladeRootFrame_)
+    {
+        forAll(canonicalNodes_, i)
+        {
+            canonicalNodes_[i] = rawToCanonical(canonicalNodes_[i]);
+        }
+
+        forAll(normals_, i)
+        {
+            normals_[i] = rawToCanonicalVector(normals_[i]);
+        }
+    }
 
     // Columns are the construction axes expressed in the global frame:
     // X_global = surfaceOrigin + x_gen*normal + y_gen*chord + z_gen*span
@@ -85,6 +127,24 @@ void Foam::fv::bladeSurfaceSampler::placeCanonicalNodes()
     {
         normals_[i] = canonicalToGlobal & normals_[i];
     }
+
+    // The FSI vertex cloud goes through the very same transform as the
+    // centroids (S9): raw -> canonical -> global, kept as one affine map
+    // (R, t) so the structural participant can reproduce it
+    tensor rawToCanonicalR = tensor::I;
+    vector rawToCanonicalT = vector::zero;
+
+    if (bladeRootFrame_)
+    {
+        rawToCanonicalR = tensor(0, -1, 0, 1, 0, 0, 0, 0, 1);
+        rawToCanonicalT = vector(0, 0, rootOffset_);
+    }
+
+    setPlacement
+    (
+        canonicalToGlobal & rawToCanonicalR,
+        surfaceOrigin_ + (canonicalToGlobal & rawToCanonicalT)
+    );
 
     updateBodyFrame();
 }
@@ -197,6 +257,55 @@ void Foam::fv::bladeSurfaceSampler::buildPartition
 }
 
 
+void Foam::fv::bladeSurfaceSampler::reportRegistration
+(
+    PtrList<actuatorLineElement>& elements
+) const
+{
+    const label nElements = elements.size();
+    const labelList sampled
+    (
+        {0, nElements/4, nElements/2, (3*nElements)/4, nElements - 1}
+    );
+
+    Info<< "Blade surface registration (chord_fraction of the element "
+        << "patch vs the element chord line):" << nl;
+
+    forAll(sampled, k)
+    {
+        const label e = sampled[k];
+
+        scalar cfMin = VGREAT;
+        scalar cfMax = -VGREAT;
+
+        forAll(patch_, i)
+        {
+            if (patch_[i] == e)
+            {
+                cfMin = min(cfMin, chordFraction_[i]);
+                cfMax = max(cfMax, chordFraction_[i]);
+            }
+        }
+
+        const scalar c = elements[e].chordLength();
+        const scalar radius =
+            (elements[e].position() - surfaceOrigin_) & spanAxis_;
+
+        // A patch centred on the element has (cfMin + cfMax)/2 = 1/2; the
+        // chord_fraction decreases along the chord unit, so the patch lies
+        // (0.5 - mid)*c along +chord of where it should
+        const scalar shift = (0.5 - 0.5*(cfMin + cfMax))*c;
+
+        Info<< "  element " << e << ": r " << radius << ", chord " << c
+            << ", chord_fraction [" << cfMin << ", " << cfMax << "]"
+            << ", shift along chord " << shift << " m, in-plane angle "
+            << shift/max(radius, SMALL) << " rad" << nl;
+    }
+
+    Info<< endl;
+}
+
+
 Foam::scalar Foam::fv::bladeSurfaceSampler::nodeSupport(const scalar h) const
 {
     if (kernelMode_ == "gaussian")
@@ -206,7 +315,7 @@ Foam::scalar Foam::fv::bladeSurfaceSampler::nodeSupport(const scalar h) const
         return 2.0*h*meshFactor_*Foam::sqrt(Foam::log(1.0/0.001));
     }
 
-    // Paper cosine kernel, support |r| <= 2.5 (Eq. 8)
+    // [YangSotiropoulos2018] cosine kernel, support |r| <= 2.5 (Eq. 8)
     return 2.5*h;
 }
 
@@ -474,6 +583,9 @@ void Foam::fv::bladeSurfaceSampler::rotateGeometry
         normals_[i] = RM & normals_[i];
     }
 
+    // The FSI vertex cloud follows the same rigid motion as the centroids
+    rotatePlacement(rotationPoint, RM);
+
     // The pitch frame is rigidly attached to the surface
     pitchPoint_ = rotationPoint + (RM & (pitchPoint_ - rotationPoint));
     pitchAxis_ = RM & pitchAxis_;
@@ -486,11 +598,13 @@ void Foam::fv::bladeSurfaceSampler::rotateGeometry
 }
 
 
-Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
+Foam::label Foam::fv::bladeSurfaceSampler::scanNode
 (
-    volVectorField& ff,
+    volVectorField* ffPtr,
     const label i,
-    const vector& F
+    const vector& F,
+    const scalar denom,
+    scalar& sumWV
 ) const
 {
     // A rank with no local cell owns no receiving cell
@@ -566,9 +680,25 @@ Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
 
                     if (w > 0.0)
                     {
-                        // Eq. 18 with the paper's negative sign: the distributed
-                        // force acts on the flow, F acts on the blade
-                        ff[cellI] -= F*(w/V[cellI]);
+                        if (!ffPtr)
+                        {
+                            // cosineConservative denominator pass: local
+                            // part of Sum_c' w_c' V_c'
+                            sumWV += w*V[cellI];
+                        }
+                        else if (denom >= 0.0)
+                        {
+                            // cosineConservative: f_c = F w_c/Sum(w V), so
+                            // that Sum f_c V_c = F exactly
+                            (*ffPtr)[cellI] -= F*(w/denom);
+                        }
+                        else
+                        {
+                            // Eq. 18 with the [YangSotiropoulos2018]'s negative sign: the distributed
+                            // force acts on the flow, F acts on the blade
+                            (*ffPtr)[cellI] -= F*(w/V[cellI]);
+                        }
+
                         ++visited;
                     }
                 }
@@ -577,6 +707,19 @@ Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
     }
 
     return visited;
+}
+
+
+Foam::label Foam::fv::bladeSurfaceSampler::distributeNodeForce
+(
+    volVectorField& ff,
+    const label i,
+    const vector& F
+) const
+{
+    scalar unused = 0.0;
+
+    return scanNode(&ff, i, F, -1.0, unused);
 }
 
 
@@ -590,6 +733,66 @@ void Foam::fv::bladeSurfaceSampler::distributeNodeForces
 {
     localCandidates = 0;
     localMax = 0;
+
+    if (kernelMode_ == "cosineConservative")
+    {
+        // Per-node denominator Sum_c' w_c' V_c' over ALL ranks: the node set
+        // is replicated and a support crossing a processor boundary has its
+        // cells on several ranks, so the local sums are combined with ONE
+        // list reduction (collective, every rank calls it, also those that
+        // own no receiving cell)
+        List<scalar> denom(nodeForces.size(), 0.0);
+
+        forAll(nodeForces, i)
+        {
+            scalar sumWV = 0.0;
+            scanNode(nullptr, i, vector::zero, -1.0, sumWV);
+            denom[i] = sumWV;
+        }
+
+        if (denom.size())
+        {
+            reduce
+            (
+                &denom[0],
+                int(denom.size()),
+                sumOp<scalar>(),
+                UPstream::msgType()
+            );
+        }
+
+        label nZero = 0;
+
+        forAll(nodeForces, i)
+        {
+            if (denom[i] <= VSMALL)
+            {
+                // No receiving cell anywhere: nothing can be deposited, as
+                // the cosine path does for an empty support. Counted
+                ++nZero;
+                continue;
+            }
+
+            scalar unused = 0.0;
+            const label visited =
+                scanNode(&ff, i, nodeForces[i], denom[i], unused);
+
+            localCandidates += visited;
+            localMax = max(localMax, visited);
+        }
+
+        zeroSupportNodes_ = nZero;
+
+        if (nZero)
+        {
+            WarningInFunction
+                << nZero << " blade surface nodes have a support with no "
+                << "receiving cell (zero total weight): their force is not "
+                << "deposited" << endl;
+        }
+
+        return;
+    }
 
     forAll(nodeForces, i)
     {
@@ -617,6 +820,7 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     patch_(),
     patchAreaShare_(),
     nodeH_(),
+    zeroSupportNodes_(0),
     refreshSearchSeconds_(0.0),
     refreshReduceSeconds_(0.0),
     localBounds_(),
@@ -638,8 +842,50 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     pitchAxis_(vector(0, 0, 1)),
     pitchPoint_(vector::zero),
     kernelMode_(dict.lookupOrDefault<word>("kernel", "cosine")),
-    meshFactor_(1.0)
+    meshFactor_(1.0),
+    bladeRootFrame_(false),
+    rootOffset_(0.0)
 {
+    // Input frame of the surface file (default: the legacy canonical frame)
+    {
+        const word frame = dict.getOrDefault<word>("surfaceFrame", "canonical");
+
+        if (frame == "bladeRoot")
+        {
+            bladeRootFrame_ = true;
+
+            if (!dict.found("surfaceRootOffset"))
+            {
+                FatalIOErrorInFunction(dict)
+                    << "surfaceFrame bladeRoot requires 'surfaceRootOffset', "
+                    << "the distance in metres along the span from the rotor "
+                    << "origin to the blade-root origin of the surface file "
+                    << "(the hub radius)" << nl
+                    << exit(FatalIOError);
+            }
+
+            rootOffset_ = dict.get<scalar>("surfaceRootOffset");
+        }
+        else if (frame != "canonical")
+        {
+            FatalIOErrorInFunction(dict)
+                << "Unknown surfaceFrame '" << frame << "'" << nl
+                << "Valid frames: canonical (default), bladeRoot" << nl
+                << exit(FatalIOError);
+        }
+    }
+
+    // The fem-shell contract registers the raw file vertices as the structural
+    // mesh coordinates, so the file must be in the structural frame f
+    if (fsiFemShell() && !bladeRootFrame_)
+    {
+        FatalIOErrorInFunction(dict)
+            << "fsi contract femShell requires surfaceFrame bladeRoot: the "
+            << "surface file is the structural mesh frame f (+z span from "
+            << "the blade root)" << nl
+            << exit(FatalIOError);
+    }
+
     if (elements.size() == 0)
     {
         FatalErrorInFunction
@@ -648,11 +894,17 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
             << exit(FatalError);
     }
 
-    if (kernelMode_ != "cosine" && kernelMode_ != "gaussian")
+    if
+    (
+        kernelMode_ != "cosine"
+     && kernelMode_ != "cosineConservative"
+     && kernelMode_ != "gaussian"
+    )
     {
         FatalErrorInFunction
             << "Unknown blade surface kernel '" << kernelMode_ << "'" << nl
-            << "Valid kernels: cosine (paper Eq. 8), gaussian (ablation)"
+            << "Valid kernels: cosine (paper Eq. 8), cosineConservative "
+            << "(cosine weights normalised to Sum f V = F), gaussian (ablation)"
             << nl << exit(FatalError);
     }
 
@@ -685,6 +937,41 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
             << exit(FatalError);
     }
     chordAxis_ /= mag(chordAxis_);
+
+    // Canonical frame: the injected span is tipPoint - rootPoint of the
+    // element points, which sit (chordMount - 0.25) chords behind the
+    // quarter-chord axis, so a chordMount or chord change between the root
+    // and the tip tilts it in the rotor plane (Phase VI: 0.0081 rad, the
+    // STL sections end up 0.016-0.10 chords off the element line growing
+    // with r). The sampler rebuilds the span from the element quarter-chord
+    // points, which pitch leaves fixed, i.e. the same coned/prebent axis the
+    // elements are laid on. A bladeRoot surface keeps its injected coned span
+    {
+        const label last = elements.size() - 1;
+
+        if (!bladeRootFrame_ && !dict.found("bodyAxis") && last > 0)
+        {
+            FixedList<vector, 2> quarterChord;
+
+            forAll(quarterChord, k)
+            {
+                actuatorLineElement& el = elements[k == 0 ? 0 : last];
+                const vector chordUnit =
+                    el.chordDirection()/mag(el.chordDirection());
+
+                quarterChord[k] =
+                    el.position()
+                  + (el.chordMount() - 0.25)*el.chordLength()*chordUnit;
+            }
+
+            const vector axis = quarterChord[1] - quarterChord[0];
+
+            if (mag(axis) > SMALL && (axis & spanAxis_) > 0.0)
+            {
+                spanAxis_ = axis/mag(axis);
+            }
+        }
+    }
 
     normalAxis_ = chordAxis_ ^ spanAxis_;
 
@@ -759,6 +1046,11 @@ Foam::fv::bladeSurfaceSampler::bladeSurfaceSampler
     placeCanonicalNodes();
     buildPartition(elements);
 
+    if (dict.getOrDefault<bool>("reportRegistration", false))
+    {
+        reportRegistration(elements);
+    }
+
     nodeForces_.setSize(nNodes(), vector::zero);
     forces_.setSize(nNodes(), vector::zero);
 
@@ -827,6 +1119,8 @@ void Foam::fv::bladeSurfaceSampler::translate(const vector& translation)
     {
         positions_[i] += translation;
     }
+
+    translatePlacement(translation);
 
     pitchPoint_ += translation;
 

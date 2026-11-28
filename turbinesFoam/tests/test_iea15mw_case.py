@@ -180,13 +180,15 @@ class TestAlmConventions:
         assert all(len(row) == 7 for row in rows)
         geometry = blade_geometry.read_geometry(GEOMETRY)
         for element, row in zip(rows, geometry, strict=True):
-            assert element[0] == pytest.approx(row["axial_distance_m"], abs=1e-9)
+            # S7: downwind rotor axis, so the prebend, sweep and curve angle
+            # take the opposite sign of the legacy (upwind-axis) CSV columns.
+            assert element[0] == pytest.approx(-row["axial_distance_m"], abs=1e-9)
             assert element[1] == pytest.approx(row["radius_m"], abs=1e-9)
-            assert element[2] == pytest.approx(row["azimuth_deg"], abs=1e-9)
+            assert element[2] == pytest.approx(-row["azimuth_deg"], abs=1e-9)
             assert element[3] == pytest.approx(row["chord_m"], abs=1e-9)
             assert element[4] == pytest.approx(row["chord_mount"], abs=1e-9)
             assert element[5] == pytest.approx(row["pitch_deg"], abs=1e-9)
-            assert element[6] == pytest.approx(row["curve_angle_deg"], abs=1e-9)
+            assert element[6] == pytest.approx(-row["curve_angle_deg"], abs=1e-9)
 
     def test_blade_shape_columns_match_aerodyn(self):
         rows = blade_geometry.read_geometry(GEOMETRY)
@@ -219,22 +221,27 @@ class TestAlmConventions:
         station (``chord_mount == 0.25``) must match to < 5 mm.
         """
         precone = math.radians(-4.0)
-        cone = 4.0
         hub = blade_geometry.HUB_RADIUS
         source = blade_geometry.read_blade_table()
         rows = blade_geometry.read_geometry(GEOMETRY)
-        axis, radial, tangential = (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
-        for row, station in zip(rows, source, strict=True):
+        # S7: OpenFAST frame (wind +x), the rotor axis is DOWNWIND (+x) and the
+        # tangential axis ^ vertical = -y is the (clockwise) direction of motion;
+        # the element rows are the rendered ones (prebend +BlCrvAC, azimuth
+        # -asin(BlSwpAC/r)) and the rendered cone is -4 (upwind).
+        cone = -4.0
+        axis, radial, tangential = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)
+        elements = blade_geometry.element_rows(GEOMETRY)
+        for element, row, station in zip(elements, rows, source, strict=True):
             point = _v_add(
-                _v_scale(axis, row["axial_distance_m"]),
-                _v_scale(radial, row["radius_m"]),
+                _v_scale(axis, element[0]),
+                _v_scale(radial, element[1]),
             )
             point = _v_add(
                 point,
                 _v_scale(tangential, -(row["chord_mount"] - 0.25) * row["chord_m"]),
             )
             point = _v_rot(point, tangential, math.radians(-cone))
-            point = _v_rot(point, axis, math.radians(row["azimuth_deg"]))
+            point = _v_rot(point, axis, math.radians(element[2]))
             aerodyn = _v_add(
                 _v_rot((0.0, 0.0, hub), (0.0, 1.0, 0.0), precone),
                 _v_rot(
@@ -577,7 +584,8 @@ class TestFvOptions:
         assert float(coeffs["rotorRadius"]) == pytest.approx(RATED_RADIUS, abs=1e-4)
         assert [float(v) for v in coeffs["freeStreamVelocity"]] == [0.0, 10.659, 0.0]
         assert [float(v) for v in coeffs["origin"]] == [0.0, 0.0, 0.0]
-        assert [float(v) for v in coeffs["axis"]] == [0.0, -1.0, 0.0]
+        # S7: the DOWNWIND axis (clockwise seen from upwind, physical sense).
+        assert [float(v) for v in coeffs["axis"]] == [0.0, 1.0, 0.0]
         assert [float(v) for v in coeffs["verticalDirection"]] == [0.0, 0.0, 1.0]
 
     def test_three_blades_120_apart(self, fvoptions):
@@ -611,14 +619,14 @@ class TestFvOptions:
         for element, row in zip(rows, geometry, strict=True):
             assert len(element) == 7
             assert float(element[0]) == pytest.approx(
-                row["axial_distance_m"], abs=1e-6
+                -row["axial_distance_m"], abs=1e-6
             )
             assert float(element[1]) == pytest.approx(row["radius_m"], abs=1e-6)
-            assert float(element[2]) == pytest.approx(row["azimuth_deg"], abs=1e-6)
+            assert float(element[2]) == pytest.approx(-row["azimuth_deg"], abs=1e-6)
             assert float(element[3]) == pytest.approx(row["chord_m"], abs=1e-6)
             assert float(element[4]) == pytest.approx(row["chord_mount"], abs=1e-6)
             assert float(element[5]) == pytest.approx(row["pitch_deg"], abs=1e-6)
-            assert float(element[6]) == pytest.approx(row["curve_angle_deg"], abs=1e-6)
+            assert float(element[6]) == pytest.approx(-row["curve_angle_deg"], abs=1e-6)
 
     def test_element_twist_sign(self, fvoptions):
         rows = _coeffs(fvoptions)["blades"]["blade1"]["elementData"]
@@ -636,7 +644,8 @@ class TestFvOptions:
         # Option (b): the physical along-blade radius, coned by 4 deg.
         assert tip == pytest.approx(120.9699, abs=1e-3)
         assert tip > float(coeffs["rotorRadius"])
-        assert float(coeffs["coneAngle"]) == pytest.approx(4.0)
+        # S7: downwind rotor axis, so the upwind precone is negative.
+        assert float(coeffs["coneAngle"]) == pytest.approx(-4.0)
         projected = tip * math.cos(math.radians(4.0))
         assert projected == pytest.approx(float(coeffs["rotorRadius"]), abs=1e-3)
 
@@ -733,14 +742,14 @@ class TestCaseSkeleton:
         )
 
     def test_flow_axis_y_points_flow_and_rotor_along_y(self, tmp_path):
-        """The Aeroelast/FSI orientation: fluid +Y, rotor axis -Y, blade axis +Z."""
+        """The Aeroelast/FSI orientation: fluid +Y, rotor axis +Y (downwind), blade axis +Z."""
         case_dir = tmp_path / "y"
         assert (
             generate_case.main(["--case-dir", str(case_dir), "--flow-axis", "y"])
             == 0
         )
         fv = (case_dir / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (0 -1 0);" in fv
+        assert "axis (0 1 0);" in fv
         assert "verticalDirection (0 0 1);" in fv
         assert "freeStreamVelocity (0 10.659 0);" in fv
         u = (case_dir / "0.org" / "U").read_text(encoding="utf-8")
@@ -758,7 +767,7 @@ class TestCaseSkeleton:
 
     def test_default_flow_axis_is_aeroelast_y(self):
         fv = (CASE_DIR / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (0 -1 0);" in fv
+        assert "axis (0 1 0);" in fv
         assert "freeStreamVelocity (0 10.659 0);" in fv
 
     def test_tower_alm_is_included_from_the_windio_tower(self, fvoptions):
@@ -786,17 +795,17 @@ class TestCaseSkeleton:
 
     def test_tower_is_offset_downwind_by_the_windio_overhang(self, fvoptions):
         # Rotor at the origin: the tower (yaw axis) is one WindIO overhang
-        # downwind, so axialDistance = -overhang (the rotor axis points upwind).
+        # downwind, so axialDistance = +overhang (the rotor axis points downwind).
         overhang = blade_geometry.read_tower_overhang()
         assert overhang == pytest.approx(12.0313, abs=1e-3)
         rows = _coeffs(fvoptions)["tower"]["elementData"]
         for row in rows:
-            assert float(row[0]) == pytest.approx(-overhang, abs=1e-9)
+            assert float(row[0]) == pytest.approx(overhang, abs=1e-9)
 
     def test_rotation_defaults_to_ccw(self, tmp_path):
-        # The physical rotation sense is not yet pinned to the CCBlade label (a
-        # naive flip inverts the rotor thrust), so the default stays the
-        # turbinesFoam ccw convention; --rotation cw is available but unused.
+        # rotationDirection +1 about the downwind axis is the physical sense
+        # (clockwise seen from upwind, S7); --rotation cw only reverses omega
+        # without mirroring the blade and is not a physical option.
         fv = (CASE_DIR / "system" / "fvOptions").read_text(encoding="utf-8")
         assert "rotationDirection 1;" in fv
         case_dir = tmp_path / "cw"
@@ -1120,7 +1129,7 @@ class TestCaseSkeleton:
             == 0
         )
         fv = (case_dir / "system" / "fvOptions").read_text(encoding="utf-8")
-        assert "axis (-1 0 0);" in fv
+        assert "axis (1 0 0);" in fv
         assert "freeStreamVelocity (10.659 0 0);" in fv
         u = (case_dir / "0.org" / "U").read_text(encoding="utf-8")
         assert "uniform (10.659 0 0)" in u
@@ -1499,6 +1508,9 @@ class TestWriteNodePerf:
         # Immediately after the surfaceGeometry line, in the blade1 template.
         assert (
             'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
+            "                surfaceFrame bladeRoot;\n"
+            "                surfaceRootOffset 3.97;\n"
+            "                kernel cosineConservative;\n"
             "                writeNodePerf true;\n"
         ) in text
         blades = _coeffs(_parse_foam(text))["blades"]
@@ -2217,3 +2229,104 @@ class TestTipCorrection:
         # An explicit flag wins over the environment.
         assert generate_case.resolve_tip_correction_active("off") == "off"
         assert generate_case.resolve_wake_turns(4) == 4
+
+
+# --- blade surface frame (fsi-surface-pressure-forces T15, S6) -------------------
+class TestBladeSurfaceFrame:
+    """The asm-mesh twin reads its STL as the fem-shell/WindIO v2 blade-root frame f.
+
+    The committed STL is in the case frame (hub centre origin, +x chord LE->TE); read with the legacy
+    canonical convention (+y chord) the surface was turned 90 deg about the span, and its prebend was
+    counted twice. The twin now says `surfaceFrame bladeRoot; surfaceRootOffset <hub radius>` and the stager
+    converts the committed file to frame f: (-x, y, z - hub radius), a mirror (winding reversed).
+    """
+
+    FEMSHELL_STL = PACKAGE / "runs" / "t7-femshell" / "stl" / "blade.stl"
+    HUB = 3.97
+    TWIN = CASE_DIR / "system" / "fvOptions.ASM-MESH"
+    STAGE = PACKAGE / "tools" / "stage_blade_stl.py"
+    SOURCE = TURBINESFOAM / "geometry" / "stl" / "iea15mw_blade.stl"
+
+    @staticmethod
+    def _signed_volume(tris):
+        import numpy as np
+
+        return float(np.einsum("ij,ij->i", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum() / 6.0)
+
+    def _stage(self, tmp_path):
+        stage = _load("iea15mw_frame_stage_" + tmp_path.name, self.STAGE)
+        assert stage.main(["--run-dir", str(tmp_path)]) == 0
+        return stage, tmp_path / stage.STAGED_RELATIVE
+
+    def test_twin_declares_the_blade_root_frame_with_the_hub_radius(self):
+        text = self.TWIN.read_text(encoding="utf-8")
+        assert blade_geometry.HUB_RADIUS == pytest.approx(self.HUB)
+        assert (
+            'surfaceGeometry "constant/triSurface/iea15mw_blade.stl";\n'
+            "                surfaceFrame bladeRoot;\n"
+            "                surfaceRootOffset 3.97;\n"
+            "                kernel cosineConservative;\n"
+        ) in text
+        # only the mesh twin carries a surface
+        for other in ("fvOptions.ALM", "fvOptions.ASM"):
+            assert "surfaceFrame" not in (CASE_DIR / "system" / other).read_text(encoding="utf-8")
+
+    def test_stager_converts_the_case_frame_to_the_blade_root_frame(self, tmp_path):
+        import numpy as np
+
+        stage, staged = self._stage(tmp_path)
+        src, out = stage.read_triangles(self.SOURCE), stage.read_triangles(staged)
+        assert out.shape == src.shape
+        # (x, y, z) -> (-x, y, z - hub), triangle (a, b, c) -> (c, b, a), single-precision file
+        expect = src[:, ::-1, :] * np.array([-1.0, 1.0, 1.0]) - np.array([0.0, 0.0, self.HUB])
+        assert np.abs(out - expect).max() < 2e-5
+        assert out[:, :, 2].min() == pytest.approx(0.0, abs=1e-5)
+        # a mirror with reversed winding keeps the outward normals: same signed volume, still positive
+        assert self._signed_volume(out) == pytest.approx(self._signed_volume(src), rel=1e-4)
+        assert self._signed_volume(out) > 0
+
+    def test_stager_prints_the_source_digest(self, tmp_path, capsys):
+        import hashlib
+
+        stage = _load("iea15mw_frame_stage_digest", self.STAGE)
+        assert stage.main(["--run-dir", str(tmp_path)]) == 0
+        assert capsys.readouterr().out.strip() == hashlib.sha256(self.SOURCE.read_bytes()).hexdigest()
+
+    def test_stager_rejects_a_stl_whose_root_plane_is_not_the_hub_radius(self, tmp_path, capsys):
+        import hashlib
+        import json
+        import numpy as np
+
+        stage = _load("iea15mw_frame_stage_reject", self.STAGE)
+        tris = stage.read_triangles(self.SOURCE) + np.array([0.0, 0.0, 0.5])
+        shifted = tmp_path / "shifted.stl"
+        stage.write_binary_stl(shifted, tris)
+        meta = tmp_path / "meta.json"
+        meta.write_text(json.dumps({"stl_sha256": hashlib.sha256(shifted.read_bytes()).hexdigest()}))
+        code = stage.main(["--run-dir", str(tmp_path / "run"), "--stl", str(shifted), "--metadata", str(meta)])
+        assert code == stage.EXIT_STAGING
+        assert "root plane" in capsys.readouterr().err
+        assert not (tmp_path / "run").exists()
+
+    @pytest.mark.skipif(not FEMSHELL_STL.is_file(), reason="fem-shell CLI blade STL (runs/t7-femshell) not present")
+    def test_staged_surface_is_the_femshell_frame_f_surface(self, tmp_path):
+        import numpy as np
+        from scipy.spatial import cKDTree
+
+        stage, staged = self._stage(tmp_path)
+        ref = np.unique(stage.read_triangles(self.FEMSHELL_STL).reshape(-1, 3).round(5), axis=0)
+        mine = np.unique(stage.read_triangles(staged).reshape(-1, 3).round(5), axis=0)
+        d = cKDTree(mine).query(ref)[0]
+        # the 1 m fem-shell mesh vs the dense committed surface: tessellation-sized (measured max 0.30 at
+        # the tip cap, p99 0.125 m); an unconverted or mirrored file is metres away (max 2.1 m)
+        assert d.max() < 0.35
+        assert np.percentile(d, 99) < 0.15
+
+
+def test_asm_mesh_blades_use_the_conservative_cosine_kernel():
+    """T17 (L28/L30): the plain cosine kernel over-deposits 1.43-1.63x on the graded mesh (T16)."""
+    assert generate_case.SURFACE_KERNEL == "cosineConservative"
+    text = (CASE_DIR / "system" / "fvOptions.ASM-MESH").read_text(encoding="utf-8")
+    assert text.count("kernel cosineConservative;") == 1  # blade2/blade3 inherit `$blade1;`
+    for other in ("fvOptions.ALM", "fvOptions.ASM"):
+        assert "kernel" not in (CASE_DIR / "system" / other).read_text(encoding="utf-8")

@@ -88,7 +88,7 @@ is the 4 deg precone projection of the blade onto the rotor plane.
 | column | meaning |
 |---|---|
 | `r_over_R` | projected radius / R_published; tip -> 1.0 |
-| `radius_m` | `HubRad + BlSpn` (along-blade; tip 120.9699 m). Feed this to the ALM `radius` column together with `coneAngle 4`. |
+| `radius_m` | `HubRad + BlSpn` (along-blade; tip 120.9699 m). Feed this to the ALM `radius` column together with `coneAngle -4` (downwind axis). |
 | `span_m` | AeroDyn `BlSpn` (0 .. 116.99993 m) |
 | `chord_m` | AeroDyn `BlChord` |
 | `twist_deg` | AeroDyn `BlTwist`, positive nose-up towards feather |
@@ -243,14 +243,15 @@ readiness note's proposed 9.0786 is *not* reproduced: it implies 7.6575 rpm, not
 the rated 7.518 rpm (the tests assert both the computed value and this
 discrepancy).
 
-### Precone decision — option (b): physical radius + `coneAngle 4`
+### Precone decision — option (b): physical radius + `coneAngle -4`
 
 The 15 MW rotor has a 4 deg precone. Two representations were considered:
 
 - **(a)** flatten the rotor in-plane: put the *projected* radius in `elementData`
   and set `rotorRadius 120.675`;
 - **(b)** keep the *physical* along-blade radius (`HubRad + BlSpn`, tip
-  120.9699 m) and render `coneAngle 4`, letting the source project it.
+  120.9699 m) and render `coneAngle -4` (negative: the rotor axis is the
+  downwind axis, so the precone leans upwind), letting the source project it.
 
 **Chosen: (b).** `axialFlowTurbineALSource` supports the cone directly —
 `coneAngle` is a documented `lookupOrDefault` key
@@ -278,13 +279,14 @@ by the physics still matches the P0 table.
   set; the **7th `curveAngle`** is an additive turbinesFoam extension (absent in
   legacy 6-column tables) that tilts the element section frame:
   - `radius = HubRad + BlSpn` (physical along-blade radius; cone via
-    `coneAngle 4`);
-  - `axialDistance = -BlCrvAC` (prebend, up to 3.999 m at the tip; `+axis_` is
-    upwind);
-  - `azimuth = asin(BlSwpAC / radius)` (sweep);
+    `coneAngle -4`);
+  - `axialDistance = +BlCrvAC` (prebend, up to 3.999 m upwind at the tip; `+axis_`
+    is downwind);
+  - `azimuth = -asin(BlSwpAC / radius)` (sweep; +BlSwpAC is opposite to the
+    rotation, and the azimuth rotates along it);
   - `chordMount` = section aerodynamic centre; `pitch = -(twist + collective)`
     (AeroDyn also negates `BlTwist`);
-  - `curveAngle = BlCrvAng` (the local prebend slope, up to -5.77 deg at the
+  - `curveAngle = -BlCrvAng` (the local prebend slope, up to -5.77 deg at the
     tip), applied as a rotation of the element frame about the local tangential
     axis.
 
@@ -307,15 +309,35 @@ One `axialFlowTurbineALSource` at `origin (0 0 0)` (the rotor/hub at the
 origin), `verticalDirection (0 0 1)`. `generate_case.py --flow-axis` selects the
 orientation:
 
-- **`y` (default, Aeroelast/FSI)** — `axis (0 -1 0)`, `freeStreamVelocity (0
-  10.659 0)`: fluid in **+Y**, rotor axis **−Y**, blade axis **+Z**, profiles in
+- **`y` (default, Aeroelast/FSI)** — `axis (0 1 0)`, `freeStreamVelocity (0
+  10.659 0)`: fluid in **+Y**, rotor axis **+Y** (downwind), blade axis **+Z**, profiles in
   the XY plane — the Aeroelast frame, so the fluid and structural meshes
   coincide for FSI. The domain is the `R_z(+90°)` image (Y the 20D axis, X the
   8D one).
-- **`x` (OpenFAST/AeroDyn)** — `axis (-1 0 0)`, `freeStreamVelocity (10.659 0
+- **`x` (OpenFAST/AeroDyn)** — `axis (1 0 0)`, `freeStreamVelocity (10.659 0
   0)`: fluid and rotor axis along X, domain elongated in X.
 
 The `elementData` is rotor-relative and does **not** change with the flow axis.
+
+**Rotation sense and frame (S7).** The rendered axis is the **downwind** axis and
+`rotationDirection` stays `1`, so the rotor turns **clockwise seen from upwind**
+(right-handed about the downwind axis): with the wind along +y and +z up the top
+blade moves to **+x**, the leading edge goes first, and `+BlSwpAC` (opposite to
+the rotation) lies at −x. This is the real IEA-15 sense and the fem-shell
+convention (frame `f`: +x chord TE→LE, +y downwind, +z span). Prebend and
+precone lean upwind (−y), the tower stands downwind (`axialDistance =
++overhang`) and the power keeps its sign (omega positive about the axis). The
+committed CSV keeps the legacy upwind-axis columns (`axial_distance_m =
+-BlCrvAC`, `azimuth_deg = +asin(BlSwpAC/r)`, `curve_angle_deg = +BlCrvAng`);
+`blade_geometry.element_rows` maps them to the rendered rows.
+`--rotation cw` (`rotationDirection -1`) only reverses omega without mirroring
+the blade and is not a physical option. Pinned by
+`tests/test_iea_rotation_sense.py`.
+
+> **Runs made before this change are the mirror image** (axis upwind, rotor
+> counter-clockwise seen from upwind, top blade to −x). They are aerodynamically
+> equivalent (inflow, shear, tower and tilt are symmetric about x = 0) but cannot
+> be mapped to the structural frame by a rotation; use the new render for FSI.
 Neutral baseline (both orientations):
 
 - `dynamicStall { active off; }`
@@ -418,7 +440,7 @@ structure the comparison measures:
 
 Both wake regions run one level below the disk (level 2, ~1.9 m at the default
 3) so the wake and the tower shadow are comparable. Downstream is
-`-rotor_axis` — the rotor axis points upwind — so the cylinder points +y for the
+the rotor axis — it points downwind — so the cylinder points +y for the
 default Aeroelast axis and +x for `--flow-axis x`.
 
 **ASM and ASM+mesh on the Dag & Sorensen arm** (`scripts/submit_v14_asm_ds.sh`,
@@ -500,6 +522,33 @@ table (default bands r/R 0.3-0.5, 0.5-0.7, 0.7-0.9 and the pooled 0.3-0.9);
 bands (`LO <= r/R < HI`, `0 <= LO < HI <= 1`, pooled row = min..max) so the tip
 region can be compared, reference columns included.
 
+**Tangential component against OLAF.** The ALM `c_ref_n`/`c_ref_t` are the
+rotor-plane pair (`Cx`, `Cy`); the AeroDyn `Cn`/`Ct` in the store are the *chord*
+pair, `Cn = Cx cos(theta) + Cy sin(theta)`, `Ct = -Cx sin(theta) + Cy cos(theta)`,
+`theta = BlTwist + pitch` (OpenFAST `AeroDyn_IO.f90`, `BNCn`/`BNCt`). With
+`--references` the table therefore carries `<source>_cx`, `<source>_cy` and the
+ratios `_cx_ratio`/`_cy_ratio` (reference rotated into the plane frame, `--pitch`
+default 0 = rated `BlPitch`) for `olaf-fvw`/`openfast-bem`; use those. The older
+`_cn_ratio`/`_ct_ratio` mix frames (`ct` ratios 0.4-1.3 here mean nothing).
+CCBlade's frame is undocumented in the store and is not rotated (`n/a`).
+The rotation was validated on IEA-22, where the raw OLAF/BEM spanwise forces are on
+disk: `sum(Fy r)` reproduces the OpenFAST torque within 1.3 % (see
+`../iea22mw/README.md`).
+
+**The `olaf-fvw` block** of `analysis/spanwise-references.csv` (OpenFAST OLAF
+free-vortex-wake `alpha_deg`/`cn`/`ct`, chord frame, no tip loss) is written by
+`scripts/import_olaf_reference.py` from the gitignored
+`reference/olaf-15rev/spanwise_olaf.csv` (the 120 s, 15-revolution run; spanwise
+means over its last 3 revolutions). The provenance note on every row is derived
+from the source directory (its name, the `TMax` of its `*.fst`, and the wind
+speed, rpm and averaging window of the `OLAF` row of its `rotor_summary.csv`), and
+the tool refuses a directory without those files (exit 5), so the label cannot
+disagree with the file read. Until 2026-11-24 the block had been imported from
+`reference/olaf-rated/` (4 revolutions, Cp 0.5897) under a note that claimed the
+15-revolution run; it was re-imported from `olaf-15rev` that day. Ratios against
+`olaf-fvw` computed before then (for example by `compare_spanwise.py --references`
+or `band_ratio_vs_reference.py`) should be recomputed.
+
 The committed CSVs are frozen while the runs are live, so a redraw now differs
 from the committed PNG wherever the runs have advanced past the snapshot
 window; the reference curves are byte-for-byte the same conversion.
@@ -548,3 +597,7 @@ coefficients, the outboard tangential excess).
 See `PROVENANCE.md`: the `Re = 3.0e6` header is nominal for all 50 stations
 (the WindIO per-section Re differs), and the polars are the 2-D tables with no
 3-D stall-delay correction.
+
+## Chordwise Cp tables (FSI surface forces)
+
+`data/airfoil-cp/` holds XFOIL Cp_upper/Cp_lower tables per airfoil of the WindIO yaml (`chordwiseCp` format) and `stations_airfoils.csv`, the per-station airfoil pair and blend weight; thick, flatback and circular airfoils have no table (fallback list in `fallback.csv`). See `data/airfoil-cp/PROVENANCE.md`.

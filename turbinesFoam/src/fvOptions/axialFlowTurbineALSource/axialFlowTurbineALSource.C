@@ -100,6 +100,68 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
         bladeSubDict.add("fieldNames", coeffs_.lookup("fieldNames"));
         bladeSubDict.add("profileData", profileData_);
 
+        // fem-shell contract, S10: a blade may copy another blade's elastic
+        // displacement (fsi { contract femShell; deformationFrom <blade>; })
+        // instead of owning a preCICE mesh. The donor must be another blade
+        // with its own femShell fsi block; its registry displacement field
+        // name is injected for the sampler
+        if (bladeSubDict.found("fsi"))
+        {
+            const dictionary& fsiDict = bladeSubDict.subDict("fsi");
+
+            if (fsiDict.found("deformationFrom"))
+            {
+                const word donor = fsiDict.get<word>("deformationFrom");
+
+                if (!bladesDict_.isDict(donor) || donor == bladeName)
+                {
+                    FatalIOErrorInFunction(fsiDict)
+                        << "Unknown deformationFrom target '" << donor
+                        << "' for " << bladeName << nl
+                        << "Valid targets (another blade): "
+                        << bladeNames_ << nl << exit(FatalIOError);
+                }
+
+                const dictionary& donorFsi =
+                    bladesDict_.subDict(donor).subOrEmptyDict("fsi");
+
+                if
+                (
+                    donorFsi.getOrDefault<word>("contract", "legacy")
+                 != "femShell"
+                 || donorFsi.found("deformationFrom")
+                )
+                {
+                    FatalIOErrorInFunction(fsiDict)
+                        << "deformationFrom " << donor << " of " << bladeName
+                        << ": the target must have its own fsi block with "
+                        << "'contract femShell' (and no deformationFrom)" << nl
+                        << exit(FatalIOError);
+                }
+
+                bladeSubDict.findDict("fsi", keyType::LITERAL)->add
+                (
+                    "deformationFromField",
+                    donorFsi.getOrDefault<word>
+                    (
+                        "displacementField",
+                        "surfaceDisplacement"
+                    ),
+                    true
+                );
+                bladeSubDict.findDict("fsi", keyType::LITERAL)->add
+                (
+                    "deformationFromCoordField",
+                    donorFsi.getOrDefault<word>
+                    (
+                        "coordinateField",
+                        "surfaceCoords"
+                    ),
+                    true
+                );
+            }
+        }
+
         // Disable individual lifting line end effects model if rotor-level
         // end effects model is active
         if
@@ -114,6 +176,17 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
         else if (endEffectsModel_ == "liftingLine" and endEffectsActive_)
         {
             bladeSubDict.add("endEffects", true);
+        }
+
+        // Opt-in near-tip virtual-camber correction (default absent: the blade
+        // dictionary is left untouched)
+        if (coeffs_.found("nearTipCorrection"))
+        {
+            bladeSubDict.add
+            (
+                "nearTipCorrection",
+                coeffs_.subDict("nearTipCorrection")
+            );
         }
 
         if (debug)
@@ -176,7 +249,10 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
             // Set initial velocity of quarter chord
             scalar radiusCorr = sqrt(magSqr((chordMount - 0.25)*chordLength)
                                      + magSqr(radius));
-            vector initialVelocity = azimuthalDirection_*omega_*radiusCorr;
+            // Under fsiRotor the sign of omega is applied by setSpeed(), so the
+            // seed only carries the direction (right-handed about the axis)
+            const scalar omegaSeed = hasFsiRotor_ ? mag(omega_) : omega_;
+            vector initialVelocity = azimuthalDirection_*omegaSeed*radiusCorr;
             scalar velAngle = atan2(((chordMount - 0.25)*chordLength), radius);
             rotateVector(initialVelocity, vector::zero, axis_, velAngle);
             initialVelocities[j] = initialVelocity;
@@ -284,6 +360,36 @@ void Foam::fv::axialFlowTurbineALSource::createBlades()
 
             // Outward root -> tip construction span
             vector surfaceSpanDirection = tipPoint - rootPoint;
+
+            // A blade-root-frame surface (fem-shell/WindIO v2, frame f)
+            // carries the prebend and the sweep itself, while the element
+            // points above already include them: tip - root would count them
+            // twice. Its construction span is the coned span only (the unit
+            // radial direction rotated by the cone, then the azimuth of the
+            // first element like the chord); the canonical frame keeps the
+            // legacy tip - root span (Phase VI bitwise unchanged).
+            if
+            (
+                bladeSubDict.getOrDefault<word>("surfaceFrame", "canonical")
+             == "bladeRoot"
+            )
+            {
+                surfaceSpanDirection = radialDirection_;
+                rotateVector
+                (
+                    surfaceSpanDirection,
+                    vector::zero,
+                    azimuthalDirection_,
+                    -coneAngleRadians
+                );
+                rotateVector
+                (
+                    surfaceSpanDirection,
+                    vector::zero,
+                    axis_,
+                    degToRad(elementData[0][2] + azimuthalOffset)
+                );
+            }
 
             if (mag(surfaceSpanDirection) < SMALL)
             {
@@ -603,6 +709,40 @@ void Foam::fv::axialFlowTurbineALSource::createNacelle()
 }
 
 
+// Prandtl-type loss argument min(1, exp(numerator/sinPhi)) without the
+// floating-point overflow of exp(+large) (or of a division by a vanishing
+// sin(phi), as for a relative velocity lying in the rotor plane), which raises
+// SIGFPE under FOAM_SIGFPE. The numerator is -(B/2)*(...) and is negative
+// for a physical station. Whenever the legacy expression is finite the result
+// is bit-identical: a positive exponent only ever yielded 1 after the min().
+namespace
+{
+Foam::scalar glauertAcosArg
+(
+    const Foam::scalar numerator,
+    const Foam::scalar sinPhi
+)
+{
+    using namespace Foam;
+
+    scalar expo = 0;
+    if (mag(sinPhi) > VSMALL)
+    {
+        expo = numerator/sinPhi;
+    }
+    else if (numerator != 0)
+    {
+        // sin(phi) -> 0: the exponent diverges with the sign of the quotient
+        // (a vanishing sin(phi) counts as positive)
+        const bool negative = (numerator < 0) == (sinPhi >= 0);
+        expo = negative ? -GREAT : GREAT;
+    }
+
+    return Foam::exp(min(expo, scalar(0)));
+}
+}
+
+
 void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
 {
     if (debug)
@@ -650,13 +790,22 @@ void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
             (
                 endEffectsModel_ + "Coeffs"
             );
+            // [GlauertPrandtl] Prandtl-type tip and hub loss factor
+            //     f = (2/pi) acos(exp(-(B/2)(1/r* - 1)/sin(phi)))   (tip)
+            //     f = (2/pi) acos(exp(-(B/2)(r - rHub)/(rHub sin(phi))))
+            //                                                       (hub)
+            // Primary source NOT YET VERIFIED (no primary citation in this
+            // repository). The formula is cited only as the form used by
+            // NREL AeroDyn BEMT (BEMT.f90), not as a verified attribution to
+            // Prandtl or Glauert. See REFERENCES.md, "Not yet verified".
             if (endEffectsModel_ == "Glauert")
             {
                 if (endEffectsCoeffs.lookupOrDefault("tipEffects", true))
                 {
-                    scalar acosArg = Foam::exp
+                    scalar acosArg = glauertAcosArg
                     (
-                        -nBlades_/2.0*(1.0/rootDist - 1)/sin(phi)
+                        -nBlades_/2.0*(1.0/rootDist - 1),
+                        sin(phi)
                     );
                     f = 2.0/pi*acos(min(1.0, acosArg));
                 }
@@ -688,15 +837,26 @@ void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
                     }
                     const scalar rLocal =
                         hubRadius_ + rootDist*(rotorRadius_ - hubRadius_);
-                    scalar acosArg = Foam::exp
+                    scalar acosArg = glauertAcosArg
                     (
-                        -nBlades_/2.0*(rLocal - hubRadius_)/hubRadius_/sin(phi)
+                        -nBlades_/2.0*(rLocal - hubRadius_)/hubRadius_,
+                        sin(phi)
                     );
                     f *= 2.0/pi*acos(min(1.0, acosArg));
                 }
             }
             else if (endEffectsModel_ == "Shen")
             {
+                // [Shen2005] W. Z. Shen, R. Mikkelsen, J. N. Sorensen, C. Bak,
+                // "Tip loss corrections for wind turbine computations",
+                // Wind Energy 8(4):457-475 (2005), doi:10.1002/we.153.
+                // Tip-loss exponent factor g multiplying the Prandtl
+                // exponent. Sign convention: the code computes
+                //     g = exp(-c1 (B lambda - c2)) + 0.1
+                // so c1 = +0.125 and c2 = 21 reproduce Shen 2005
+                //     g = exp[-0.125 (B lambda - 21)] + 0.1.
+                // The root factor below reflects the tip constant; it is not
+                // a Shen formula (no source defines a Shen hub loss).
                 scalar c1;
                 endEffectsCoeffs.lookup("c1") >> c1;
                 scalar c2;
@@ -732,6 +892,11 @@ void Foam::fv::axialFlowTurbineALSource::calcEndEffects()
 }
 
 
+// [DagSorensen2020] K. O. Dag, J. N. Sorensen, "A new tip correction for
+// actuator line computations", Wind Energy 23(2):148-160 (2020),
+// doi:10.1002/we.2419. Eqs. 15-19 (bound circulation and trailed-vortex
+// geometry) and Eqs. 21-23 (Gaussian-regularised Biot-Savart induced
+// velocity, Eq. 23) as implemented in this function.
 void Foam::fv::axialFlowTurbineALSource::calcTipCorrection()
 {
     if (!tipCorrectionActive_)
@@ -1015,7 +1180,9 @@ void Foam::fv::axialFlowTurbineALSource::calcTipCorrection()
         }
     }
 
-    // Accumulate Eq. (23) for every actuator point and store the correction
+    // Accumulate Eq. (23) of [DagSorensen2020] (Dag & Sorensen, Wind Energy
+    // 23(2):148-160, 2020, doi:10.1002/we.2419) for every actuator point and
+    // store the correction
     const scalar invFourPi = 1.0/(4.0*pi);
 
     forAll(blades_, i2)
@@ -1277,7 +1444,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -1377,7 +1544,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }
@@ -1478,7 +1645,7 @@ void Foam::fv::axialFlowTurbineALSource::addSup
 )
 {
     // Rotate the turbine if time value has changed
-    if (time_.value() != lastRotationTime_)
+    if (time_.value() != lastRotationTime_ || hasFsiRotor_)
     {
         rotate();
     }

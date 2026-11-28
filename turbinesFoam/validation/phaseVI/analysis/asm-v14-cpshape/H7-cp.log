@@ -1,0 +1,28 @@
+Chordwise Cp reconstruction: runs/asm-U7-coarse-cpshape-var-tip-pitch-dag-sorensen-total-neartip
+sequence H, 7 m/s, table S809_Re1M_cp.csv
+RMS = RMS(dCp) at the experimental taps; xcp err = sim - exp; flags: beyond-attached (alpha > 14 deg), extrapolated (outside converged table)
+
+  r/R  alpha  cn_sim  cn_exp  scale     method   rmsU   rmsL  cpminErr  xcp_sim  xcp_exp  flags
+ 0.30   8.20   0.884   0.814  0.955      alpha  0.256  0.067    -0.037    0.272    0.270  
+ 0.30   8.20   0.884   0.814    nan  cnmatched  0.216  0.203     0.459    0.292    0.270  
+ 0.30   8.20   0.884   0.814    nan tableexpcn  0.412  0.430     0.974    0.307    0.270  
+ 0.47   7.88   0.877   0.920  0.957      alpha  0.114  0.086    -0.016    0.277    0.278  
+ 0.47   7.88   0.877   0.920    nan  cnmatched  0.244  0.223     0.364    0.294    0.278  
+ 0.47   7.88   0.877   0.920    nan tableexpcn  0.146  0.105    -0.216    0.275    0.278  
+ 0.63   6.99   0.832   0.867  0.937      alpha  0.114  0.068    -0.197    0.291    0.290  
+ 0.63   6.99   0.832   0.867    nan  cnmatched  0.171  0.147     0.119    0.306    0.290  
+ 0.63   6.99   0.832   0.867    nan tableexpcn  0.100  0.055    -0.147    0.298    0.290  
+ 0.80   6.08   0.758   0.767  0.897      alpha  0.072  0.072    -0.055    0.304    0.293  
+ 0.80   6.08   0.758   0.767    nan  cnmatched  0.147  0.140     0.188    0.311    0.293  
+ 0.80   6.08   0.758   0.767    nan tableexpcn  0.125  0.121     0.142    0.311    0.293  
+ 0.95   5.01   0.541   0.517  0.739      alpha  0.116  0.156     0.103    0.314    0.280  
+ 0.95   5.01   0.541   0.517    nan  cnmatched  0.236  0.190     0.214    0.345    0.280  
+ 0.95   5.01   0.541   0.517    nan tableexpcn  0.277  0.221     0.228    0.349    0.280  
+
+Deposited strip loads (ASM chordwise output) vs taps; uniform = today's ASM split
+  r/R   N shapeUsed rmsDcpDep rmsDcpUni  xcpDep  xcpUni  xcpExp
+ 0.30   5      1.00     0.628     1.118   0.289   0.500   0.270
+ 0.47   5      1.00     0.714     1.272   0.293   0.500   0.278
+ 0.63   5      1.00     0.646     1.142   0.306   0.500   0.290
+ 0.80   5      1.00     0.581     1.008   0.319   0.500   0.293
+ 0.95   5      1.00     0.468     0.789   0.328   0.500   0.280

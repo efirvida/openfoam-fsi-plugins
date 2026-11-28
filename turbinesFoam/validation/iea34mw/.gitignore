@@ -1,0 +1,7 @@
+# Generated run trees (meshes, fields), OpenFAST outputs and Slurm logs.
+runs/
+runs-v14/
+[0-9]*.out
+[0-9]*.err
+__pycache__/
+*.py[cod]

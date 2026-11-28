@@ -213,3 +213,30 @@ python3 scripts/extractUAE6Reference.py --sequences s h
 
 That emits `sequence_H_*.csv` alongside, with the same row rule. The choice of
 which sequences to validate is recorded in `CATALOG.md`.
+
+## Chordwise Cp table (`chordwise_cp.csv`)
+
+Written by `scripts/extractChordwiseCp.py` (reuses the stem grammar, the
+`err == 128` frame mask, the 0 deg canonical-point rule and `.10g` formatting of
+`extractUAE6Reference.py` / `extractYawPitchReference.py`).
+
+```sh
+python3 scripts/extractChordwiseCp.py --check-cn 12   # about 40 s; archive defaults to the main checkout
+```
+
+- Taps come from the `channels.csv` descriptions: `Pressure #N, SS% span, XX% upper|lower`,
+  `trailing` (x/c = 1) and `0% leading` (x/c = 0). Only SS in 30/47/63/80/95 is kept.
+- `cp_mean`/`cp_std` are the mean and population standard deviation over the unflagged
+  frames of the record; `qnorm_pa` is the record mean of `QNORM<SS>` (kept for reference).
+- **The `P...` channels are already Cp.** `channels.csv` labels them "Pascal", but dividing by
+  `QNORM` again gives values ~1e-3; the raw channel values integrate to the committed `cn`.
+  The default `--pressure-units cp` uses them as recorded; `--pressure-units pascal` divides
+  each frame by its `QNORM` for genuinely dimensional taps.
+- The leading-edge value (x/c = 0, a stagnation tap) and the trailing-edge value are shared
+  by both surfaces.
+
+**Integral check.** `cn = integral over x/c of (Cp_lower - Cp_upper)` (trapezoids on the
+sorted taps, LE and TE shared) against the committed `cn` of `sequence_{S,H}_spanwise.csv` and
+`yaw-pitch/pitch_spanwise.csv`: 625 station rows compared (all of them), max |dcn| = 5.0e-5,
+median 3.1e-8, none above 1e-3. The residual is the 4-decimal rounding of the workbook `cn`
+(worst: `h20m0000` 0.80, 1.10555 vs 1.10560; `h0700000` 0.47, 0.92035 vs 0.92040).

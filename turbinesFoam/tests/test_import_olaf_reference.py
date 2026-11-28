@@ -29,6 +29,14 @@ PACKAGE = Path(__file__).resolve().parents[1]
 SCRIPT = PACKAGE / "validation" / "iea15mw" / "scripts" / "import_olaf_reference.py"
 
 SOURCE_HEADER = "node,r_over_R,Vrel,Alpha,Vindx,Vindy,Cn,Ct,Fn,Ft,TnInd,AxInd\n"
+
+#: Provenance sidecars the importer reads next to the spanwise CSV (the real
+#: run directory ``reference/olaf-15rev`` carries both).
+FST_TEXT = "120.0                 TMax        - Total run time (s)\n"
+SUMMARY_TEXT = (
+    "case,V,rpm,pitch,window_s,thrust_N,torque_Nm,Cp,Ct,TSR\n"
+    "OLAF (free vortex wake),10.659,7.518,0.0,23.943,1.0,2.0,0.5312,0.82883,8.96\n"
+)
 REFERENCE_HEADER = "source,quantity,r_over_R_or_radius_m,value,unit,note\n"
 
 #: (node, r/R, Alpha, Cn, Ct) -- deliberately simple values so the formatting
@@ -61,6 +69,8 @@ def _write_source(path: Path) -> Path:
             "1.0,1.0,0.0,0.0\n"
         )
     path.write_text("".join(body))
+    (path.parent / "case.fst").write_text(FST_TEXT)
+    (path.parent / "rotor_summary.csv").write_text(SUMMARY_TEXT)
     return path
 
 
@@ -124,12 +134,13 @@ def test_block_maps_columns_units_and_one_row_per_station(tmp_path: Path) -> Non
         "IEA-15-240-RWT-Monopile",
         "10.659 m/s",
         "7.518 rpm",
-        "15-revolution",
-        "reference/olaf-rated/spanwise_olaf.csv",
-        "11605824",
         "AeroDyn",
     ):
         assert fact in note, fact
+    # Provenance is derived from the source run, not typed (see
+    # importOlafReference/test_olaf_import_provenance.py for the full note).
+    assert f"reference/{source.parent.name}/spanwise_olaf.csv" in note
+    assert "olaf-rated" not in note and "11605824" not in note
 
 
 def test_values_round_trip_at_ten_significant_digits(tmp_path: Path) -> None:

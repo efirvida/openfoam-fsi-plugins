@@ -19,14 +19,17 @@
 > and the packages under `validation/` document how each one was verified.
 >
 > 1. **Actuator-line load chain.** Two rotational-augmentation models for the
->    3D stall delay, after Du–Selig and after Lindenburg, and an optional
->    induced-velocity tip correction after Dağ & Sørensen, as an alternative to
+>    3D stall delay, after Du–Selig [DuSelig1998] and after Lindenburg [Lindenburg2004], and an optional
+>    induced-velocity tip correction after Dağ & Sørensen [DagSorensen2020]
+>    (*Wind Energy* 23(2):148-160, doi:10.1002/we.2419), as an alternative to
 >    the original Glauert end effects. That root effect is the Prandtl hub loss
 >    as AeroDyn builds it (`f_hub = (B/2)*(r − rHub)/rHub`, with the new
 >    rotor-level `hubRadius` key supplying `rHub`); the tip factor is unchanged.
 >    The previous root constant was the tip constant reflected about the mid
 >    radius, which no source supports, and a `rootEffects on` case must now set
->    `hubRadius`. The `Shen` model's root factor is still the reflected tip
+>    `hubRadius`. The `Shen` model's tip factor is Shen et al. 2005 [Shen2005]
+>    (*Wind Energy* 8(4):457-475, doi:10.1002/we.153; `c1 0.125; c2 21`
+>    reproduce its `g = exp[-0.125(B λ − 21)] + 0.1`); its root factor is still the reflected tip
 >    constant; no source defines a Shen hub loss, so it is left unchanged and
 >    unmeasured, a known follow-up. Both act on the polar lookup and are read
 >    from the element dictionary (`rotationalAugmentation { active on; … }`,
@@ -114,11 +117,13 @@ default actuator line element. It is a **hybrid** of two published models, not
 the model of one paper:
 
 - the **chord-averaged sampling and the uniform chordwise force distribution**
-  follow Yang & Sotiropoulos (arXiv:1702.02108v4, Sec. 2.1);
+  follow Yang & Sotiropoulos [YangSotiropoulos2018] (arXiv:1702.02108v4, Sec. 2.1);
 - the **force spreading** is a spherical Gaussian kernel,
   `eta = exp(-(r/eps)^2)/(eps^3 pi^1.5)`, as in the actuator surface model of
-  Massie, Ouro, Stoesser & Luo (2019, *Energies*), whose width is
-  `eps = max(c/4, 4*cbrt(V_cell))` (after Mendoza et al.). The paper's own
+  Massie, Ouro, Stoesser & Luo [Massie2019] (2019, *Energies* 12(24):4741,
+  doi:10.3390/en12244741, Eq. 13), whose width is
+  `eps = max(c/4, 4*cbrt(V_cell))` ("after Mendoza et al."; the Mendoza
+  reference is an inferred candidate [Mendoza2019], not verified). The paper's own
   smoothed four-point cosine delta kernel is not used here (see the
   *Kernel adaptation* note).
 
@@ -140,8 +145,8 @@ output) but differs in three ways:
    `meshFactor 1` (the NREL Phase VI case does) uses `eps = 2*cbrt(V)`, half
    of that. State the value used whenever a result is quoted. `meshFactor`
    scales the ALM and the no-mesh ASM projection epsilon and the ASM+mesh
-   `kernel gaussian` ablation; it has no effect on the default ASM+mesh cosine
-   kernel (support `2.5*h` of the cell).
+   `kernel gaussian` ablation; it has no effect on the ASM+mesh cosine kernels
+   (`cosine`, `cosineConservative`; support `2.5*h` of the cell).
 
 The cell loop that deposits the force is prefiltered with the chord bounding
 box grown by the kernel's truncation radius `eps*sqrt(ln 1000)` in metres; the
@@ -181,8 +186,14 @@ runtime, while the ALM tutorial defaults to `0.5`.
   inherited single-point kernel.
 - **Tip correction:** the surface element stores its mesh-based projection
   epsilon, so `tipCorrection { epsilon 0; }` (Dag & Sorensen) works on
-  surface elements. Before this fix the stored width stayed at `-VGREAT` and
-  the correction was silently zero for ASM and ASM+mesh.
+  surface elements. Two defects kept the stored width at `-VGREAT` (the
+  correction silently zero): the surface element never stored it (ASM, fixed
+  in 3ed889b), and with a mesh-backed `surfaceGeometry` (ASM+mesh) the strip
+  projection (`applyForceField`) is skipped, so it was never computed at all.
+  The element now computes its epsilon in `addSup` whenever the projection is
+  skipped. Only the ASM fix of 3ed889b covered the strip path; the
+  mesh-backed path is covered by the later fix (test
+  `tests/asmMeshTipEpsilon`). The deposited force is unchanged.
 - **HAWT-only:** the surface element is turbine-agnostic in principle, but
   only the axial-flow HAWT path is tested here. CFTAL/VAWT usage is
   untested.
@@ -194,6 +205,62 @@ runtime, while the ALM tutorial defaults to `0.5`.
   chord-averaged inflow and the strip-wise spreading, not from epsilon. The
   surface model's mesh-only epsilon is intended to be re-validated on a finer
   mesh where it gives 1–2 cells of overlap.
+
+## Near-tip virtual-camber correction (opt-in)
+
+Line models (BEM, lifting line, actuator line) over-predict the lift within about three chords of the
+blade tip because they sample the induction at a single chordwise point and miss the uneven chordwise
+induction of the real wing (the "virtual camber"). [Trigaux2024] Trigaux, Villeneuve, Dumas & Winckelmans (2024,
+*J. Fluid Mech.* 989:A1, doi:10.1017/jfm.2024.461; F. Trigaux PhD thesis, UCLouvain 2024, eq. 3.17-3.31
+and App. C) give a correction function `F_Cl` of the effective tip distance. The option scales the
+polar lift of every element:
+
+```
+cl <- cl * (1 - F_Cl((d_tip/c)_eff)),     (d_tip/c)_eff = integral from the element to the tip of ds / c(s)
+```
+
+The integral runs along the blade geometry chain with the chord linear between geometry points
+(thesis eq. 3.29-3.31); `F_Cl` is read by linear interpolation in `d/c` from the published table and is
+0 beyond the last tabulated `d/c` (3.46: outside the affected zone). There is no fitted coefficient.
+
+### Configuration
+
+Beside `tipCorrection` in `axialFlowTurbineALSourceCoeffs`:
+
+```
+nearTipCorrection
+{
+    active      on;                              // default off; absent block = off
+    model       TrigauxVirtualCamber;            // the only registered model
+    table       "system/trigaux2024_tableC.csv"; // case-relative or absolute path
+    kernel      "3D";                            // CSV block (default 3D)
+    sigmaOverC  0.25;                            // CSV block (default 0.25)
+}
+```
+
+`table` is either the committed
+`validation/phaseVI/data/near-tip-functions/trigaux2024_tableC.csv` (columns
+`kernel,sigma_over_c,d_over_c,F_l,F_Cl,F_alpha_e`; one `kernel`/`sigmaOverC` block is used) or a plain
+two-column `d/c F_Cl` file (blank or comma separated, `#` comments). `F_Cl` is independent of the kernel
+type and size in the thesis tables (spread <= 0.004 at the Phase VI stations), so any block may be used.
+
+### Behaviour and scope
+
+* Applied after the polar lookup (and dynamic stall / added mass) and before the end-effect factor and
+  the force, so the Dag & Sorensen circulation `0.5 c cl |Vrel|` uses the corrected `cl`, as in the
+  thesis (the correction acts during the force step). Drag and the angle of attack are unchanged.
+* `F_alpha_e` (the angle-of-attack correction that removes the mollification loss) is **not** applied:
+  with `tipCorrection` (Dag & Sorensen) on, the mollification is already compensated and `F_alpha_e` would
+  count it twice. Only the kernel-independent virtual-camber part `F_Cl` is used.
+* `(d_tip/c)_eff` and `F_Cl` are computed once at construction and printed per element. The geometry of a
+  rigid blade is static; for a deforming blade (FSI) the chain moves with the structure and the factor
+  would have to be refreshed each step (not done).
+* With `active on` the element CSV gets two extra trailing columns, `near_tip_f_cl,near_tip_d_over_c`;
+  with the option off the output is byte-identical to a build without it.
+* The Phase VI renderer exposes it as `--near-tip-correction on|off` (default on in the Phase VI renderer since Model
+  Definition v1.4, `off` = v1.3; variant `tip-pitch-dag-sorensen-neartip` = v1.4); see `validation/phaseVI/README.md`.
+* Caveat: the functions were derived on steady translating wings (NACA 0015, AR 15) against wall-resolved
+  RANS; they remove the lifting-line-class error, not the ALM-specific mollification excess.
 
 ## Rotational augmentation (3D stall delay)
 
@@ -424,8 +491,10 @@ surfaceGeometry       "constant/triSurface/phaseVI_blade.stl"; // required; pres
 surfaceOrigin         (0 0 0);        // construction frame; injected by AFTAL
 surfaceSpanDirection  (0 0 1);        // outward root -> tip; injected by AFTAL
 surfaceChordDirection (0 -1 0);       // trailing -> leading; injected by AFTAL
-kernel                cosine;         // cosine (default) | gaussian (ablation)
-meshFactor            1.0;            // gaussian kernel only (inert for cosine); fallback below
+surfaceFrame          canonical;      // canonical (default) | bladeRoot: input frame of the file
+surfaceRootOffset     0.0;            // bladeRoot only (required there): hub radius, m
+kernel                cosine;         // cosine (default) | cosineConservative | gaussian (ablation)
+meshFactor            1.0;            // gaussian kernel only (inert for the cosine kernels); fallback below
 rho                   1.0;            // reference density for the SI contract/CSV
 referenceVelocity     1.0;            // accepted for shared-template parity; unused
 nu                    -1.0;           // accepted for shared-template parity; unused
@@ -443,6 +512,65 @@ resolution). `axialFlowTurbineALSource` injects `surfaceOrigin`,
 (trailing -> leading, before element pitch) from the blade construction frame
 after cone/azimuth; a standalone source supplies them itself, and a user
 `bodyOrigin`/`bodyAxis` overrides the body-frame defaults.
+
+**Conservative cosine kernel (`kernel cosineConservative`).** The default
+`cosine` kernel deposits `f_c = -F w_c/V_c` with the dimensionless weight
+`w_c` (Eq. 8), which is neither multiplied by the cell volume nor
+renormalised: the deposited integral is `Sum_c f_c V_c = -F Sum_c w_c`, equal to
+`-F` only on a uniform cubic stencil. On a graded mesh it is off: 1.43-1.63x
+on the IEA-15 asm-mesh template (nodes up to 4.6x at the refinement interface,
+under-deposit 0.53-0.9 on the fine side), 1.0002 on the Phase VI mesh
+(`validation/tools/deposit_weight_sum.py` measures it). `cosineConservative`
+keeps the same weights and deposits `f_c = -F w_c/Sum_c'(w_c' V_c')`, so that
+`Sum_c f_c V_c = -F` to round-off for every node (the sign is the reaction on
+the flow). The denominator is accumulated per node over the local cells and
+reduced across ranks in one list reduction per distribution, so a support
+crossing a processor boundary is normalised by its full cell set (tested on 2
+ranks, `tests/test_conservative_kernel.py`; the cost is a second pass over each
+node's support). A node whose support has no receiving cell on any rank
+(zero total weight) deposits nothing, as the plain cosine path does, and is
+counted (`bladeSurfaceSampler::zeroSupportNodes()`, with a warning). The
+default `cosine` path is bitwise unchanged; the IEA-15/22 asm-mesh case
+generators render `kernel cosineConservative`, and the fsi-smoke
+`KERNEL=` pass-through accepts it.
+
+**Input frame of the surface file (`surfaceFrame`).** The default,
+`surfaceFrame canonical`, is the legacy convention: the file is in the
+canonical generation frame (+z span from the rotor origin, +y chord trailing ->
+leading, +x = y ^ z) and every existing case is unchanged (bitwise).
+`surfaceFrame bladeRoot` reads a file in the blade frame *f* of the
+fem-shell/WindIO v2 mesh: +z span with the origin at the blade **root**, +x
+chord trailing -> leading, +y suction/downwind, twist and prebend baked in, no
+cone, tilt or pitch. `surfaceRootOffset` (required with `bladeRoot`) is the
+distance along the span from the rotor origin to that root, i.e. the hub
+radius (the hub centre is at `(0 0 -hubRadius)` in *f*). *f* -> canonical is
+`Rz(+90 deg)` plus the shift,
+
+```
+x_c = -y_f,   y_c = x_f,   z_c = z_f + surfaceRootOffset
+```
+
+and the canonical frame is then placed by the injected construction frame as
+before, so the cone, the prebend tilt, the azimuth and the static
+azimuth/tilt/yaw/pitch act on it. A frame-*f* file therefore gives the same
+centroids and normals as the equivalent canonical file read with the default.
+A missing `surfaceRootOffset` or an unknown `surfaceFrame` is fatal.
+
+**Construction span of a `bladeRoot` surface.** `axialFlowTurbineALSource`
+injects, for the canonical frame, `surfaceSpanDirection = tipPoint - rootPoint`
+of the element points (legacy, unchanged). A frame-*f* file already carries the
+prebend and the sweep, which the element points include as well, so that span
+would count them twice (measured on IEA-15: the placed quarter chord up to
+1.38 m chordwise and 4.42 m normal off the element line at the tip). With
+`surfaceFrame bladeRoot` the injected span is the **coned span** only: the unit
+radial direction rotated by `coneAngle` about the azimuthal direction, then by
+the azimuth of the first element (like the chord); tilt, yaw and pitch act on
+the placed surface afterwards as for the elements. The prebend and the sweep
+then come from the file alone and the placed section quarter-chord points lie
+on the element line (`tests/test_surface_span_placement.py`). The IEA-15/22
+asm-mesh twins render `surfaceFrame bladeRoot; surfaceRootOffset <hub radius>`
+and `tools/stage_blade_stl.py` converts the committed case-frame STL to frame
+*f* when staging it.
 
 **`projectElementForce` (suppression semantics):** when the surface is active,
 the blade source injects `projectElementForce false` into every element dict
@@ -476,7 +604,7 @@ Written on the master rank under `postProcessing/bladeSurface/`:
   `root_dist` uses the element convention and `c_ref_*`/`f_ref_*` the element
   definitions, so `comparePhaseVI.py` consumes the file without a new
   conversion.
-- `<owner>.surface_nodes.csv` (`writeNodePerf`, default `false`):
+- `<owner>.surface_nodes.csv` (`writeNodePerf`, default `false`, written even with `writePerf false`, e.g. on `deformationFrom` blades):
   `time,node,x,y,z,nx,ny,nz,fx,fy,fz,area,station,chord_fraction`, per node in
   the **global mesh frame** (position, outward normal and force on the blade in
   SI units, `rho`-scaled) — the same frame as the element and turbine CSVs, so
@@ -510,6 +638,222 @@ application points of the load actually applied; adding the element moment
 would double count the same force. The per-node CSV is the audit source for
 the reported torque.
 
+### FSI vertex cloud and placement (S9)
+
+The preCICE point cloud (`surfaceCoords`, the optional `coordinateFile`, the
+reference of the per-step geometry rebuild and of the per-element rigid fit) is
+the **placed** vertex cloud: the file vertices mapped by the very transform the
+face centroids go through (`surfaceFrame` mapping, construction frame, static
+azimuth/tilt/yaw/pitch), in the global frame. At zero displacement the
+per-step centroids and normals of an FSI run therefore equal those of the same
+case without `fsi`, at every step (`tests/test_blade_surface_frame.py`); the
+nacelle sampler, which never places its surface, keeps the raw file vertices.
+With the default `contract legacy` the exported coordinates and forces stay in
+the global frame; the fem-shell exchange is the opt-in contract below.
+
+For a structural participant that works in the file frame (T13 of
+`odd/tasks/fsi-surface-pressure-forces.md`) the sampler exposes
+`rawSurfacePoints()` (the vertices exactly as read, same index order as the
+placed cloud), `placementRotation()` / `placementTranslation()` (the affine
+raw -> global map at the FSI reference, `placed = R & raw + t`, with every static
+transform composed in) and, for the blade, `bladeRootFrame()` / `rootOffset()`.
+The rotor rotation accumulated after the reference (`fsiTotalAngle_` about
+`fsiRotationAxis_` through `fsiRotationPoint_`, applied in `fsiUpdateGeometry`)
+is protected state; T13 adds an accessor if it needs it.
+
+### fem-shell exchange contract (`fsi { contract femShell; }`)
+
+Notation: *G* global frame, *O* rotor origin, *a* rotor axis, `Q(th)` the
+right-handed rotation about *a* by `th`, `R_s(th)` the right-handed rotation
+about the solid axis `solidRotationAxis` (default `(0 1 0)`, +y of the frame
+*f*; no translation), blade placement `x = R_b X + t_b` (the T12 affine map at
+zero rotor azimuth, with blade offset, cone, tilt and hub offset), `th` the
+solid-published `Theta`. The blade file is in the structural frame *f*, hence
+`surfaceFrame bladeRoot` is **required** (fatal otherwise; the nacelle sampler
+rejects the contract).
+
+```
+fsi
+{
+    contract         femShell;       // legacy (default, bitwise unchanged) | femShell
+    solidRotationAxis (0 1 0);       // optional, femShell only
+    coordinateFile   "coords.dat";   // optional, as in the legacy contract
+    deformationFrom  blade1;         // optional, see below
+}
+```
+
+* **Vertices.** The preCICE cloud (`surfaceCoords`, `coordinateFile`) is the
+  raw frame-*f* file vertices `X_i`, registered once and never moved (the solid
+  mesh coordinates at `theta = 0`; the legacy contract registers the placed
+  global cloud). The vertex order is the surface reader's (it merges duplicate
+  vertices), the same order as the legacy cloud.
+* **Force.** The vertex force written to `surfaceForces` is
+  `F_w = R_s(th) (Q(th) R_b)^T F_G` in newtons (the `rho` scaling is kept),
+  `F_G` the legacy global-frame vertex force: the inertial force in the *f*
+  axes at `theta = 0`; the solid applies `R^T(theta)` itself.
+* **Displacement.** The value read into `surfaceDisplacement` is the solid's
+  `d = R_s(th) u` (elastic part only, the rigid rotation is added here).
+  The surface and the face centroids are rebuilt every step as
+  `x = O + Q(th) (R_b (X + u) + t_b - O)`, `u = R_s(th)^T d`; at `u = 0` they
+  are the legacy non-FSI placement at the same azimuth.
+* **Blades 2 and 3.** `fsi { contract femShell; deformationFrom blade1; }`
+  makes a blade apply blade 1's `u` (same surface file: the vertex coordinates
+  in frame *f* are compared with the target's at the first update, fatal if they
+  differ) with its own `R_b`, `t_b`; it registers no preCICE fields and writes no
+  force. The target must be another blade with its own `contract femShell`
+  block and no `deformationFrom` of its own (`Unknown deformationFrom target
+  '<name>'`, fatal). One coupled mesh per blade stays possible: give each blade
+  its own `fsi` block with `displacementField`/`forceField` names.
+* **Test hook (without preCICE).** A start-time file `<time>/surfaceDisplacement`
+  (a `vectorField`, one `d` per vertex in the surface vertex order, `femShell`
+  only, `READ_IF_PRESENT`; the field name is `displacementField`) presets the
+  displacement; the legacy contract never reads it.
+
+**Rotor drive (turbine level).** `fsiRotor { thetaField Theta; omegaField
+AngularVelocity; }` in the turbine coeffs (both keys optional, shown are the
+defaults; `fsiRotor {}` is valid) makes the solid drive the rotor: the azimuth
+is the value (rad, right-handed about the turbine axis, relative to the
+construction placement; the blade offsets are already in `R_b`) of the
+Time-registry `uniformDimensionedScalarField` `thetaField`, and the blade
+angular velocity (rad/s) that of `omegaField`. The fields are created when
+absent (0, or the start-time file `<time>/Theta`, `<time>/AngularVelocity`), so
+the preCICE adapter's `globalData` interface binds to them by name. The rotor
+is updated on every call, also repeatedly at one time (implicit iterations). A rotor that
+starts at rest, or whose `AngularVelocity` arrives after construction, rotates
+its elements correctly: when an element's velocity is zero and a non-zero speed
+is requested, `actuatorLineElement::setSpeed(point, axis, omega)` recovers the
+direction from the geometry (`axis ^ r`); non-zero velocities and zero-speed
+requests are unchanged.
+`tipSpeedRatio` only normalises the coefficients; `rotationDirection` and
+`tsrAmplitude` do not apply (Theta is already right-handed about the axis). Absent
+`fsiRotor`, the legacy azimuth integration is untouched. `fsiRotor` together
+with `omegaOverrideField` is fatal. Tested without preCICE by
+`tests/test_fsi_femshell_fluid.py`.
+
+### FSI force export distribution (opt-in)
+
+With an `fsi { ... }` sub-dictionary in the blade dictionary the sampler
+publishes the per-vertex force (`surfaceForces`, newtons, global frame) to the
+preCICE adapter. `forceDistribution` selects how the force of an element is
+split over the faces of its patch **in that exported field only**; the flow
+deposition (Eq. 18), the reported torque and every other output are unchanged
+whatever the value.
+
+```cpp
+fsi
+{
+    forceDistribution areaUniform;   // default: area share, bitwise the delivered export
+    // forceDistribution pressure;   // pressure-weighted export, needs the keys below
+    cpTable     "system/S809_Re1M_cp.foam";  // chordwisePressureTable (cpTableToFoam.py)
+    alphaMin    -5;     // optional table limits, as in chordwisePressure of the ASM
+    alphaMax    14;
+    maxAlphaGap 1.0;    // default 1.0
+    minTotalCn  0.1;    // default 0.1
+    maxKappaRatio 4;    // kappa/q accepted in [1/4, 4], default 4 (>= 1)
+    debugFile   "fsiForce.dat";  // optional per-vertex trace
+    debugPrecision 6;            // significant digits of the trace (default 6)
+}
+```
+
+`pressure`, per element patch (faces partitioned by the radial patch):
+
+1. every face has its LE-based chord fraction `x/c` (the sampler `chord_fraction`
+   label, a material coordinate that survives the FSI deformation), its side —
+   upper when its normal points to the element planform normal (the side the
+   positive-alpha lift points to; faces in the section plane, i.e. at the edges,
+   use the side of their position about the chord line) — its outward normal `n`
+   and area `A`;
+2. the table is read once (`chordwisePressureTable`) and queried at the
+   element's current angle of attack and chord Reynolds number
+   (`|U_rel| c / nu`, `nu` from `transportProperties`);
+3. raw face force `f_i = -kappa Cp_i A_i n_i`; `kappa` (the dynamic pressure, a
+   common factor that cancels) makes the normal component of the patch sum
+   equal the element normal force; the remainder of the element force (the
+   tangential, chordwise share) is spread by area;
+4. **two-constraint correction.** With `r_i = X_i - p_q`, `p_q` the element
+   quarter-chord point and weights `A_i`, the minimal-norm correction
+   (minimising `sum |d_i|^2 / A_i`) that makes `sum f_i = F_e` and
+   `sum r_i x f_i = M_e` is `d_i = A_i (lambda + mu x r_i)`: a uniform traction
+   plus a force field linear in position (in the section plane, the load
+   linear in chord). `lambda, mu` solve one 6 x 6 symmetric system per element
+   and step. `F_e` is the element force in newtons and `M_e` the element moment
+   about `p_q`, `0.5 c^2 L cm |U_rel|^2 rho` along the span axis plus
+   `(position - p_q) x F_e`, with `rho` the blade `rho` (compressible: the
+   element-local density). The patch force and moment equal `F_e`, `M_e` to
+   roundoff; the centre of pressure of the export is therefore set by the
+   polar `cm`, and the table sets the chordwise and upper/lower shape;
+5. **fallback**: a table status other than OK (`alphaRange`, `alphaGap`,
+   `reRange`, `lowLoad`, `notFinite`), no `cpTable` (`noTable`), an element
+   whose station has a tabled and a table-less airfoil (`mixedTable`, below), a zero normal
+   load (`noNormalLoad`), a wrong-signed `kappa` (`normalSign`), a `kappa` outside the accepted range
+   (`kappaRange`, below) or a patch that
+   cannot carry the six constraints, e.g. a single face (`singular`, plain area
+   split, no correction) give the area split corrected to the same force and
+   moment. The first occurrence per element and reason is printed and the
+   counts per reason are reported at the end of the run (`pressure export used
+   N times, uniform fallback M (reason k, ...)`), like the ASM chordwise shape.
+
+**Per-element tables (IEA blades).** Instead of one `cpTable` the `fsi` block
+may give one table per airfoil and a station map (both keys, not together with
+`cpTable`):
+
+```
+cpTables   { "FFA-W3-211" "data/airfoil-cp/FFA-W3-211_cp.foam"; "FFA-W3-241" "..."; }
+cpStations "data/airfoil-cp/stations_airfoils.foam";
+```
+
+`tools/airfoil_cp_stations_to_foam.py stations_airfoils.csv -o stations_airfoils.foam`
+writes the map (`spanFrac`, `airfoilA`, `airfoilB`, `weightB` lists) from the
+`windio_airfoils.py stations` CSV. Every element takes the station nearest to
+its `rootDistance` (span fraction, 0 root to 1 tip, the span fraction the polars
+use), evaluates the tables of both airfoils at its own alpha and Re and blends
+`Cp = (1 - weightB) Cp_A + weightB Cp_B` per side. An airfoil missing from
+`cpTables` has no table (thick, flatback and circular sections of the IEA tables,
+`fallback.csv`). Owner decision: if either airfoil of the station has none the
+whole station falls back to the corrected area split, counted `mixedTable` when
+the other airfoil has a table and `noTable` when neither has (the tabled airfoil
+is never used alone); an airfoil with weight exactly 0 is not needed. Table
+statuses of either airfoil fall back with their own reason. The chosen station
+and airfoils are printed per element at start-up (`[no table]` marks a missing
+one). With a single `cpTable` the behaviour is unchanged.
+
+Isolated unconverged rows of a table: `cpTableToFoam.py` interpolates a single
+unconverged alpha row whose neighbours converged at most 1 deg away on each side
+(`--fill-gap DEG`, off by default so existing tables are unchanged;
+`windio_airfoils.py tables` passes 1) and lists it in the table under `interpolatedRows`
+and in a header comment, instead of ending `validAlpha` there. The solver
+reads the filled row like any other (it is the linear interpolation the solver
+would return); S809 and every other table without such a row are written
+unchanged. IEA-22 FFA-W3-211 (alpha 8 at Re 15 M) now has `validAlpha`
+-8..16 instead of -8..7.
+
+Compressible overload: the pressure export uses the element force, which
+already carries the element-local density, instead of the node-local density
+of the area split.
+
+`kappa` range: `kappa = normalE/sumNormal` (element normal force over the normal
+component of the table loads `-Cp A n` at unit dynamic pressure) has a pole where
+`sumNormal` crosses zero, as on the IEA-15 blade near elements 135-136 (implied
+surface pressure 1.2, 1.6, 2.8, 7.4, 95 q over the last accepted elements).
+With `q = rho |U_rel|^2 / 2`, `kappa/q = F_n / (q sum(-Cp A n.n_e))` is
+about `cn_polar/cn_table` (projected area about `c span`), 1 for a polar
+consistent with its table; polar and table differ by at most a factor 2 on a
+healthy station (3D and rotational corrections, Re, thickness blend), so the
+accepted range is `[1/maxKappaRatio, maxKappaRatio]`, default 4 (admits the
+2.8 of the IEA-15 approach, rejects 7.4 and 95); outside it the element falls
+back (`kappaRange`, counted). Elements inside the range are bitwise unchanged.
+
+Additional output with `forceDistribution pressure` only (the default modes
+write the schemas above byte for byte): the station CSV gains
+`pivot_x,pivot_y,pivot_z,mx,my,mz,cp_used,cp_reason,kappa,kappa_q` (the quarter-chord pivot,
+the element moment about it in N m — the constraint of the exported patch —,
+whether the table was used with the fallback reason, and `kappa` with
+`kappa_q = kappa/q`, 0 when not computed), and the per-node CSV
+(`writeNodePerf`) gains `exp_fx,exp_fy,exp_fz`, the exported face force in
+newtons, global frame. `fsi-smoke/scripts/check_coupling.py --elements` reads
+the station CSV when no element CSV exists, so patch force and moment
+conservation (fluid vs solid vs element) can be verified end to end.
+
 ### Notes
 
 - **Rotating frame:** `rotate`, `translate` and both `pitch` overloads are
@@ -537,7 +881,16 @@ the reported torque.
   `tests/bladeSurface` fixture (partition of unity, default path, suppression,
   CSV schemas, two-rank totals, Gaussian conservation, STL failure paths) and
   the minimal rotating `tests/bladeSurfaceAFTAL` fixture (rotation lockstep
-  and the D8 surface moment against `turbine.csv`).
+  and the D8 surface moment against `turbine.csv`);
+  `tests/test_fsi_force_units.py` and `tests/test_fsi_pressure_export.py` cover
+  the FSI export (units/frame, pressure-weighted export: patch force and
+  quarter-chord moment to roundoff, table shape, fallbacks, flow and default
+  bitwise unchanged).
+
+## References
+
+Every implemented model is cited, with DOI and equation numbers, in the repository-level
+[`REFERENCES.md`](../REFERENCES.md); code comments refer to its entries as `[Key]`.
 
 ## Publications
 

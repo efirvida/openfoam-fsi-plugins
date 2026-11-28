@@ -1,0 +1,6 @@
+"run (H 7 m/s, rev 4..12)",eps/h,dP [%],dT [%]
+"ALM, meshFactor 1",2.0,-10.78,-0.48
+"ASM, meshFactor 0.5",1.0,-13.77,-2.36
+"ASM, meshFactor 1",2.0,-10.67,-0.41
+"ASM, meshFactor 2",4.0,-9.1,-0.01
+"ASM, meshFactor 4",8.0,-6.24,-0.45

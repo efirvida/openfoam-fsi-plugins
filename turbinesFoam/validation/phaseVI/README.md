@@ -18,6 +18,29 @@ turbulence, no external inflow preprocessing):
 | y | ±4D | ±3D |
 | z | hub ± 2.5D (hub 12.192 m) | hub ± 3D |
 
+### Wind-tunnel domain (`--domain tunnel`)
+
+`--domain tunnel` closes the box on the NASA-Ames 24.4 m × 36.6 m test section
+(`domain_tunnel` in `config/case.yaml`): y ∈ [−18.3, 18.3] m, z ∈ [0, 24.4] m
+(hub 12.192 m), x as the free box. Topology (18 blocks) and the slip-wall
+(`symmetryPlane`) patches are unchanged. The rotor/section area ratio is
+`tools/case_config.blockage_ratio` = 8.9 %. The cell size around the rotor is
+preserved so the domain is the only change against `long`: the core y block is
+untouched, and the y cells next to the core and the z cells next to the hub keep
+their exact size. Only the cell count and `simpleGrading` of the two outer y
+blocks and the two z blocks change (`domain_resolution`: integer cell count,
+then the per-cell ratio is solved by bisection so the block is filled exactly,
+as close as possible to the reference ratio). Coarse/fine/ultra: 2,612,880 /
+8,961,720 / 21,065,008 cells (long: 6.67 M / 22.5 M / 53.4 M); `long` and
+`squat` output is byte-identical to before. Run directories and meshes carry a
+`-tunnel` suffix like `-squat`.
+
+**Caveat (upper bound).** The walls are slip walls: there is no tunnel-wall
+boundary layer, so the displacement of the real walls is not represented and
+the modelled blockage is an upper bound of the physical effect. Blockage raises
+the rotor loads, so it should help the under-predicted points (U8 inboard, S5
+mid-span) and worsen the over-predicted ones (tip, root).
+
 Boundary conditions: uniform velocity inlet, pressure outlet, symmetry far
 field. Solver: `pimpleFoam` + `kOmegaSST` URANS, `adjustTimeStep off` with a
 fixed time step (D/32 0.008 s, D/48 0.005 s, D/64 0.004 s) chosen so the blade
@@ -39,7 +62,7 @@ tools/stage_blade_stl.py  sha256-gated STL staging for asm-mesh run dirs
 case/                     committed generated skeleton (ALM/ASM/ASM-MESH twins)
 data/                     geometry, polars, experiment, s809 + PROVENANCE per dir
 scripts/                  runners, mesh/stage tooling, comparison
-  checkModelDefinition.py effective-value v1.3 (record) conformance gate; --variant v1.2 for the frozen base
+  checkModelDefinition.py effective-value v1.4 (record) conformance gate; --variant v1.2 / v1.3 for the frozen definitions
   summarizeBands.py      acceptance criteria (R3 default, --criteria r2); refuses non-conforming evidence
   slurm/stage0.slurm      authorized development-queue job
   slurm/production.slurm  prepared-only long-queue array (do not submit)
@@ -82,7 +105,7 @@ python3 tools/generate_case.py --check    # exit 1 on missing/stale, never write
 ```
 
 `--mesh coarse|fine|ultra`, `--speed <7|10|13|15|20|25>`,
-`--domain long|squat`, `--sequence H|S`, `--profile production|smoke`,
+`--domain long|squat|tunnel`, `--sequence H|S`, `--profile production|smoke`,
 `--solver urans|iddes`, `--n-chordwise N`, `--ranks N`,
 `--surface-kernel cosine|gaussian`, `--rotational-augmentation on|off`,
 `--rotational-augmentation-model DuSelig|ChaviaropoulosHansen`,
@@ -127,7 +150,7 @@ refines z like x/y); recorded in `design.md` §5 and `config/case.yaml`.
 
 ```sh
 scripts/runPhaseVI.sh -m alm|asm|asm-mesh -u <speed> [-mesh coarse|fine|ultra]
-                      [--domain long|squat] [-s H|S] [--solver urans|iddes]
+                      [--domain long|squat|tunnel] [-s H|S] [--solver urans|iddes]
                       [--nchordwise N] [--ranks N] [--run-label WORD]
                       [--stage0] [--restart] [--refine-level N] [--mesh-factor F] [--blade-dz DZ]
                       [--pitch-reference twist-zero|tip]
@@ -156,6 +179,11 @@ commit, OpenFOAM version, config sha256, variant, solver, `n_chordwise`,
   below) and appends `-iddes` to the run id.
 - `--nchordwise N` overrides the ASM chordwise strip count (ASM only; rejected
   for ALM) and appends `-ncN`; the configured default is 5.
+- `--chordwise-pressure on|off` (ASM only, `-m asm`; exit 2 for `alm`/`asm-mesh`) deposits the
+  element normal force over the chordwise strips following the tabulated airfoil shape
+  instead of uniformly (see "ASM chordwise pressure deposition"); appends `-cpshape` to the
+  run id, records `chordwise_pressure` in `run.json`, and `--chordwise-pressure-alpha-max DEG`
+  narrows the validity range. Default off renders the case exactly as before.
 - `--refine-level N` selects the castellated refinement level of the rotor-disk
   cylinder (each level halves the cell there) and scales `meshFactor` by `2**N`
   so the projection width stays fixed in metres; the shared mesh is keyed on `N`.
@@ -175,8 +203,9 @@ commit, OpenFOAM version, config sha256, variant, solver, `n_chordwise`,
   moves by −1.815°. The equispaced `--blade-dz` layout uses the same original-table tip twist. One
   helper (`tools/element_data.py`, `effective_pitch_deg`) feeds the element data and the
   Chaviaropoulos–Hansen `pitchOffset` (`−(3 + 1.815)` under `tip`, so its theta excludes the collective
-  pitch). Recorded as `pitch_reference` in `run.json`. A plain render is the v1.3 record; v1.2 is reproduced byte-identical
-  only with every v1.2 knob explicit (`scripts/slurm/v1-2-run.slurm`: `--pitch-reference twist-zero --polar S809_OSU_Re1M_pressure.dat --tip-effects on --tip-correction off`).
+  pitch). Recorded as `pitch_reference` in `run.json`. A plain render is the v1.4 record (v1.3 plus the near-tip correction); v1.3 needs `--near-tip-correction off`, and v1.2 is reproduced byte-identical
+  only with every v1.2 knob explicit (`scripts/slurm/v1-2-run.slurm`: `--pitch-reference twist-zero --polar S809_OSU_Re1M_pressure.dat --tip-effects on --tip-correction off --near-tip-correction off`).
+- `--near-tip-correction on|off` (default **on** since v1.4; `off` renders nothing, the frozen v1.3 render) renders the `nearTipCorrection` block (Trigaux et al. 2024, `F_Cl` only; see `turbinesFoam/README.md`) and copies the committed table to `system/trigaux2024_tableC.csv`. The committed `case/system/fvOptions.*` twins are the v1.4 render. A v1.3 run: `scripts/runPhaseVI.sh -m alm -u 7 --near-tip-correction off`, or `VARIANT=v1.3` through `scripts/slurm/variant-run.slurm` (which, like the `v1-2-*.slurm` launchers, pins `--near-tip-correction off` before the registry flags).
 - `--mesh-factor F` (positive number, exit 2 otherwise) overrides
   `turbine.gaussian_mesh_factor` (1.0) so the ALM / no-mesh-ASM projection width
   `eps = 2*cbrt(V)*meshFactor` varies per run **without changing the mesh**: the
@@ -236,7 +265,7 @@ The tip-displacement assertion runs against the selected time step, so the
 ### Meshes and Stage 0
 
 ```sh
-scripts/mesh.sh coarse [--domain long|squat]   # blockMesh + topoSet + checkMesh
+scripts/mesh.sh coarse [--domain long|squat|tunnel]   # blockMesh + topoSet + checkMesh
 scripts/mesh.sh fine
 scripts/stage0.sh                              # print the stage plan only
 scripts/stage0.sh --submit                     # sbatch the dev-queue job
@@ -551,23 +580,28 @@ failure remains; the primary criterion is still reported unweakened.
 
 ## Model variants (A/B bench)
 
-**Definition of record: Model Definition v1.3** (owner decision 2026-10-26 freeze,
-2026-10-27 adoption; `config/model-definition.yaml`, record and gate evidence in
-`odd/tasks/validation-model-definition-v1-3-record.md`): tip pitch reference, Dağ & Sørensen tip
-correction on with the Glauert tip factor off (Glauert root kept), OSU total polar. It is the renderer
-default, so a plain `runPhaseVI.sh` render is the record. v1.2 results are no longer of record; v1.2
-stays reproducible from the frozen `config/model-definition-v1.2.yaml`.
+**Definition of record: Model Definition v1.4** (owner decision 2026-11-11;
+`config/model-definition.yaml`, evidence in `odd/tasks/validation-model-definition-v1-4-record.md`):
+v1.3 plus the near-tip virtual-camber correction F_Cl (Trigaux et al. 2024, `--near-tip-correction on`).
+v1.3 (owner decision 2026-10-26 freeze, 2026-10-27 adoption, `odd/tasks/validation-model-definition-v1-3-record.md`:
+tip pitch reference, Dağ & Sørensen tip correction on with the Glauert tip factor off, Glauert root kept, OSU total
+polar) is frozen as `config/model-definition-v1.3.yaml`, and v1.2 as `config/model-definition-v1.2.yaml`; both stay
+reproducible (`--variant v1.3`, `--variant v1.2`) and are no longer of record. The renderer default is still v1.3
+(the near-tip correction is opt-in): a record render needs `--near-tip-correction on` (or `VARIANT=v1.4`).
+**Known cost:** S8 power -7.8 → -10.4 % leaves the R3 band. **Stall is an extrapolation** of F_Cl (derived for
+α 3–7°) and is documented as a limitation, not validation.
 
 `config/model-variants.yaml` registers diagnostic arms as **v1.2 (the frozen base, `base:`) plus
 renderer flag overrides**. No coefficient is fitted. Non-record variants are never of record;
-`summarizeBands.py` follows the record through the default definition. Launchers compose on the
+`summarizeBands.py` follows the record through the default definition (v1.4). Launchers compose on the
 v1.2 base (`scripts/slurm/variant-run.slurm` passes every v1.2 knob before the registry flags), so
 every existing arm renders exactly as before the adoption.
 
 | Variant | Exact renderer overrides | Reference / interpretation |
 |---|---|---|
 | `v1.2` | none | Frozen Model Definition v1.2 (the base) |
-| `v1.3` | `--pitch-reference tip --tip-correction on --tip-effects off --polar S809_OSU_Re1M_total.dat` | Model Definition v1.3, the record, reproduced on the v1.2 base; equals `tip-pitch-dag-sorensen` plus the OSU total polar. No `POLAR` environment needed |
+| `v1.3` | `--pitch-reference tip --tip-correction on --tip-effects off --polar S809_OSU_Re1M_total.dat` | Model Definition v1.3 (frozen, `config/model-definition-v1.3.yaml`), reproduced on the v1.2 base; equals `tip-pitch-dag-sorensen` plus the OSU total polar. No `POLAR` environment needed |
+| `v1.4` | `--pitch-reference tip --tip-correction on --tip-effects off --polar S809_OSU_Re1M_total.dat --near-tip-correction on` | Model Definition v1.4, **the record**, reproduced on the v1.2 base; identical to `tip-pitch-dag-sorensen-neartip` (the arm run in T14/T16). No `POLAR` environment needed |
 | `shen-tip` | `--end-effects-model Shen` | I10, Shen, Mikkelsen, Sorensen & Bak, *Wind Energy* 8:457–475 (2005); explicit `ShenCoeffs c1=0.125, c2=21` |
 | `dag-sorensen-tip` | `--tip-correction on` | Dağ & Sørensen (2020), existing prescribed helical wake; other settings unchanged |
 | `ring-sampling` | `--velocity-sample-radius 3.3 --n-velocity-samples 16` | v1.1 freeze: 16 equally spaced ring samples, radius **3.3 times local projection epsilon**, not 3.3 metres |
@@ -575,6 +609,7 @@ every existing arm renders exactly as before the adoption.
 | `ch-ra` | `--rotational-augmentation on --rotational-augmentation-model ChaviaropoulosHansen` | I7, original CH baseline `a=2.2, h=1, n=4`; Burgos Tafur et al. (2020), pp. 307–308 Eqs. (1)–(4); not yet A/B tested |
 | `tip-pitch` | `--pitch-reference tip` | NREL/TP-500-29955 p.20 ("blade pitch is defined as the angle between the blade tip chord line and the plane of the turbine disk") and Table A-1 note 2 ("Twist convention is positive towards feather. Values listed are relative to zero twist at the 3.772-m station [75% span on a 5.029-m blade]"); tip mounting −3.0° instead of −1.185°. Diagnostic arm, never of record |
 | `tip-pitch-dag-sorensen` | `--pitch-reference tip --tip-correction on --tip-effects off` | Dağ & Sørensen (2020), Meyer Forsting et al. (2019, 2020): the velocity-side correction replaces the cl-side Glauert tip factor (root/hub loss kept), where `dag-sorensen-tip` stacks both. Diagnostic arm, never of record |
+| `tip-pitch-dag-sorensen-neartip` | `--pitch-reference tip --tip-correction on --tip-effects off --polar S809_OSU_Re1M_total.dat --near-tip-correction on` | v1.3 plus the opt-in Trigaux et al. (2024) virtual-camber factor `cl x (1 - F_Cl)` (F_Cl only, published table copied to `system/trigaux2024_tableC.csv`; no fitted coefficient). Diagnostic arm, never of record |
 | `tip-pitch-no-tip` | `--pitch-reference tip --tip-effects off` | Jha et al., *J. Sol. Energy Eng.* 136:031003 (2014) p.6: "there should be no need for using the Prandtl correction within the ALM framework"; no tip correction at all, root kept. Diagnostic arm, never of record |
 | `tip-pitch-du-selig-ra` | `--pitch-reference tip --rotational-augmentation on` | `tip-pitch` plus `du-selig-ra` (`a=b=d=1`). Diagnostic arm, never of record |
 | `tip-pitch-ch-ra` | `--pitch-reference tip --rotational-augmentation on --rotational-augmentation-model ChaviaropoulosHansen` | `tip-pitch` plus `ch-ra` (`a=2.2, h=1, n=4`; `pitchOffset` −4.815 from the tip reference). Diagnostic arm, never of record |
@@ -683,31 +718,32 @@ refusal on written state remains: use a fresh label for a new arm.
 
 The summary prints one table per sequence/speed, with P, T and five c_n errors
 in percent versus experiment; parentheses give the change from the same model's
-baseline row in **percentage points** (default the record, v1.3; `--baseline v1.2` picks another registry entry). Missing values or missing/ambiguous baselines
+baseline row in **percentage points** (default the record, v1.4; `--baseline v1.3` picks another registry entry). Missing values or missing/ambiguous baselines
 show `n/a`. Drifting baselines are not used as references. DRIFT and own-variant
 NON-CONFORMING rows are marked; nonconformance exits 1. Identity comes from
 `run.json`'s optional `variant`, the default `var-<variant>` label, or unique
-conformance. With a custom label, record `variant` in run metadata if an invalid
+conformance (an unlabelled run conforming to both `v1.4` and its identical twin `tip-pitch-dag-sorensen-neartip` is the record). With a custom label, record `variant` in run metadata if an invalid
 arm must still be identifiable. No checker or summary writes run data.
 
 ## Definition conformance
 
 ```sh
-python3 scripts/checkModelDefinition.py runs/alm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total   # CONFORMS v1.3
+python3 scripts/checkModelDefinition.py runs/alm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total-neartip   # CONFORMS v1.4
+python3 scripts/checkModelDefinition.py --variant v1.3 runs/alm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total   # CONFORMS v1.3
 python3 scripts/checkModelDefinition.py --variant v1.2 runs/alm-U7-coarse-seqS-v12                    # CONFORMS v1.2
 python3 scripts/summarizeBands.py results/U7-H                  # R3: P, T, c_n all within 10 % (r/R 0.30-0.95)
 python3 scripts/summarizeBands.py results/U7-H --criteria r2    # frozen R2 verdicts (P 10, T 15, c_n 15/10, 0.95 report)
 ```
 
-With no `--variant` the checker judges against the record (`CONFORMS v1.3` / `NON-CONFORMING v1.3: ...`).
+With no `--variant` the checker judges against the record (`CONFORMS v1.4` / `NON-CONFORMING v1.4: ...`); a v1.3 run reports its `nearTipCorrection` mismatches against it.
 `--variant NAME` composes a registry entry on the frozen v1.2 base, so `--variant v1.2` reproduces the
-pre-adoption verdicts and a v1.2 run checked against the record reports its tip mounting, `tipEffects`,
+earlier verdicts (`--variant v1.3` the v1.3 ones) and a v1.2 run checked against the record reports its tip mounting, `tipEffects`,
 `tipCorrection` and polar mismatches. `--polar FILE.dat` is a registry flag too (a bare name of a
 file in `data/polars/`, the `runPhaseVI.sh --polar` rule; invalid → exit 2).
 
 A `--variant tip-pitch` check certifies the pitch reference from the rendered tip mounting
 (last `blade1.elementData` row: −3 for `tip`, −1.185 for the v1.2 `twist-zero` reference, twist
-from the blade table), so a tip-pitch case is reported `NON-CONFORMING v1.3` and conforms only to
+from the blade table), so a tip-pitch case is reported `NON-CONFORMING v1.4` and conforms only to
 its own variant. The four `tip-pitch-*` arms are certified from the rendered case the same
 way: tip mounting, `GlauertCoeffs.tipEffects`, `tipCorrection.active` and the augmentation
 switch/model/constants must all match the arm (`--tip-effects` is a registry flag).
@@ -765,7 +801,7 @@ experimental uncertainty" only inside the quadrature sum (`--coverage k`,
 default 1). Exit **1** for a non-conforming run unless `--allow-nonconforming`
 (output then tagged `[not of record]`), **2** for missing input.
 
-`config/model-definition.yaml` records v1.3 (of record) expected effective values and cited
+`config/model-definition.yaml` records v1.4 (of record) expected effective values and cited
 solver defaults. An absent key uses its solver default; absence without a known
 default is a mismatch. Point sampling (`velocitySampleRadius 0`) is frozen;
 `nVelocitySamples` is inert and not checked. The checker accepts `--definition PATH`
@@ -782,6 +818,261 @@ recorded and non-null; missing layout metadata is not a geometry certification.
 is UNKNOWN and not of record. Non-conforming comparisons retain all diagnostic
 band lines with `[not of record]` and exit **1**. `--allow-nonconforming` permits
 exit 0 for diagnostics only; it does not remove the not-of-record labels.
+
+### Pitch sequences T/U/J/I and Sequence H at 6 and 8 m/s
+
+```sh
+scripts/runPhaseVI.sh -m alm -u 7 -s T --run          # T, U, J, I = collective tip pitch 2, 4, 6, 0 deg (ALM only; run id ...-seqT)
+python3 scripts/compareYawPitch.py --pitch 2 --sequence T --speed 7 --run-dir runs/<run>   # exit 5 if run.json pitch_deg differs
+scripts/runPhaseVI.sh -m alm -u 6 -s H --run          # H kinematics now cover 5, 6, 7, 8, 10 m/s (6/8 from the UAE6 archive)
+python3 scripts/comparePhaseVI.py --alm-dir runs/<run> --speed 6 --sequence H --experiment data/experiment/uae6-archive
+```
+
+`-s T|U|J|I` renders the Sequence S case at the sequence pitch (`generate_case.py --pitch-deg`) and records `pitch_deg` in
+`run.json`; `compareYawPitch.py --pitch` audits it. The 6 and 8 m/s H rows are archive-derived (`h0600000`, `h0800000`).
+
+### Chordwise Cp reconstruction (attached flow)
+
+`scripts/compareChordwiseCp.py` rebuilds Cp_upper(x/c), Cp_lower(x/c) of an ALM
+run at the five primary stations from the 2D XFOIL table
+`data/airfoil-cp/S809_Re1M_cp.csv` (`tools/airfoil_cp_table.py`; never from the
+taps) and compares it with the 22 taps per station of
+`data/experiment/uae6-archive/chordwise_cp.csv`:
+
+```sh
+python3 scripts/compareChordwiseCp.py --alm-dir runs/alm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total-neartip \
+    --sequence S --speed 7 --revolutions 4 12     # -> results/chordwise-U7-S
+```
+
+Window-mean element `alpha_deg` and chord `cn` (as the r3 band) are used two
+ways: **alpha** (table at the simulated alpha, scaled by `cn_sim/cn_int(alpha)`,
+scale reported) and **cn-matched** (table at the alpha whose `cn_int` equals
+`cn_sim`, unscaled). The pure-table baseline `table-expcn` uses the
+experimental cn instead, isolating the shape error from the load error. The
+table is a shape: XFOIL cl is 0.04-0.09 above the OSU polar, so the load comes
+from the element. Outputs: `chordwise_comparison.csv`, `station_metrics.csv`
+(RMS dCp per surface, suction peak, `x_cp/c` from the pressure jump, cn),
+`report.txt`, `chordwise_cp.png`.
+
+Validity: attached flow only. Stations with alpha (simulated or matched) above
+14 deg, or outside the converged table range (23-24.5 deg missing, nearest
+converged alpha used), are flagged `beyond-attached` / `extrapolated`; a
+separated-flow distribution needs a different model. The 5 and 6 m/s runs carry
+the cp/cd drift flag, so the analysis block passes `--allow-drift`. `x_cp/c` is
+evaluated on the tap grid for both sim and experiment (sparse taps), and the
+suction peak is the minimum at the tap x/c, not the table's LE spike. Exit
+codes: 0 ok, 2 bad input/missing data, 3 TSR mismatch.
+
+### ASM chordwise pressure deposition (opt-in)
+
+The ASM splits each element force uniformly over `nChordwise` strips, so it has no
+chordwise pressure of its own. With the opt-in `chordwisePressure` block in the
+profile data (`runPhaseVI.sh --chordwise-pressure on`, which calls
+`scripts/applyChordwisePressure.py`), `actuatorSurfaceElement` deposits the **normal
+force** (component of the element force along the planform normal) with the strip
+fractions of the tabulated pressure jump Cp_lower - Cp_upper at the element effective
+alpha (and Re), normalised to sum 1; the last strip takes the remainder so the strip
+forces sum to the element force to roundoff. Total force and torque-producing
+components are unchanged; the centre of pressure and pitching moment change. The
+tangential component (along the chord) and any spanwise remainder keep the uniform split:
+the table gives the pressure jump only, so a shape-consistent tangential distribution
+(LE suction force, friction) is not available.
+
+```
+profileData { S809 { ...  chordwisePressure { active on; table "system/S809_Re1M_cp.foam";
+                                              alphaMax 12; maxAlphaGap 1.0; minTotalCn 0.1; } } }
+```
+
+- Table (`chordwiseCp` dictionary): `profile`, `x` (0..1), `validAlpha (min max)`, and
+  `tables { Re<n> { Re; alpha (...); cpUpper ((...)...); cpLower ((...)...); } }`, one block
+  per Reynolds number (several: linear in log Re; a single block is used at any Re).
+  `scripts/cpTableToFoam.py <airfoil_cp_table.py CSV>... --profile S809 --valid-alpha -5 14 -o X.foam`
+  writes it from the XFOIL CSV(s), keeping converged alphas only. Committed:
+  `data/airfoil-cp/S809_Re1M_cp.foam` (valid alpha -5..14 deg, the attached range of the
+  T4 evidence).
+- Pressure of each side (FSI surface forces, `odd/tasks/fsi-surface-pressure-forces.md` T3):
+  the same table is read for `Cp_upper(x/c; alpha, Re)` and `Cp_lower(x/c; alpha, Re)`, no
+  format change. `chordwisePressureTable::sideProfileAt(alpha, Re, alphaMin, alphaMax,
+  maxAlphaGap, minTotalCn, profile)` evaluates the two rows once (linear in alpha between the
+  bracketing converged rows, linear in log Re for multi-Re tables; the stored row at a
+  tabulated alpha and Re) into a `sideProfile` queried cheaply at any chord fraction with
+  `cpUpper(x/c)` / `cpLower(x/c)` (piecewise linear on the table grid, clamped to 0..1) and
+  `cnInt()` = integral of Cp_lower - Cp_upper (for scaling); `cpSides(alpha, Re, x/c, ...,
+  cpUpper, cpLower)` is the one-point shortcut. Same statuses as `stripWeights`
+  (`ALPHA_RANGE`, `ALPHA_GAP`, `RE_RANGE`, `LOW_LOAD` on the used bracketing rows,
+  `NOT_FINITE`); outputs are set only on `OK`. Python references: `cpTableToFoam.cn_int`,
+  `cpTableToFoam.cp_at`. Tests: `tests/test_chordwise_cp_sides.py`.
+- Guard: the shape is used only if alpha is inside `validAlpha` (and the optional
+  `alphaMin/alphaMax`), the two bracketing tabulated alphas are at most `maxAlphaGap` apart
+  (a non-converged hole is never interpolated), multi-Re Re is inside the tabulated range,
+  and the integral of dCp is at least `minTotalCn` (ill-defined near zero lift). Otherwise the
+  element deposits uniformly (bitwise the old path) and the fallback is counted per reason
+  (`alphaRange`, `alphaGap`, `reRange`, `lowLoad`, `notFinite`): the first one is logged, and
+  every element prints `shape used N times, uniform fallback M (...)` when destroyed.
+- Output: `postProcessing/actuatorLineElementsChordwise/0/<element>.csv`
+  (`time,root_dist,alpha_deg,Re,fn,shape_used,reason,w0..w<N-1>`, strip fractions, 6
+  significant digits); `compareChordwiseCp.py` reads it when present and adds the deposited
+  step-function `dCp_k = cn w_k N` vs the taps next to the uniform ASM baseline
+  (`rms_dcp_deposited/uniform`, `xcp_deposited/uniform`, `shape_used_fraction`, `n_strips`).
+  Only the net jump exists in the ASM; Cp_upper and Cp_lower are not separable.
+- Library: needs `libturbinesFoam` with the option (`runs/lib-asmshape-*`; `LIB_DIR` in the
+  slurm scripts). Dev-queue smoke: `sbatch scripts/slurm/asm-chordwise-smoke.slurm`
+  (48 ranks, a few steps, 10 strips).
+- Limits: with `nChordwise` 5 the strip resolution is coarse (use 10-20 for the x_cp
+  comparison), the Gaussian projection (epsilon about 2 cbrt(V)) smears the strips on the
+  grid, and the table is a 2D attached-flow shape (inboard r/R < 0.47 and alpha > 14 deg are
+  outside the evidence; see `compareChordwiseCp.py`).
+
+### Exported nodal forces vs taps and conservation (`--export-run`, fsi-surface-pressure-forces T5)
+
+`compareChordwiseCp.py --export-run LABEL=RUN_DIR` (repeatable) reads a run of the asm-mesh
+blade surface with the `fsi` export on and `writeNodePerf true`
+(`postProcessing/bladeSurface/turbine.blade1.surface{,_nodes}.csv` and the element CSVs),
+converts the exported face forces to Cp and compares them with the taps at the five
+stations. No `--alm-dir` is needed (give it too to also run the table reconstruction).
+
+- Face Cp = `-(F.n)/(A q)`, `F` the exported force in N (`exp_f*` columns of the pressure
+  export; for the area-uniform export `rho` times the kinematic `fx..fz`, so pass `--rho`
+  equal to the blade `rho` of the run, default 1), `q = 0.5 rho |U_rel|^2` from the element
+  CSV (`rel_vel_mag`, nearest element and time). The element normal is the dominant axis of
+  the area-weighted face normals, signed so the net force along it is positive; a face is
+  upper when `n.nE > 0` (position about the patch centre when `|n.nE| < 0.1`, as the
+  export). Faces are binned uniformly in x/c (`--cp-bins`, default 12, area-weighted, empty
+  bin NaN); a station profile is linear in r/R between the bracketing elements, averaged
+  over the exported times (`--times T0 T1`). The uniform export is not a pressure: its Cp is
+  what the structure receives (normal plus tangential share of the element force).
+- Conservation, every element and time: `|sum F - F_el|/|F_el|` against the station CSV force
+  and `|sum (X-P) x F - M_el|/|M_el|` about the quarter-chord pivot against the element
+  moment. `pivot_*`/`mx..mz` exist only in a pressure-export station CSV; for a uniform run
+  pass `--moment-ref LABEL` (the pressure run: the flow deposition is unchanged by the export,
+  so both runs share the element moment).
+- Outputs: `export_station_metrics.csv` (per run and station: RMS Cp per surface, suction peak
+  error, `x_cp/c`, cn on the tap grid), `export_conservation.csv`, `export_cp_comparison.csv`,
+  `export_report.txt`, `export_cp.png`.
+
+```sh
+python3 scripts/compareChordwiseCp.py --export-run uniform=runs-t5/uniform \
+    --export-run pressure=runs-t5/pressure --moment-ref pressure \
+    --sequence S --speed 7 --out results/chordwise-export-t5
+```
+
+Runs: `scripts/prepareT5ExportRestart.py SRC DEST --mode uniform|pressure --steps N` builds a
+restart of a decomposed asm-mesh case (read-only `SRC`: latest time and processor meshes copied,
+blade 1 gets `fsi { }` with the S809 `cpTable` for `pressure` and `writeNodePerf true`, no
+preCICE) and `scripts/slurm/t5-export-restart.slurm` runs both modes on the H7 state
+(`runs-t5/`, gitignored, private library snapshot via `LIB_DIR`). The single S809 table also
+covers the cylinder root elements; only the r/R >= 0.30 stations are compared.
+
+### Probe inflow angle and root flap moment (H and pitch sequences)
+
+```sh
+python3 scripts/compareProbeInflow.py --alm-dir runs/<H-run> --speed 7 --csv probe.csv --report probe.txt
+python3 scripts/compareRootMoment.py --run-dir runs/<run> --speed 7 --sequence H --out results/rootmoment
+```
+
+`compareProbeInflow.py` compares the five-hole-probe flow angle (34/51/67/84/91 %) with the ALM blade-averaged `alpha_deg`.
+Caveats: at H7 the probe reads 3-8 deg above the ALM angle (the probe sits ahead of the leading edge, upwash not corrected), and the
+probe angle definition is undocumented, so the delta is an indicator, not a metric. `compareRootMoment.py` integrates
+`rho * sum(fx_i (r_i - r_gauge))` of blade 1 and compares it with `eaerorfb_nm` (aerodynamic estimate, the fair comparison)
+and `b1rfb_nm` (gauge, context). The gauge radius defaults to 0.5083 m (blade root attachment, assumed; `--gauge-radius`).
+EAERORFB deltas S5..S8/H7: -12.9/-5.0/-4.6/-8.4/-4.8 %.
+
+### v1.4 validation extension (5-10 m/s, sequences S/H/I/T/U/J)
+
+`scripts/runExtensionAnalysis.sh` runs every comparison (one log + out dir per comparison in `runs/analysis-extension`,
+`status.txt` lists the exit codes) and `python3 scripts/summarizeExtension.py --grid` prints the validation matrix
+(P, T, cn bands, root flap, drift, chordwise, probe). Verdicts use the r3 criteria (power/torque/thrust and cn +-10 %).
+Result of 2026-11-14, ALM v1.4, window rev 4..12 except H5/H6 (rev 12..20, see below; blade-scope thrust; the root flap and probe are informational):
+
+| quantity | result |
+|---|---|
+| power / torque | 26/36 and 25/36 cases within +-10 % (S, H, I, T, U, J x 5-10 m/s); misses (-10.4..-21.9 %): S8, S9, H9, I8, T8, T9, U9 (8-9 m/s) and J5, J6, J10 |
+| thrust (blade) | 29/36 within +-10 %; misses S10, H10, I9, I10, T10 (-11.3..-23.0 %) and U5, J5 |
+| spanwise cn | 113/180 station-cases within +-10 % (per station r/R 0.30/0.47/0.63/0.80/0.95: 8/17/25/32/31 of 36 runs) |
+| H7 | the only case with 5/5 stations and every turbine quantity inside the band (P -1.7 %, T +0.9 %) |
+| root flap vs EAERORFB | 30 runs, mean abs delta 9.7 %, 17/30 within 10 % (always under-predicted, -0.7..-24.9 %) |
+| probe angle (H5-H10) | ALM alpha is 1.4-8.9 deg below the probe, growing with speed (mean 2.4 deg at 5 m/s to 5.9 deg at 10 m/s): diagnostic only |
+
+Where the model fails: (1) inboard stall delay at 8-10 m/s (r/R 0.30/0.47 -15..-49 %; no rotational augmentation in v1.4);
+(2) low alpha (5-6 m/s at pitch >= 4 deg, J5 0/5 stations): a uniform lift under-prediction of the S809 polar;
+(3) pitch 0 deg at 9-10 m/s: stall earlier than the experiment. The 6-7 m/s root station over-predicts (+7..+19 %).
+**H5/H6 drift flag.** The 4..12 window of H5/H6 carries the cp drift flag (per-revolution spread 2.1 %/1.4 % > 1 %); the
+20-revolution reruns (`-r20`) over 4..20 did not clear it (2.25 %/1.49 %), because the spread is the slow monotone decay
+of the early revolutions. Owner decision (2026-11-15): discard 8 revolutions at the window start instead of relaxing the
+threshold. The reruns are reprocessed over **rev 12..20** (8 revolutions, `R20_START`/`R20_END` in `runExtensionAnalysis.sh`)
+and the flag clears (cp spread 0.13 % H5, 0.08 % H6; 8 and 8 revolutions averaged); `summarizeExtension.py` uses them in place of the
+4..12 cells. H5: P -5.8 -> -6.6 %, T -6.5 -> -6.9 %, cn 3/5 unchanged, root flap -11.0 -> -11.4 %; H6: P -3.1 -> -3.6 %,
+T +0.5 -> +0.2 %, cn 4/5 unchanged, root flap -5.1 -> -5.4 %. The totals (26/36, 29/36, 113/180) do not change.
+The stall S 13-25 m/s table (`summarizeVariants.py --baseline v1.3`) is limitations only.
+
+Chordwise Cp (ALM element cn/alpha + XFOIL table, 36 runs, in-validity stations = no `beyond-attached:alpha*` flag): RMS dCp
+0.20 upper / 0.14 lower, |x_cp/c error| 0.02, |suction peak error| 0.24; per station RMS upper 0.27/0.21/0.23/0.14/0.16 at
+r/R 0.30/0.47/0.63/0.80/0.95. Over all stations (alpha up to 20 deg at 9-10 m/s) 0.34/0.25, |cpmin err| 0.60: stalled
+stations are outside the validity. The ASM v1.4 at H7 reproduces the ALM turbine (P -1.76 vs -1.69 %, cn within 0.2 pp) and,
+because it deposits the load uniformly in the strips, gives the same reconstructed Cp as the ALM; it yields no resolved chordwise
+pressure today. The ASM S7 run timed out (11734434, degraded node pair, 0.213 s written) and has no usable window.
+
+
+## Validation status (v1.4)
+
+Closure of the load validation (`odd/tasks/phasevi-validation-extension.md` S7, L13-L14). Everything below is
+the recorded result, not a claim beyond it.
+
+### Frozen configuration
+
+| item | configuration |
+|---|---|
+| ALM reference | v1.4 = v1.3 + `nearTipCorrection` (F_Cl), registry variant `tip-pitch-dag-sorensen-neartip`; v1.3 stays reproducible (frozen copy) |
+| ASM | v1.4 with the uniform strip split (`nChordwise` 5), equivalent to the ALM at H7 and S7 (below); no chordwise pressure of its own |
+| deposited chordwise shape | experimental opt-in (`chordwisePressure`), **not** part of the validated configuration; its calibration (alpha sampling vs force centroid) is still under test (`odd/tasks/asm-chordwise-pressure.md` L10-L12) |
+
+ASM v1.4 vs ALM v1.4 vs experiment (r3, rev 4..12; `asm-chordwise-pressure.md` L6, L10):
+
+| case | ASM P / Q / T | ALM P / Q / T | cn bands (ASM) |
+|---|---|---|---|
+| H7 (L6) | -1.76 / -1.76 / +0.97 % | -1.69 / -1.69 / +0.94 % | 5/5; dcn 0.30..0.95 +9.8/-2.5/-2.0/+0.3/+5.6 % (ALM +9.9/-2.5/-1.9/+0.4/+5.6) |
+| S7 (rerun 11738311, L10) | -1.69 / -1.69 / +0.93 % | -1.6 / -1.6 / +0.9 % (matrix) | 4/5; dcn +11.3/-1.5/-1.8/-0.1/+7.9 % (root out of band, as in the ALM) |
+
+### Matrix verdicts (ALM v1.4, S/H/I/T/U/J x 5-10 m/s, 36 runs, r3 +-10 %)
+
+Source: `python3 scripts/summarizeExtension.py --grid` over `runs/analysis-extension` (log entry L13, H5/H6 updated per the window above).
+
+| quantity | within +-10 % |
+|---|---|
+| power | 26/36 (torque 25/36) |
+| blade thrust | 29/36 |
+| spanwise cn | 113/180 station-cases (per station r/R 0.30/0.47/0.63/0.80/0.95: 8/17/25/32/31 of 36) |
+| root flap vs EAERORFB (informational) | 17/30, mean abs delta 9.7 %, always under-predicted |
+
+Failures are concentrated at the 8-9 m/s stall onset (S8, S9, H9, I8, T8, T9, U9: P -10.4..-15.1 %) and at the low
+alpha end of the pitched cases (J5, J6 at 5-6 m/s: P -21.9/-11.0 %, J5 0/5 stations); I9, I10 (T -13.6/-23.0 %) and the
+10 m/s thrust of S, H, T add misses. Four cases are fully inside the band (P, T and 5/5 stations): I5 (+3.0/+3.2 %), T5 (+2.0/-3.2 %), H7 (-1.7/+0.9 %) and J8 (-1.6/+2.4 %). It is therefore **not**
+true that all attached cases agree within 10 %: 10 of 36 cases miss on power.
+
+### Reproduce
+
+```sh
+cd turbinesFoam/validation/phaseVI
+sh scripts/runExtensionAnalysis.sh            # one log + out dir per comparison in runs/analysis-extension (status.txt: exit codes)
+python3 scripts/summarizeExtension.py --grid  # the matrix above
+python3 scripts/summarizeSpanwise.py runs/analysis-extension/phasevi-H7 runs/analysis-extension/pitch-J5   # spanwise matrix for chosen cases
+python3 scripts/comparePhaseVI.py --alm-dir runs/alm-U5-coarse-var-tip-pitch-dag-sorensen-total-neartip-r20 \
+  --experiment data/experiment/uae6-archive --speed 5 --sequence H --revolutions 12 20 --criteria r3 --out results/H5-r20
+```
+
+### Limits
+
+| limit | what the data show | source |
+|---|---|---|
+| root station r/R 0.30 | 3D rotational flow is not modelled; cn over-predicted about +10 % at 6-7 m/s (+7..+19 %), under-predicted -11..-49 % once the inboard stalls (>= 8 m/s) | L9, L13 |
+| stall above ~10 m/s | method valid for attached flow up to 8 m/s, 9-10 m/s depends on the inboard stall; S 13-25 m/s is limitations only. F_Cl lowers P by 3.5-14 pp relative to v1.3 (P error v1.3 -> v1.4: S10 -2.3 -> -5.8 %, S13 -23.5 -> -30.2, S15 -56.0 -> -67.8, S20 -72.9 -> -85.1, S25 -50.2 -> -64.1) while cn at r/R 0.95 improves by 16-24 pp | L6, L13 |
+| tip | residual of the Dag/Sorensen tip model after F_Cl: cn at r/R 0.95 within +-10 % in 31/36 runs (+5.6..+9.0 % at H7/H8) | L13, L6 |
+| tunnel blockage | not simulated: the validation runs do not model the tunnel walls, so blockage is not part of the agreement shown | L14 (owner closure list) |
+| root gauge radius | 0.5083 m assumed (blade-root attachment, TP-500-29955 p73), not documented; root flap is informational | L3 |
+| probe flow angle | ALM alpha is 1.4-8.9 deg below the 5-hole-probe angle (mean 2.4 deg at 5 m/s to 5.9 deg at 10 m/s); the probe upwash correction is not available (`compareProbeInflow.py`), so the probe is diagnostic, not a metric | L2, L13 |
+| yaw | not implemented in the renderer; out of scope of this validation | L7 |
+
+Open items outside this closure: ASM S7/H7 chordwise-shape A/B runs, the T5 deposition adoption and the root flap beyond S8.
 
 ## Comparison
 
@@ -993,8 +1284,10 @@ BEM; `buildAeroDynCase.py --inflow-scale F` runs it at inflow x F with rpm and d
   only.
 - The tower is not modelled (rotor + hub only); EAEROTH is a blade pressure
   integration and the measured loads include tower shadow.
-- Blockage is not simulated (uniform free box versus the NASA-Ames test
-  section); documented, not corrected.
+- Blockage is not simulated in the default free box; `--domain tunnel` models it
+  with slip walls on the 24.4 × 36.6 m section (8.9 %), which is an upper bound
+  (no wall boundary layer), see "Wind-tunnel domain". The tunnel results are
+  only as valid as that idealisation.
 
 ## Data and tests
 

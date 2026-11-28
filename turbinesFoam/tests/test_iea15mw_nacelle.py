@@ -35,13 +35,14 @@ gc = _load("iea15mw_nacelle_generate_case", PACKAGE / "tools" / "generate_case.p
 
 CASE = TESTS_DIR / "_iea_case"  # never created; only fixes relative paths
 
-#: sha256 of every rendered file, captured BEFORE the nacelle option existed.
+#: sha256 of every rendered file with the nacelle off (re-pinned 2026-11-16 when the
+#: IEA rotor was made to turn the physical way, fsi-surface-pressure-forces T11).
 BASELINE = {
-    "default": ({}, "56fc40064d6dea2468d9b2f66991196884b744e0d32664d1ed07f2ac396366b3"),
-    "hub": ({"hub": True}, "7d3b9ca8d1b19f7018e3df1e63fff43823b222d74567276701a70aa268436a1e"),
-    "notower": ({"tower": False}, "9e84602d5aabca599e95a91bb148992e29ac20daf8feb40e1cc527790990eb72"),
-    "asm": ({"model": "asm"}, "375d00bedc89b534dce63e6b273f19b347b59530afd40dc9f9b2f0e8e10507f9"),
-    "flowx": ({"flow_axis": "x"}, "8de58d0ba31dc4ae4188e204d348d0d5c32971ae7c6234fbedcdc67b23f083d2"),
+    "default": ({}, "8a96f6702af764f6282c8c6bd761291df5afbac770979510ad2050999f90e27d"),
+    "hub": ({"hub": True}, "26ae0dd0e1c385f34c8873fc334794b25c3f1312e57d92c246b156770aae7f92"),
+    "notower": ({"tower": False}, "ac53132c7936ed1a06d2cf311032dbdf9198c1225e10f63be6711c3dd3d1c2c1"),
+    "asm": ({"model": "asm"}, "e6c8a58977e6a93417d6e42c385a2ac5375297b5e809bb3ea89e69fba4b51406"),
+    "flowx": ({"flow_axis": "x"}, "f56c31c9c6fe5ded83e85a7d007de4c47ae8aeddfa15dfc8ffb0a33d1415ae2f"),
 }
 
 

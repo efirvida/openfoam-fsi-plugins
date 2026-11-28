@@ -25,7 +25,10 @@ Sources, all quoted as standard-size terms of the quantity:
    (initial-positive-sequence estimator of Geyer 1992, n_eff = N / tau,
    tau = -1 + 2 sum of the positive autocorrelation pairs; the revolution means
    remove the periodic 1P content that would otherwise inflate tau). Without the
-   archive the term is "not available" and no number is invented.
+   archive the term is "not available" and no number is invented. `manifest_files`
+   lists the records from the archive's `manifest.csv` (sequence, speed, yaw and
+   repetition columns) instead of decoding the file names; `reportPhaseVI.py` uses it
+   to build the report's uncertainty tables for every matrix case.
 2. Averaging window of the simulation: the quantities are recomputed over the
    definition window (case.yaml, revolutions 4-12) and the windows that start 2
    and 4 revolutions later (6-12, 8-12); the term is the largest departure from
@@ -223,9 +226,57 @@ def archive_files(archive_dir, sequence, speed):
     return found
 
 
-def experiment_repeatability(archive_dir, sequence, speed):
-    """Per-quantity repeatability term of the experiment (see the module docstring)."""
-    files = archive_files(archive_dir, sequence, speed)
+def archive_layout(archive_root):
+    """(parquet directory, manifest.csv or None) of an archive root.
+
+    ``archive_root`` is the UAE6 archive directory (``parquet/`` and ``manifest.csv`` side by side, as
+    ``eng2parquet.py`` writes them) or the parquet directory itself (its manifest then sits next to it
+    or inside it).
+    """
+    root = Path(archive_root)
+    parquet = root / "parquet" if (root / "parquet").is_dir() else root
+    for candidate in (root / "manifest.csv", parquet.parent / "manifest.csv", parquet / "manifest.csv"):
+        if candidate.is_file():
+            return parquet, candidate
+    return parquet, None
+
+
+def manifest_files(archive_root, sequence, speed):
+    """``[(name, path, repetition)]`` of the 0-degree records of (sequence, speed) listed in manifest.csv.
+
+    The manifest is the archive's own index (``sequence``, ``speed_mps``, ``yaw_deg``, ``repetition``,
+    ``stem``); the parquet file is ``<stem>.parquet`` of the archive's parquet directory. Returns ``None``
+    when there is no manifest (the caller then falls back to ``archive_files``, which decodes the stems),
+    and omits a listed record whose parquet file is not on disk.
+    """
+    import csv
+
+    parquet, manifest = archive_layout(archive_root)
+    if manifest is None:
+        return None
+    found = []
+    with manifest.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            try:
+                if (row["sequence"].upper() != sequence.upper() or float(row["speed_mps"]) != float(speed)
+                        or float(row["yaw_deg"]) != 0.0):
+                    continue
+                repetition = int(row["repetition"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            path = parquet / f"{row['stem']}.parquet"
+            if path.is_file():
+                found.append((row["stem"].rsplit(".", 1)[-1], path, repetition))
+    return sorted(found)
+
+
+def experiment_repeatability(archive_dir, sequence, speed, files=None):
+    """Per-quantity repeatability term of the experiment (see the module docstring).
+
+    ``files`` (``[(name, path)]``) replaces the stem-decoded record list, e.g. by the manifest's.
+    """
+    if files is None:
+        files = archive_files(archive_dir, sequence, speed)
     if not files:
         reason = (f"not available: no UAE6 parquet for {sequence} {speed:g} m/s "
                   f"under {archive_dir}")

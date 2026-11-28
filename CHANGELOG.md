@@ -1,8 +1,651 @@
 # Changelog
 
-## [Unreleased] — 2026-10-01
+## [Unreleased] — 2026-11-14
+
+### Fixes
+
+#### Validation-report overview: generated ASM breach rotors and cost-record robustness
+
+**Files:** `turbinesFoam/validation/tools/{report_overview,report_refs}.py`, `turbinesFoam/tests/reportOverview/`,
+`turbinesFoam/validation/tools/README.md`, `docs/validation-report/{README,04-validity-and-conclusions}.md` and their `es/` copies.
+
+**Problem:** the rotors on which the ASM breaches the 3 % equivalence criterion were hand-written next to a generated range (and
+the README named only 3.4 MW although ring sampling breaches on all three rotors); `run_cost.csv` written before a column was
+added raised a `KeyError`; a rotor key given twice to `--iea-runs`/`--olaf-log` silently kept one run; the record mode ignored the
+umask; `report_refs.py` no longer checked `Tables 2.1 and 3`.
+
+**Fix:** `overview/asm_breach` derives the rotors per sampling from the per-rotor contrasts and the prose carries them as
+markers (EN and es identical); older records read with empty cells, a record without an identity column or a repeated rotor key
+exits 2; the record mode is `0666 & ~umask`; a bare integer after a dotted label is checked unless a count noun follows.
 
 ### Features
+
+#### Viability view and overview generator of the validation report
+
+**Files:** `turbinesFoam/validation/tools/{report_overview,run_cost,report_refs}.py`, `turbinesFoam/tests/reportOverview/`,
+`turbinesFoam/validation/tools/README.md`, `docs/validation-report/{README,01-models,04-validity-and-conclusions,appendix-a-models,appendix-d-glossary-reproduction,references,reference-audit}.md`,
+`docs/validation-report/figures/overview/`.
+
+**Problem:** the verdict of the report was typed by hand in three places (README, Section 4 and the section summaries) and had drifted;
+Section 4 listed limitations but not the intended uses, the size of each source of error against the +-10 % criterion, the cost of a run,
+what can be reproduced or what a publication would need; the cross-references and the bibliography keys were checked once by hand and went
+stale after the renumbering of Sections 2 and 3; Appendix D gave a Phase VI command without `--archive-root` and `--openfast-env` (the
+quoted blockage bound then falls back to U^3 / U^2) and no command for the Spanish files; Appendix A cited code by `file:line`.
+
+**Fix:** `report_overview.py` reads the outputs of the two section generators (and, for the cost only, the solver logs through the new reader
+`run_cost.py`) and writes the cost per revolution (X0), the sensitivity and uncertainty budget (X1), the validity tables and map (X2) and the
+projection width against chord and cell size (X3) to `figures/overview/`, with `summary.json` and `--update-section` blocks (`table:NAME`,
+`value:PATH|FMT` over `phasevi/`, `iea/`, `overview/`) so that every number of README.md, Section 4, the Section 1 tables 1.2, 1.3 and 1.5 and
+Appendix D is generator-owned. Section 4 becomes the viability view (intended-use matrix, evidence ladder, budget, cost, reproducibility,
+limitations, publication routes, open items) and the README an abstract with a short regime table. `report_refs.py` fails on a `§`, Table, Fig. or
+App. reference without its target, a label defined twice and a bibliography key cited but not defined or never cited (EN and `es/`); the audit
+file no longer carries a hand-kept "cited in" list. Section 1 splits Table 1.2 into the production definition and the points where the IEA runs
+differ (Table 1.3) and adds the width-against-chord figure; Appendix A points to symbols at one commit instead of line numbers; Appendix D.4 gives
+the three generator commands with the Spanish files. Tests: `turbinesFoam/tests/reportOverview` (synthetic inputs).
+
+#### Multi-geometry production-definition check in the validation report (IEA 3.4/15/22 MW)
+
+**Files:** `turbinesFoam/validation/iea15mw/scripts/report_iea.py`, `turbinesFoam/tests/reportIEA/test_report_iea_multigeom.py`,
+`docs/validation-report/{README,01-models,03-iea-numerical,04-validity-and-conclusions,appendix-a-models,appendix-c-iea,appendix-d-glossary-reproduction,references,reference-audit}.md`,
+`docs/validation-report/figures/iea/`.
+
+**Problem:** the report validated the Phase VI production configuration against experiment and the IEA-15 MW rotor against numerical
+references only with the older IEA configuration; whether the purely numerical CFD result reproduces on other geometries with the
+production definition (D&S tip, Glauert root, near-tip $F_{Cl}$) was not shown, and the generator could not read the `runs-v14` cases.
+
+**Fix:** `report_iea.py` gains a multi-geometry step (`--iea34-root`, `--v14-iea15`, ...) that reads the 20-revolution ALM/ASM ×
+ring/point cases of the 3.4, 15 and 22 MW rotors, compares each with its own OLAF and BEM-class references (Tables 3.12–3.13,
+Figs. 13–14, `summary.json` key `multigeom`) and renders a still-running case as "pending" that a plain rerun fills in; pre-existing
+outputs are byte-identical. Section 3.7.2 and App. C.9 report the result, including that the ASM ignores `velocitySampleRadius`
+(its ring and point cases are one run).
+
+#### Validation report of the ALM and ASM (v1.4) with two reproducible figure/table generators
+
+**Files:** `docs/validation-report/{README,references,01-models,02-phasevi-validation,03-iea-numerical}.md`,
+`docs/validation-report/figures/{phasevi,iea}/`, `turbinesFoam/validation/phaseVI/scripts/reportPhaseVI.py`,
+`turbinesFoam/validation/iea15mw/scripts/report_iea.py`, `turbinesFoam/tests/reportPhaseVI/`, `turbinesFoam/tests/reportIEA/`,
+`turbinesFoam/validation/tools/README.md`, `REFERENCES.md`.
+
+**Problem:** the evidence that the ALM and the no-mesh ASM are a valid HAWT flow solver, and where they stop being one, was
+spread over `odd/tasks/` notes and run directories, several of them since deleted (cleanups of 2026-10-09 and 2026-11-17), and
+not referenced to the literature; there was no single document, and no tool that regenerated its numbers, for the thesis
+advisor or for a publication-gap analysis.
+
+**Fix:** `docs/validation-report/` holds the report: `01-models.md` (formulation, tip/root treatment, version history,
+comparison with AeroDyn BEM, OLAF and SOWFA), `02-phasevi-validation.md` (NREL Phase VI sequences S and H) and
+`03-iea-numerical.md` (IEA 15 MW and 22 MW against OpenFAST BEM/OLAF and CCBlade), a `README.md` with abstract, validity range,
+limitations and conclusions, and `references.md` (one canonical key per work, *Missing from library*). `reportPhaseVI.py` and
+`report_iea.py` write the figures (`figures/*/*.png`), tables (`*.md`, `*.csv`) and, for IEA, `summary.json`, and refresh in place
+the `<!-- BEGIN table:NAME -->` / `value:PATH|FMT` marker blocks of sections 02 and 03, so no number of those sections is typed
+by hand; both are read-only on the untracked data roots, list datasets that are missing instead of substituting numbers, and are
+tested on synthetic fixtures. The report states the negative findings: Phase VI stall (power -30.6 to -85.8 % above 10 m/s),
+IEA-15 ALM cp above the OLAF/BEM reference range (+6.1 % over the reported OLAF value), the ASM-over-ALM offset on IEA-15 (+7 %),
+the committed `olaf-fvw` reference block imported from a 4-revolution run, and the datasets lost in the cleanups. The asm-mesh
+variant is out of scope (discarded 2026-11-24). `REFERENCES.md` gains `[UAE6data]`, `[OpenFAST-AD]` and `[OpenFAST-OLAF]`; the
+two generators are registered in `turbinesFoam/validation/tools/README.md`. No solver, library or case-generator code changes.
+
+#### Stale ASM-mesh frame note removed from the alm/asm Phase VI report
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/comparePhaseVI.py`, `turbinesFoam/tests/test_phasevi_compare.py`.
+
+**Problem:** the base limitations still said the mesh-backed ASM-mesh path reports plane-referenced columns, so its spanwise rows are "NOT on the experiment's frame". That has been false since the chord pair is rebuilt from the element CSVs (`spanwise_frame: chord`); the sentence only reached alm/asm reports.
+
+**Fix:** the sentence now points to `spanwise_frame` in `metrics.json`. No numbers change (asm and asm-mesh S7 outputs are byte-identical apart from this text).
+
+#### Phase VI extension summary lists the stall cases apart
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/summarizeExtension.py`,
+`turbinesFoam/tests/test_summarize_extension.py`, `turbinesFoam/validation/tools/README.md`.
+
+**Problem:** `summarizeExtension.py` dropped every case above 10 m/s, so in the 20-revolution matrix
+(`RUN_SUFFIX` mode, where `runExtensionAnalysis.sh` skips the v1.3 `summarizeVariants.py` step) the G6 stall
+cells S13/S15/S20/S25 appeared in no summary.
+
+**Fix:** a separate `Stall limitations` table prints their P/Q/T error and drift flag; it never enters the
+validation totals and is omitted when no stall directory exists. Existing tables and totals are unchanged
+(differential check against the previous script on the 12- and 20-revolution analysis directories).
+
+#### Exported nodal forces vs Phase VI taps and conservation residuals (T5)
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/compareChordwiseCp.py`,
+`turbinesFoam/validation/phaseVI/scripts/prepareT5ExportRestart.py`,
+`turbinesFoam/validation/phaseVI/scripts/slurm/t5-export-restart.slurm`, `turbinesFoam/validation/phaseVI/README.md`,
+`turbinesFoam/tests/test_compare_chordwise_export.py`, `turbinesFoam/tests/test_prepare_t5_export_restart.py`.
+
+**Problem:** the blade-surface fsi export (area-uniform vs pressure-weighted nodal forces) had no check against the
+Phase VI pressure taps, and no report of how well the nodal forces and moments conserve the element force and moment.
+
+**Fix:** `compareChordwiseCp.py --export-run LABEL=RUN_DIR` (with `--moment-ref`, `--rho`, `--cp-bins`, `--times`,
+`--blade`) converts the exported face forces to Cp at the five stations (RMS per surface, suction peak, x_cp, cn vs taps)
+and writes per-element force/moment conservation residuals; `prepareT5ExportRestart.py` + `t5-export-restart.slurm`
+restart the H7 asm-mesh state with either export (no preCICE). Default behaviour of the script is unchanged
+(`--alm-dir` stays required unless `--export-run` is given). The restart rewrites relative `#include` paths of
+`system/` as absolute paths against the source case (job 11745000 failed on the copied polar include); a missing
+include target exits 2 before anything is written.
+Export nodes join the station row with the nearest element station (first minimum on a tie, as
+`bladeSurfaceSampler::buildPartition`): the node `station` column is the node's own span coordinate, so the exact
+match the synthetic fixture allowed failed on the real H7 export.
+
+#### Blade node CSV written whenever writeNodePerf is on; live deformation-copy check (T18)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_fsi_femshell_fluid.py`, `turbinesFoam/validation/fsi-smoke/scripts/compare_femshell_exports.py`,
+`turbinesFoam/validation/fsi-smoke/dummy-solid/solverdummy.cpp`, `turbinesFoam/validation/fsi-smoke/scripts/slurm/iea-smoke.slurm`.
+
+**Problem:** the node CSV was written only when `writePerf` and `writeNodePerf` were both on; IEA blades 2/3 set
+`writePerf false`, so the `deformationFrom` copy could not be checked in a live run.
+
+**Fix:** the node CSV follows `writeNodePerf` alone (station CSV still follows `writePerf`; cases with `writeNodePerf
+true; writePerf false;` now also get the node file). `compare_femshell_exports.py --copy-check` verifies blades 2/3;
+dummy `--kspring`. Live IEA-15 run 11743489: blades 1-3 placed within 3.6e-6 m (STL float floor) vs 1.1e-2 m without u.
+
+#### Pressure export: bounded kappa (T10)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_fsi_pressure_export.py`.
+
+**Problem:** the pressure-weighted export scales the table Cp by kappa = normalE/sumNormal, which has a pole where
+sumNormal crosses zero (IEA-15 elements 135-136 implied 7.4 q and 95 q).
+
+**Fix:** kappa/q (about cn_polar/cn_table) must lie in [1/maxKappaRatio, maxKappaRatio] (default 4, key must be >= 1);
+outside, the element falls back to the area split with the counted reason `kappaRange`. Station CSV gains `kappa`,
+`kappa_q`. In-range elements bitwise unchanged.
+
+#### Conservative cosine kernel for the blade-surface deposit (T17)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_conservative_kernel.py`, `turbinesFoam/validation/iea15mw/tools/generate_case.py`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions.ASM-MESH`, `turbinesFoam/validation/fsi-smoke/scripts/prepare_iea_case.sh`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`.
+
+**Problem:** the cosine deposit `F w_c / V_c` is neither volume-weighted nor renormalised: across a refinement interface
+it deposits 0.8x to 4.6x the node force (IEA-15 blade total 1.43-1.63x, T16).
+
+**Fix:** opt-in `kernel cosineConservative` (`f_c = F w_c / Sum(w V)`, denominator reduced across ranks; zero-support
+nodes counted): conservation 1.8e-16 serial, 2.9e-16 on 2 ranks. Default `cosine` bitwise unchanged; IEA asm-mesh cases
+use the conservative kernel.
+
+#### Blade surface span placement for frame-f surfaces; IEA cases read the blade in frame f (T15)
+
+**Files:** `turbinesFoam/src/fvOptions/axialFlowTurbineALSource/axialFlowTurbineALSource.C`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/iea{15,22}mw/tools/{generate_case.py,stage_blade_stl.py}`, `iea15mw/tools/stl_frame_compare.py`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions.ASM-MESH`, `turbinesFoam/tests/test_surface_span_placement.py`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`, `turbinesFoam/tests/test_iea22_blade_stl.py`.
+
+**Problem:** for `surfaceFrame bladeRoot` the injected span was `tipPoint - rootPoint` of the ALM elements, which already
+carry prebend/sweep/cone, so a frame-f STL (prebend baked in) was placed up to 1.4 m chordwise / 4.4 m normal off the
+element line at the IEA-15 tip; the legacy IEA STL (case frame, +x chord) was read as canonical (+y chord), i.e. turned
+90 deg and mirrored; and the Glauert end-effect `exp(.../sin(phi))` raised SIGFPE when phi -> 0.
+
+**Fix:** `bladeRoot` injects the coned radial span (canonical unchanged, bitwise); IEA staging converts the legacy STL to
+frame f `(-x, y, z - hubRadius)` and the asm-mesh cases render `surfaceFrame bladeRoot`; guarded Glauert argument
+(bitwise identical whenever the old expression was finite). All earlier IEA asm-mesh results are superseded.
+
+#### fem-shell FSI exchange contract (T13)
+
+**Files:** `turbinesFoam/src/fvOptions/nacelleSurface/{surfaceSamplerBase.{H,C},surfaceSamplerBaseI.H,nacelleSurfaceSampler.C}`,
+`turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.C`, `turbinesFoam/src/fvOptions/turbineALSource/turbineALSource.{H,C}`,
+`turbinesFoam/src/fvOptions/{axialFlowTurbineALSource,crossFlowTurbineALSource}/*.C`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/fsi-smoke/` (dummy solid, `precice-config-femshell.xml`, `wire_case.py`, `check_coupling.py`),
+`turbinesFoam/tests/test_fsi_femshell_{fluid,wiring}.py`.
+
+**Problem:** the AeroElast structural solver (fem-shell) registers one blade in its frame *f* at theta=0, reads forces in
+inertial axes and applies R^T(theta), writes the elastic displacement R(theta)u and publishes Theta/AngularVelocity; the
+OpenFOAM side exchanged the placed global cloud and global forces and integrated its own azimuth.
+
+**Fix:** opt-in `fsi { contract femShell; }` (default `legacy`, bitwise unchanged): frame-*f* vertex cloud, forces
+`R_s(th)(Q(th)R_1)^T F`, displacement `u = R_s(th)^T d` placed with the rigid rotation; `deformationFrom blade1` for
+blades 2/3; turbine `fsiRotor { thetaField; omegaField; }` drives the azimuth from the solid Theta. Dummy solid,
+preCICE config and wiring gain the matching `--contract femshell` mode.
+
+#### IEA rotors turn the physical way (T11)
+
+**Files:** `turbinesFoam/validation/iea{15,22}mw/tools/{generate_case.py,blade_geometry.py}`,
+`turbinesFoam/validation/iea{15,22}mw/case/system/fvOptions*`, `turbinesFoam/validation/iea{15,22}mw/README.md`,
+`turbinesFoam/validation/iea15mw/PROVENANCE.md`, `turbinesFoam/tests/test_iea_rotation_sense.py`,
+`turbinesFoam/tests/test_iea{15mw,22mw}_case.py`, `turbinesFoam/tests/test_iea15mw_nacelle.py`.
+
+**Problem:** the rendered IEA rotors used an upwind rotor axis, so they turned counter-clockwise seen from upwind: the
+mirror image of the real rotor (and of the fem-shell frame), which a rotation cannot map to the structural mesh.
+
+**Fix:** the rotor axis is the downwind axis (clockwise seen from upwind); cone `-4`, prebend, sweep, curve angle and
+tower overhang signs follow. Earlier IEA runs are aerodynamically equivalent mirror images.
+
+#### Blade surface in the fem-shell frame; FSI cloud keeps the placement (T12)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler{.H,.C,I.H}`,
+`turbinesFoam/src/fvOptions/nacelleSurface/surfaceSamplerBase{.H,.C,I.H}`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/test_blade_surface_frame.py`.
+
+**Problem:** the blade STL had to be in the canonical generation frame (+y chord), while the fem-shell/WindIO v2 mesher
+writes the blade frame *f* (+x chord, +z span from the root); and in FSI runs `fsiUpdateGeometry` rebuilt the centroids
+from the raw file points, undoing the placement (cone, azimuth, hub offset).
+
+**Fix:** `surfaceFrame canonical|bladeRoot` (default `canonical`, bitwise unchanged) with `surfaceRootOffset` (hub
+radius, required with `bladeRoot`); the raw -> global placement is one affine map used for the flow centroids and the
+FSI vertex cloud at every step. Unknown frame or missing offset is fatal.
+
+#### FSI smoke on IEA rotors: three-blade wiring, pressure tables and export comparison (T7)
+
+**Files:** `turbinesFoam/validation/fsi-smoke/scripts/{wire_case.py,prepare_iea_case.sh,slurm/iea-smoke.slurm}`,
+`turbinesFoam/validation/fsi-smoke/README.md`, `turbinesFoam/validation/tools/compare_fsi_exports.py`,
+`turbinesFoam/tests/test_fsi_smoke_conservation.py`, `turbinesFoam/tests/test_compare_fsi_exports.py`, `tools/analysis_gap.py`.
+
+**Problem:** the FSI smoke bench was Phase VI shaped. On a three-bladed IEA case `wire_case.py --blades 1` removed blade2 and
+left blade3 inheriting blade1's `fsi` block (a second sampler with the same field names); the pressure export had to be
+wired by hand; there was no driver for an IEA run and no tool to compare the per-element moment and blade torsion of the
+area-uniform and pressure-weighted exports.
+
+**Fix:** every uncoupled blade gets `#remove fsi;` after its inheritance; `--keep-unwired` keeps blade2 with `--blades 1`;
+`--pressure-tables DIR` adds `forceDistribution pressure` with `cpTables`/`cpStations` from the directory. Default wiring
+is unchanged. `prepare_iea_case.sh` builds a run from a rendered IEA asm-mesh run, `iea-smoke.slurm` runs the uniform
+and pressure exports one-way (dummy zero rigid motion) and `compare_fsi_exports.py` compares them from the dummy trace.
+
+#### FSI pressure export: per-element airfoil tables and isolated-gap interpolation (T6b)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{H,C}`,
+`turbinesFoam/validation/tools/airfoil_cp_stations_to_foam.py`, `turbinesFoam/validation/phaseVI/scripts/cpTableToFoam.py`,
+`turbinesFoam/validation/iea{15,22}mw/data/airfoil-cp/` (`stations_airfoils.foam`, IEA-22 `FFA-W3-211_cp.foam`),
+`turbinesFoam/tests/test_fsi_station_tables.py`, `turbinesFoam/tests/test_chordwise_cp_sides.py`,
+`turbinesFoam/tests/chordwiseCpSides/`, `turbinesFoam/validation/tools/tests/test_cp_stations_and_gap_fill.py`.
+
+**Problem:** the pressure export took one `cpTable` per blade, so a blade with several airfoils (IEA-15/22) could not use per-airfoil tables;
+and a single unconverged XFOIL alpha row ended the table's `validAlpha` (IEA-22 FFA-W3-211: 8 deg at Re 15 M, valid range -8..7).
+
+**Fix:** `fsi { cpTables {...}; cpStations "..."; }` selects, per element, the station nearest to its `rootDistance`, evaluates both airfoils
+and blends Cp_upper/Cp_lower with the station weight; if either needed airfoil has no table the whole station falls back to the corrected
+area split, counted `mixedTable` (one table-less airfoil) or `noTable` (both). `cpTable` alone is unchanged. `cpTableToFoam.py` interpolates a
+single unconverged row bracketed by converged rows at most 1 deg away (`--fill-gap DEG`, off by default, 1 in `windio_airfoils.py tables`; listed in `interpolatedRows`); IEA-22 FFA-W3-211 is now
+valid -8..16 (S809 and all other tables byte-identical). `airfoil_cp_stations_to_foam.py` converts `stations_airfoils.csv`.
+The `chordwiseCpSides` test driver gained `-alpha` (negative angles).
+
+### Bug fixes
+
+#### OLAF reference block of the spanwise store re-imported from the converged 15-revolution run
+
+**Files:** `turbinesFoam/validation/iea15mw/analysis/spanwise-references.csv`,
+`turbinesFoam/validation/iea15mw/scripts/import_olaf_reference.py`, `turbinesFoam/validation/iea15mw/scripts/report_iea.py`,
+`turbinesFoam/tests/test_import_olaf_reference.py`, `turbinesFoam/tests/importOlafReference/`,
+`turbinesFoam/tests/reportIEA/test_report_iea.py`, `turbinesFoam/validation/iea15mw/README.md`,
+`docs/validation-report/{README,03-iea-numerical}.md`, `docs/validation-report/figures/iea/`.
+
+**Problem:** the `olaf-fvw` block of `analysis/spanwise-references.csv` carried the note "converged 15-revolution run" but had
+been imported from `reference/olaf-rated/` (TMax 32 s, 4 revolutions, rotor Cp 0.5897), not from `reference/olaf-15rev/` (TMax
+120 s, 15 revolutions, Cp 0.5312). The importer's note was a fixed string and its default source was the wrong directory, so
+nothing tied the label to the file read. Band means on r/R 0.3-0.9 of the stored block were +6.6 % (alpha), +4.2 % (c_x) and
++10.9 % (c_y) above the converged run; any ratio against `olaf-fvw` taken from the store inherited that offset.
+
+**Fix:** the block was re-imported from `reference/olaf-15rev/spanwise_olaf.csv` (150 rows; every other source is byte-identical,
+CRLF kept). `import_olaf_reference.py` now defaults to `olaf-15rev` and derives the note from the source directory (name, `TMax`
+of its `*.fst` and revolutions at the rated rpm, wind speed, rpm and averaging window of the `OLAF` row of `rotor_summary.csv`);
+a run directory without those files exits 5 (`EXIT_PROVENANCE_MISSING`) instead of being labelled by guesswork.
+`report_iea.py` gains `--store FILE` (default `<data-root>/analysis/spanwise-references.csv`; an absent file exits 2) and the
+`olaf_store_vs_15rev` table is now a provenance check that must show zero difference; section 03 of the validation report was
+regenerated and its prose, and the limitation in the report README, now state that the store was corrected (2026-11-24). Run
+`import_olaf_reference.py` again from `olaf-15rev` to refresh. Consumers whose output changes against the corrected block:
+`compare_spanwise.py --references` and `band_ratio_vs_reference.py --source olaf-fvw` (the `olaf-fvw` columns only); the plots
+and the CCBlade block are unaffected. The main checkout's copy of the store, on `feat/phasevi-paper-yaw-pilot`, still holds the
+old block until that branch picks up this commit.
+
+#### Blade-surface `chord_fraction` registered against the element quarter-chord axis (T20)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.C`,
+`turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSampler.H`,
+`turbinesFoam/validation/phaseVI/scripts/slurm/t20-registration.slurm`.
+
+**Problem:** in the canonical frame the sampler took its span axis from the injected tip - root
+element points. Those points sit `(chordMount - 0.25)` chords off the quarter-chord axis, so a
+chordMount or chord change along the blade tilts the axis in the rotor plane (Phase VI 0.0081 rad).
+The STL sections then landed up to 0.10 chord off the element line, growing with r. `chord_fraction`
+went negative at the leading edge (-0.113 at the Phase VI tip), and the pressure export clamped those
+lower-surface faces to the x/c = 0 table row (suction instead of stagnation).
+
+**Fix:** the span axis is rebuilt from the first and last element quarter-chord points, which pitch
+leaves fixed. A `bladeRoot` surface or an explicit `bodyAxis` keeps its own axis. A new optional
+dictionary key `reportRegistration` (default `false`) prints the per-element `chord_fraction` range
+and the in-plane offset. On the H7 restart the angle went from 0.0078-0.0081 rad to below 7e-5 rad,
+and every patch now spans [0.0000, 1.0005].
+
+#### `actuatorLineElement::pitch()`: pivot offset now scaled by the chord length
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorLineElement.C`,
+`turbinesFoam/tests/test_element_pitch.py`, `turbinesFoam/tests/elementPitch/`.
+
+**Problem:** the pitch pivot was `position + chordDirection*(chordMount - chordFraction)`, a fraction of the chord used
+as metres (`chordDirection` is a unit vector), so for `chordMount != 0.25` and a chord length other than 1 m the element
+rotated about the wrong point and its position was off by `2 sin(theta/2)|chordMount - 0.25||1 - c|` (at most 17 mm on
+Phase VI, 0.25-0.34 m at the IEA-15/22 circular root with the setup twist pitch). Chord direction, span direction and
+elements with `chordMount == 0.25` were unaffected. `bladeSurfaceSource` and `actuatorSurfaceElement` already used the
+chord-scaled pivot.
+
+**Fix:** the offset is `(chordMount - chordFraction)*chordLength` along the unit chord direction. Test: one element
+pitched about the analytic pivot for several mounts, chords and directions (10 cases, 4 failed before the fix).
+
+#### Asm-mesh FSI export: per-vertex force in newtons in the incompressible path
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.C`,
+`turbinesFoam/tests/test_fsi_force_units.py`, `turbinesFoam/validation/fsi-smoke/README.md`.
+
+**Problem:** with the `fsi` block, `surfaceForces` (the preCICE point-cloud force) carried the per-unit-density node
+share (m^4/s^2) in the incompressible solvers: `rhoRef` was applied only to the node CSV / station forces, not to the
+field handed to `writeForceField`. The structure received `F/rho` (global frame, correct frame, wrong units).
+The compressible overload was already in newtons.
+
+**Fix:** the exported copy is scaled by the sampler's `rho` (incompressible overload only); the flow deposition is
+untouched and the `fsi` block absent exports nothing, flow unchanged. Test: AFTAL fixture with `rho 2.5`, vertex sum =
+rho x element force in the global frame.
+
+### Features
+
+#### Asm-mesh FSI export: pressure-weighted nodal forces conserving element force and pitching moment (opt-in)
+
+**Files:** `turbinesFoam/src/fvOptions/bladeSurface/bladeSurfaceSource.{C,H}`,
+`turbinesFoam/src/fvOptions/nacelleSurface/surfaceSamplerBase.{C,H}`,
+`turbinesFoam/validation/fsi-smoke/scripts/check_coupling.py`,
+`turbinesFoam/tests/{test_fsi_pressure_export.py,test_fsi_smoke_conservation.py}`, `turbinesFoam/README.md`,
+`turbinesFoam/validation/fsi-smoke/README.md`.
+
+**Problem:** the exported `surfaceForces` split each element force by face area: the force was conserved per element but
+the pitching moment was not (cm was never imposed) and the chordwise/upper-lower load had no relation to the airfoil
+pressure, which a shell structure reacts to (`odd/tasks/fsi-surface-pressure-forces.md`, T4).
+
+**Fix:** `fsi { forceDistribution areaUniform|pressure; cpTable ...; }` (default `areaUniform`, bitwise the previous
+export, flow and every default output unchanged). `pressure` weights the face forces by `-Cp A n` from the airfoil table
+(`chordwisePressureTable::sideProfileAt` at the element alpha and Re, per face chord fraction and side), spreads the
+tangential remainder by area and applies the minimal-norm correction `d_i = A_i (lambda + mu x r_i)` so the patch sum
+equals the element force and its moment about the quarter chord equals the element pitching moment (cm), to roundoff.
+Fallbacks (table status, no table, zero normal load, wrong-signed scale, singular patch) give the area split corrected
+to the same constraints and are counted by reason. Only the exported copy changes, never the deposition. The station CSV
+gains `pivot_x..z,mx..mz,cp_used,cp_reason` and the node CSV `exp_fx..fz` in this mode; `fsi.debugPrecision` sets the
+significant digits of the debug trace (default 6, unchanged). `check_coupling.py --elements` reads the station CSV
+(SI, quarter-chord pivot) when there is no element CSV. Tests: `test_fsi_pressure_export.py` (16, per-patch force and
+moment, table shape, fallbacks, default bitwise), two station-CSV cases in `test_fsi_smoke_conservation.py`.
+
+#### chordwisePressureTable: Cp_upper / Cp_lower accessor at (x/c, alpha, Re)
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/chordwisePressureTable.{C,H}`,
+`turbinesFoam/validation/phaseVI/scripts/cpTableToFoam.py`, `turbinesFoam/tests/{chordwiseCpSides,test_chordwise_cp_sides.py}`,
+`turbinesFoam/validation/phaseVI/README.md`.
+
+**Problem:** the table exposed only strip fractions of dCp = Cp_lower - Cp_upper, so the FSI surface-force export
+(`odd/tasks/fsi-surface-pressure-forces.md`, T4) could not ask for the pressure of either side at an arbitrary chord
+fraction.
+
+**Fix:** the table already stores both rows per alpha (format unchanged, the committed S809 table regenerates byte for byte
+from its CSV); the class now keeps them and adds `sideProfileAt(...)` (a `sideProfile` with `cpUpper(x/c)`, `cpLower(x/c)`,
+`cnInt()`) and `cpSides(...)`, with the same interpolation (alpha linear, log Re linear) and statuses as `stripWeights`.
+`stripWeights` is unchanged (bracketing factored into a shared helper; outputs identical to the previous library on the S809
+table). Python references `cn_int` / `cp_at` in `cpTableToFoam.py`. Additive, no solver path calls it yet.
+
+
+#### ASM chordwise pressure deposition from a tabulated airfoil shape (opt-in)
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/chordwisePressureTable/` (new),
+`.../actuatorSurfaceElement.{C,H}`, `turbinesFoam/src/Make/files`,
+`turbinesFoam/validation/phaseVI/scripts/{cpTableToFoam,applyChordwisePressure,compareChordwiseCp}.py`,
+`.../scripts/runPhaseVI.sh`, `.../scripts/slurm/asm-chordwise-smoke.slurm`,
+`.../data/airfoil-cp/S809_Re1M_cp.foam`, `turbinesFoam/tests/{asmChordwiseShape,asmChordwisePressure}/`.
+
+**Problem:** the actuator surface element split the element force uniformly over its chordwise strips, so the ASM
+carried no chordwise pressure distribution (centre of pressure fixed at mid-chord).
+
+**Fix:** the profile-data block `chordwisePressure { active on; table ...; }` makes the element deposit the normal
+force with the strip fractions of the tabulated Cp_lower - Cp_upper at the effective alpha (and Re), summing to the
+element force to roundoff; outside the validity range (alpha, non-converged gap, Re, low load) it falls back to the
+uniform split and counts the fallbacks. The tangential force stays uniform. Absent block: byte-identical results
+(checked on the asmChordwisePressure case against the previous library). Per-element strip fractions go to
+`postProcessing/actuatorLineElementsChordwise`; `compareChordwiseCp.py` reads them. `runPhaseVI.sh --chordwise-pressure on`
+enables it in a rendered ASM run.
+
+### Documentation
+
+#### Phase VI v1.4 load validation: closure, H5/H6 window and registered tools
+
+**Files:** `turbinesFoam/validation/phaseVI/README.md` ("Validation status (v1.4)"),
+`.../scripts/{runExtensionAnalysis.sh,summarizeExtension.py}`, `.../tests/test_summarize_extension.py`,
+`turbinesFoam/validation/tools/README.md`, `tools/analysis_gap.py`, `tools/tests/test_analysis_gap.py`.
+
+**Problem:** the v1.4 validation matrix (36 runs, S/H/I/T/U/J x 5-10 m/s) had no statement of the frozen configuration
+or its limits, the H5/H6 cells carried a cp drift flag (rev 4..12 spread 2.1 %/1.4 % > 1 %, not cleared by the 4..20
+reruns), and `summarizeSpanwise.py`, `summarizeExtension.py` and `compareChordwiseCp.py` were not registered.
+
+**Fix:** README section with the frozen configuration (ALM v1.4 = `tip-pitch-dag-sorensen-neartip`; ASM v1.4 uniform split,
+equivalent to the ALM at H7/S7; deposited chordwise shape experimental opt-in), the matrix verdicts as recorded (power within
++-10 % in 26/36, blade thrust 29/36, cn 113/180; failures at the 8-9 m/s stall onset and J 5/6 m/s), the reproduction commands
+and a limits table (root, stall above ~10 m/s, tip, blockage, gauge radius, probe upwash, yaw). The H5/H6 reruns are
+reprocessed over rev 12..20 (8 revolutions discarded at the window start instead of relaxing the threshold; flag clears,
+cp spread 0.13 %/0.08 %; totals unchanged). `summarizeExtension.py` lets a `-r20` rerun supersede its 4..12 base in the
+matrix and the totals (1 test, RED then GREEN). The three tools are in the validation tools README and in
+`KNOWN_TOOLS`/`TOOL_COVERAGE` (1 test).
+
+## [Unreleased] — 2026-10-01
+
+### Documentation
+
+#### Central bibliography and in-code citations for the implemented models
+
+**Files:** `REFERENCES.md` (new), `README.md`, `turbinesFoam/README.md`,
+`turbinesFoam/src/fvOptions/{axialFlowTurbineALSource,actuatorLineSource,bladeSurface,nacelleSurface}/**`,
+`turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/{actuatorLineElement,actuatorSurfaceElement}.{C,H}`,
+`.../actuatorLineElement/dynamicStallModels/LeishmanBeddoes*/*.H`, `.../addedMassModel/addedMassModel.{C,H}`.
+
+**Problem:** no central bibliography; Dag & Sorensen, Glauert/Prandtl, Shen, the Leishman-Beddoes classes, added mass,
+Du-Selig, Chaviaropoulos-Hansen, Lindenburg, the projection epsilon (Massie/Mendoza) and the actuator-surface
+"paper Eq. 8/18" had no complete citation (authors, journal, year, DOI, equation numbers) or an unidentified one.
+
+**Fix:** `REFERENCES.md` lists every model with a `[Key]`, full citation, DOI/report number, implementing path and
+equations used, plus a "Not yet verified" list; code comments carry `[Key]` + citation + equation numbers; the Shen
+sign convention (`g = exp(-c1 (B lambda - c2)) + 0.1`, `c1 = 0.125`, `c2 = 21`) is documented. Comments and
+documentation only: the C++ diff is identical to HEAD once comments are stripped; no behaviour change.
+
+### Bug Fixes
+
+#### Phase VI yaw/pitch extractor: no duplicated plane-of-rotation columns
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/extractYawPitchReference.py`, `turbinesFoam/tests/test_element_residuals.py`.
+
+**Problem:** the spanwise schema of `extractUAE6Reference` already carries `cth, ctq, qnorm_pa`, and the yaw/pitch
+extractor appended them again, so a regeneration would write them twice and its schema no longer matched the
+committed `data/experiment/yaw-pitch/*_spanwise.csv` (tests `test_schema_prefix_matches_committed_sequence_tables`
+failed). Separately, the static element-CSV header test predated the optional near-tip columns.
+
+**Fix:** enriched columns are appended only when missing (committed tables unchanged); the header test checks the
+always-written columns and the near-tip columns as a conditional append.
+
+### Features
+
+#### Phase VI: Model Definition v1.4 (v1.3 + near-tip correction F_Cl) adopted as the definition of record
+
+**Files:** `turbinesFoam/validation/phaseVI/config/{model-definition.yaml,model-definition-v1.3.yaml,model-variants.yaml}`,
+`turbinesFoam/validation/phaseVI/scripts/{checkModelDefinition,summarizeVariants}.py`,
+`turbinesFoam/validation/phaseVI/README.md`, `README.md`,
+`turbinesFoam/tests/{test_model_definition_check,test_model_variants}.py`,
+`odd/tasks/validation-model-definition-v1-4-record.md`.
+
+**Problem:** the owner adopted the Trigaux et al. (2024) near-tip virtual-camber correction on the v1.3 ALM
+(2026-11-11, `odd/tasks/tip-model-analysis.md` L20) after T14/T16: tip c_n error at S U7 +26.2 -> +7.9 %, and +0.5..+5.9 %
+at r/R 0.95 for S6, S8, H7 (S5 -6.6 %), at a known cost of 2.2-2.8 % power (S8 P -7.8 -> -10.4 % leaves the R3 band). The
+definition of record, the checker and the registry were still v1.3.
+
+**Fix:** `config/model-definition.yaml` is v1.4 (`nearTipCorrection.active` on plus its model, table, kernel and sigma
+constants, all certified); v1.3 is frozen as `config/model-definition-v1.3.yaml` and stays reproducible with
+`--variant v1.3`. Registry variant `v1.4` has the flags of `tip-pitch-dag-sorensen-neartip` (the arm run in T14/T16, code
+`6f27aad`) and `variant_definition(base, 'v1.4')` equals the record (test). The checker defaults to the record
+(`CONFORMS v1.4`); `summarizeVariants.py` uses v1.4 as baseline and resolves an unlabelled run conforming to both
+`v1.4` and its identical registry twin to the record. Stall (extrapolation of F_Cl beyond alpha 3-7 deg) is documented as a
+limitation, not validation. Tests: new v1.4/v1.3 composition, frozen-v1.3, constant-certification and identification
+tests; existing tests that relied on the record being v1.3 now pin v1.4.
+
+#### Phase VI: renderer default is the v1.4 record (near-tip correction on)
+
+**Files:** `turbinesFoam/validation/phaseVI/tools/generate_case.py`, `turbinesFoam/validation/phaseVI/scripts/runPhaseVI.sh`,
+`turbinesFoam/validation/phaseVI/scripts/slurm/{v1-2-evaluation,v1-2-lag,v1-2-run,v1-2-small-eps,variant-run}.slurm`,
+`turbinesFoam/validation/phaseVI/case/system/{fvOptions.ALM,fvOptions.ASM,fvOptions.ASM-MESH,trigaux2024_tableC.csv}`,
+`turbinesFoam/validation/phaseVI/README.md`, `turbinesFoam/README.md`,
+`turbinesFoam/tests/{test_phasevi_near_tip_default,test_phasevi_pitch_reference}.py`.
+
+**Problem:** the v1.4 adoption left the renderer default at `--near-tip-correction off`, so a plain `runPhaseVI.sh` /
+`generate_case.py` render was v1.3 and `test_runner_default_is_the_record_and_forwards_the_reference` failed (the
+checker reported `CONFORMS v1.3`/`NON-CONFORMING` against the record).
+
+**Fix:** as for v1.3 (`988fee6`), the default render is the record: `--near-tip-correction` defaults to on (the generator
+constants are the record's `TrigauxVirtualCamber`, `system/trigaux2024_tableC.csv`, `kernel "3D"`, `sigmaOverC 0.25`;
+`off` renders nothing). The committed `case/system/fvOptions.*` twins are re-rendered (`generate_case.py --check` passes)
+and the table is staged in `case/system/`. The v1.2 launchers and `variant-run.slurm` pin `--near-tip-correction off`
+before the registry flags, so variant renders are byte-identical: sha256 of the full render tree before/after for `v1.3`,
+`tip-pitch-dag-sorensen-neartip`, `v1.4`, `shen-tip` and `v1.2` are unchanged. A plain render now reports `CONFORMS v1.4`.
+`paper-yaw-2021` calls the renderer function directly (default off) and is unaffected.
+
+#### Phase VI: pitch sequences T/U/J/I with a `run.json` pitch audit
+
+**Files:** `turbinesFoam/validation/phaseVI/tools/generate_case.py`, `turbinesFoam/validation/phaseVI/scripts/{runPhaseVI.sh,compareYawPitch.py}`,
+`turbinesFoam/tests/test_phasevi_pitch_sequence.py`, `turbinesFoam/validation/phaseVI/README.md` (commit `976f9e6`).
+
+**Problem:** the ALM could only be run at the Sequence S collective pitch (the Sequence S pitch), so the measured pitch
+sequences T (2 deg), U (4 deg), J (6 deg) and I (0 deg) of the yaw/pitch archive had no ALM counterpart, and nothing
+stopped a comparison against the wrong pitch.
+
+**Fix:** `generate_case.py --pitch-deg` and `runPhaseVI.sh -s T|U|J|I` (ALM only, run id `-seq<T>`) render the S case at the
+sequence pitch; `run.json` records `pitch_deg`; `compareYawPitch.py --pitch P` exits 5 when it differs from the run.
+15 new tests; the Sequence S render is byte-identical.
+
+#### Phase VI: Sequence H kinematics at 6 and 8 m/s
+
+**Files:** `turbinesFoam/validation/phaseVI/config/case.yaml`, `turbinesFoam/validation/phaseVI/tools/case_config.py`,
+`turbinesFoam/tests/{test_phasevi_h_speeds,test_phasevi_case}.py` (commit `5a25acd`).
+
+**Problem:** the H kinematics table held 5, 7 and 10 m/s only, so `-s H -u 6` and `-u 8` failed at render time (the first
+H6/H8 jobs 11725947/8 died there).
+
+**Fix:** archive-derived rows `h0600000` (TSR 6.299, 71.765 rpm) and `h0800000` (TSR 4.739, 71.995 rpm) were added and
+accepted by the config validator; 66 focused tests pass.
+
+#### IEA-15/IEA-22 spanwise comparison: tangential force in the rotor-plane frame
+
+**Files:** `turbinesFoam/validation/{iea15mw,iea22mw}/{scripts/compare_spanwise.py,README.md}`,
+`turbinesFoam/tests/{test_compare_spanwise.py,test_iea22_compare_spanwise.py}`.
+
+**Problem:** the AeroDyn/OLAF reference store holds chord-frame `BNCn`/`BNCt`, while the ALM element
+`c_ref_n`/`c_ref_t` are the rotor-plane pair `Cx`/`Cy`; the reported c_t ratio divided `Cy` by `Ct` and was
+only "informational", so the ALM-OLAF power gap could not be located along the span.
+
+**Fix:** AeroDyn sources are rotated to the plane, `Cx = Cn cos(theta) - Ct sin(theta)`, `Cy = Cn sin(theta) + Ct cos(theta)`,
+`theta = twist + pitch` (`--pitch`); IEA-22 adds an integral check (torque/thrust from the spanwise forces against
+the run metrics, closes within 1.3 %) and a per-band torque-gap table. c_n output is unchanged.
+
+#### Phase VI near-tip functions: stall cells and BEM stall references
+
+**Files:** `turbinesFoam/validation/phaseVI/{scripts/applyNearTipFunctions.py,analysis/near-tip-functions/REPORT.md}`,
+`turbinesFoam/tests/test_near_tip_functions.py`.
+
+**Problem:** the offline Trigaux tool knew only S5-S8 and H7 and exited when a model had no run, so the stall
+regime could not be assessed.
+
+**Fix:** `--cells` also accepts S10, S13, S15, S20, S25 (default unchanged, outputs byte-identical); a model with no
+run for a cell is skipped with a message instead of exiting 2 (also for the default cells). AeroDyn BEM references
+at S 10-25 m/s were run with the existing `aerodyn.slurm`.
+
+#### Actuator line: opt-in near-tip virtual-camber correction (Trigaux et al. 2024, F_Cl)
+
+**Files:** `turbinesFoam/src/fvOptions/{actuatorLineSource/actuatorLineSource.C,actuatorLineSource/actuatorLineElement/actuatorLineElement.{C,H},axialFlowTurbineALSource/axialFlowTurbineALSource.C}`,
+`turbinesFoam/validation/phaseVI/{tools/generate_case.py,scripts/{runPhaseVI.sh,checkModelDefinition.py},config/{model-variants,model-definition,model-definition-v1.2}.yaml,README.md}`,
+`turbinesFoam/tests/{test_near_tip_correction.py,test_model_variants.py,nearTipCorrectionCase/}`, `turbinesFoam/README.md`.
+
+**Problem:** every lifting-line-class model (ALM + Dag & Sorensen, OLAF, BEM) over-predicts the Phase VI c_n at r/R 0.95
+(+20 to +26 % at S U7) with the same polar; the shared part is the "virtual camber" of the real wing near the tip, absent from
+line models (Trigaux et al. 2024, JFM 989:A1; thesis App. C: `F_Cl` is kernel-independent). Applied offline it brings 4 of 5 cells
+inside 10 % (`odd/tasks/tip-model-analysis.md` L9-L11).
+
+**Fix:** `nearTipCorrection { active on; model TrigauxVirtualCamber; table "..."; }` beside `tipCorrection`: per element
+`(d_tip/c)_eff = integral ds/c` along the geometry chain (thesis eq. 3.29-3.31), `F_Cl` by linear interpolation in the published
+table (0 beyond its last row), computed once at construction, and `cl *= (1 - F_Cl)` after the polar/dynamic-stall/added-mass step
+and before the end-effect factor and the force, so the Dag & Sorensen circulation uses the corrected `cl`. Drag is unchanged;
+`F_alpha_e` is not applied (it would double count the mollification with Dag & Sorensen). No fitted coefficient. Default off: the
+element CSV, fields and log of an existing case are byte-identical (proved on `tests/asmTipEpsilon`); with the option on, two
+columns `near_tip_f_cl,near_tip_d_over_c` are appended to the element CSV. Phase VI: `--near-tip-correction on|off` (default off,
+renders nothing), variant `tip-pitch-dag-sorensen-neartip` (v1.3 + flag), knob `nearTipCorrection.active` certified by
+`checkModelDefinition.py` (off in v1.2 and v1.3). RED/GREEN solver test `tests/test_near_tip_correction.py`.
+
+#### Phase VI: wind-tunnel blockage domain (`--domain tunnel`)
+
+**Files:** `turbinesFoam/validation/phaseVI/{tools/case_config.py,tools/generate_case.py,config/case.yaml,scripts/{mesh,runPhaseVI,stage0}.sh,README.md}`,
+`turbinesFoam/tests/test_phasevi_tunnel.py`.
+
+**Problem:** blockage was documented as "not simulated": the free box ignores the 24.4 x 36.6 m NASA-Ames test section
+(rotor/section 8.9 %).
+
+**Fix:** new `domain_tunnel` (y +-18.3 m, z 0..24.4 m, x as `long`), `axis_extents_D(..., "tunnel")`, `domain_resolution`
+(outer y blocks and both z blocks refit to the shorter lengths, keeping the cell beside the core/hub exact and the stretching
+ratio as close as possible to the reference) and `blockage_ratio`; `cell_count` and `render_block_mesh` use it; the scripts
+accept `tunnel` with a `-tunnel` directory suffix. Coarse/fine/ultra: 2.61 M / 8.96 M / 21.07 M cells; coarse meshes with
+`blockMesh` + `checkMesh` OK. `long`/`squat` blockMeshDict byte-identical. Slip walls: the blockage is an upper bound (no tunnel
+wall boundary layer). `cell_sizes` now handles a unit ratio (uniform block) instead of dividing by zero
+(`odd/tasks/phasevi-tunnel-domain.md` T1).
+
+#### IEA 22-280-RWT: SDumont run platform, OLAF-DP sizing, BEM reference (`validation/iea22mw`)
+
+**Files:** `turbinesFoam/validation/iea22mw/{scripts/{run_iea22mw_case.sh,submit_iea22.sh,platform_derive.py,olaf_trace.py,slurm/{l2-ds,olaf-dp}.slurm},analysis/,runs/.gitignore,README.md}`,
+`turbinesFoam/tests/test_iea22_platform.py`.
+
+**Problem:** the IEA-22 case had no way to run on SDumont like the IEA-15 ALM L2 D&S reference, and every IEA-15 platform number
+(ranks, decomposition, domain, sampling radius, snappy level, rpm) was a literal in the IEA-15 Slurm files.
+
+**Fix:** a wrapper of the IEA-15 runner (no copy) and `platform_derive.py`, which reads the IEA-15 files and carries each value by
+a geometry-only rule (D multiples, R-proportional extents, dimensionless numbers as is, ranks from the lattice checked against the
+cells-per-rank rule); `l2-ds.slurm` (ALM, D&S, 120 deg output, 23 revolutions, no requeue), `olaf-dp.slurm` (guideline OLAF, one
+task), `submit_iea22.sh` (dry run default, bigmem for ALM, `sequana_cpu` for OLAF, `--ntasks` only, refuses existing run dirs).
+Sizing from dev-partition runs: ALM 6.0 s/step (9,588 steps, 16 h); OLAF 4-5 h extrapolated. BEM rated reference stored in
+`analysis/`. Found by the smoke run: the IEA-22 case aborts at start because `TOWER_N_ELEMENTS = 40` (IEA-15) is not a multiple
+of the 30 IEA-22 tower segments (not fixed here, see the odd task).
+
+#### IEA 22-280-RWT: nominal point, no shaft tilt, IEA-15 mesh proportions (`validation/iea22mw`)
+
+**Files:** `turbinesFoam/validation/iea22mw/{tools/{generate_case,mesh_proportions}.py,scripts/{build_openfast_templates,openfast_iea22}.py,case/system/{blockMeshDict,controlDict,snappyHexMeshDict},data/openfast-v5-templates/,PROVENANCE.md,README.md,openfast/README.md}`,
+`turbinesFoam/validation/iea15mw/tools/generate_case.py`, `turbinesFoam/tests/{test_iea22_mesh_proportions,test_iea22_openfast}.py`.
+
+**Problem:** owner decision 2026-11-02: IEA-22 at nominal speed, no inclinations, mesh with the IEA-15 proportions. The case still
+carried a 6 deg shaft tilt (nacelle capsule; OpenFAST `ShftTilt -6`) and castellated extents guessed by rounding (disk radius
+175 m, wake 200 m, tower box floor -190 m = H + 20 m) that are not the IEA-15 values in units of R (175/R = 1.232 vs 1.243).
+
+**Fix:** the castellated extents, tower box and near-ground cell are now the IEA-15 constants times `R22/R15` (identical in R:
+disk 1.243 R, wake 1.409 R, downwind 3.895 R, floor -1.409 R, ground cell 0.0166 R; domain, `D/32` base cell 8.875 m and level 3
+already scaled). IEA-15 generator: new `--shaft-tilt on|off` (default `on`, byte-identical IEA-15 output); IEA-22 default `off`,
+`on` opts in (rotor axis horizontal in both). OpenFAST templates: `ShftTilt 0`, `OverHang -14.0`, `Twr2Shft 5.614` (hub stays at
+170 m), tower on; `openfast_iea22.py setup --tilt` replaces `--no-tilt`. Precone 4 deg is blade geometry and is kept. Rated point
+(11.134927 m/s, 6.853997 rpm, 4.127462 deg) is the only documented point. Remaining differences from IEA-15, both from the real hub
+height: 4,171,440 vs 4,299,792 base cells (34 vs 36 vertical cells below the hub) and `deltaT` +2 % in tip travel. BEM preflight at
+rated, tilt 0, tower on: Cp 0.45243, Ct 0.64171 vs Cp_Ct_Cq.txt 0.44410 / 0.63839 (+1.87 % / +0.52 %); tilted 0.44605 / 0.63757; no
+tower 0.45328. No coefficient tuned, nothing meshed or run on Slurm (`odd/tasks/iea22-case-readiness.md`).
+
+#### IEA 22-280-RWT: OpenFAST AeroDyn BEM/OLAF reference setup (`validation/iea22mw`)
+
+**Files:** `turbinesFoam/validation/iea22mw/{data/openfast-v5-templates/,openfast/README.md,README.md,scripts/{build_openfast_templates,openfast_iea22,rated_table_check,import_olaf_reference}.py}`,
+`turbinesFoam/tests/test_iea22_openfast.py`.
+
+**Problem:** the IEA-22 case had no code-to-code reference; the IEA-15 OpenFAST templates point at absolute paths of the
+IEA-15 repository and the OLAF spanwise CSV behind the reference store was produced by hand.
+
+**Fix:** v5.0.0 templates generated from the IEA-15 layout and the IEA-22 monopile values (rigid rotor, `UA_Mod 0`,
+`BEM_Mod 2`, 59 staged polars, R = 142 m), a case writer/runner/extractor (`metrics.json`, `spanwise.csv`), a Cp/Ct plausibility
+check against the published tables, and an importer for the `olaf-fvw` / `openfast-bem` blocks that reuses the IEA-15 store code
+and refuses unconverged cases. Preflight only: BEM at the rated point ran (Cp 0.4460, Ct 0.6376; WISDEM rated row 0.4340 / 0.6316),
+an OLAF smoke ran 4 revolutions with a 120-panel wake and is not a result. No coefficient was tuned
+(`odd/tasks/iea22-case-readiness.md` T2).
+
+#### IEA 22-280-RWT: geometry, polars and case skeleton (`validation/iea22mw`)
+
+**Files:** `turbinesFoam/validation/iea22mw/{README.md,PROVENANCE.md,tools/,scripts/buildPolars.py,data/,case/}`,
+`turbinesFoam/validation/iea15mw/tools/{blade_geometry.py,generate_case.py}`, `turbinesFoam/tests/test_iea22mw_case.py`.
+
+**Problem:** the 22 MW reference turbine had no turbinesFoam case; its published diameter (284 m) could not be
+assumed to follow the IEA-15 convention (projected radius `TipRad*cos(precone)`).
+
+**Fix:** new package mirroring `iea15mw` (59-station geometry table, 59 `profileData` polars from the OpenFAST
+AirfoilInfo files, generated case, `--check` modes, tests). The radius is decided from evidence: workbook tip
+speed, windIO and ElastoDyn give R = 142.0 m = `TipRad` (not projected), hub radius 4.2 m, precone 4 deg
+(`PROVENANCE.md`). The IEA-15 generator is reused, not copied; its `read_blade_table`/`read_geometry` take an
+`n_stations` argument (default 50) and `blade_profile_names` counts the stations of the geometry CSV, so the
+IEA-15 outputs are unchanged. No model coefficient was changed (`odd/tasks/iea22-case-readiness.md` T1).
 
 #### Phase VI: double-precision OpenFAST as the binary of record
 
@@ -171,6 +814,26 @@ constants. Diagnostic only (`POLAR=S809_DUT_Re1M_total.dat`), never of record. A
 files regenerate byte-identical.
 
 ### Fixes
+
+- **Phase VI tunnel mesh refused by its own cell-count gate.**
+  Files: `turbinesFoam/validation/phaseVI/tools/case_config.py`, `turbinesFoam/validation/phaseVI/scripts/mesh.sh`, `turbinesFoam/tests/test_phasevi_tunnel.py`.
+  Problem: `mesh.sh` checked every domain against the long-domain band (6.6-6.8 M cells), so the 2.61 M-cell `--domain tunnel` mesh always failed (job 11641895).
+  Fix: `target_cells(..., domain)` and `case_config.py --target-cells MESH --domain DOMAIN` return the tunnel's exact block count within `cell_tolerance`; long and squat keep the configured band; `mesh.sh` passes its domain.
+
+#### ASM+mesh: Dag & Sorensen tip correction was still inert (`surfaceGeometry`)
+
+**Files:** `turbinesFoam/src/fvOptions/actuatorLineSource/actuatorLineElement/actuatorLineElement.C`,
+`turbinesFoam/tests/{test_asm_tip_epsilon.py,asmMeshTipEpsilon/}`, `turbinesFoam/README.md`.
+
+**Problem:** the 3ed889b fix stored the epsilon only on the strip-projection path. With `surfaceGeometry`,
+`actuatorLineSource` forces `projectElementForce false`, `applyForceField` (the only active caller of
+`calcProjectionEpsilon()`) is skipped, `projectionEpsilon_` stayed `-VGREAT` and the correction was identically zero for
+ASM+mesh (README claimed otherwise). RED on a pre-fix build: `assert -1e+300 > 0.0` and `assert 0.0 > 0.0` (maxCorr).
+
+**Fix:** both `addSup` overloads call `calcProjectionEpsilon()` when the projection is skipped. It only reads the mesh and
+element state; with the tip correction off the mesh-backed case is byte-identical to the pre-fix build (`U`, `p`,
+`force.turbine`, element CSVs; only the wall-clock column of `surface_distribution.csv` differs). ALM and plain ASM paths
+unchanged.
 
 #### Phase VI acceptance criteria R3: uniform 10 % including the tip station
 
@@ -1158,6 +1821,37 @@ capture run. The default `alm` render stays byte-identical, the committed case
 is not regenerated, and `--check` still passes.
 
 ### Tooling
+
+#### Cosine-kernel deposit weight sum per blade-surface node (T16)
+
+**Files:** `turbinesFoam/validation/tools/deposit_weight_sum.py`, `turbinesFoam/validation/tools/tests/test_deposit_weight_sum.py`,
+`turbinesFoam/validation/tools/README.md`, `tools/analysis_gap.py`.
+
+**Problem:** the asm-mesh cosine deposit (`F w_c / V_c`) is neither volume-weighted nor renormalised; its conservation
+error was unmeasured.
+
+**Fix:** tool computing `Sum w` (what the code deposits) and `Sum w V/h^3` per node. Measured: IEA-15 total
+deposited/target 1.43 (legacy STL) and 1.63 (fem-shell STL), nodes up to 4.6x where a coarse-cell node's support reaches
+the |y| ~ 11.5 m refinement interface; Phase VI asm-mesh 1.0002 (per node 0.99-1.008).
+
+#### 20. Compare the five-hole-probe flow angle and the root flap moment with the ALM
+
+**Files:** `turbinesFoam/validation/phaseVI/scripts/{compareProbeInflow,compareRootMoment}.py`,
+`turbinesFoam/tests/{test_compare_probe_inflow,test_compare_root_moment}.py`, `tools/analysis_gap.py`,
+`tools/tests/test_analysis_gap.py`, `turbinesFoam/validation/tools/README.md`, `turbinesFoam/validation/phaseVI/README.md`
+(commits `6824f0e`, `287f378`).
+
+**Problem:** the H five-hole-probe angle (`sequence_H_probes.csv`) and the root flap bending channels (`eaerorfb_nm`,
+`b1rfb_nm`) had no comparison with the ALM; each would have been recomputed inline.
+
+**Fix:** `compareProbeInflow.py` compares the probe `5HPxxA` angle (34/51/67/84/91 %) with the blade-averaged element
+`alpha_deg`; at H7 the probe reads 3-8 deg above the ALM angle, the upwash is NOT corrected and the probe angle definition is
+undocumented, so the delta is an indicator, not a validation metric (6 tests, written test-after). `compareRootMoment.py`
+integrates `rho * sum(fx_i (r_i - r_gauge))` of blade 1 and compares it with EAERORFB (the aerodynamic estimate, the fair
+comparison) and B1RFB (context): delta S5..S8/H7 = -12.9/-5.0/-4.6/-8.4/-4.8 %; the gauge radius 0.5083 m (blade root
+attachment) is assumed, not documented (14 tests, RED then GREEN). Both are read-only; registered in
+`TOOL_COVERAGE` (`experiment-ref` + `element-csv`, narrow) and `KNOWN_TOOLS`; `compareRootMoment.py` has its row in the
+validation tools README.
 
 #### 16. Measure the real token cost of the agent workflow
 

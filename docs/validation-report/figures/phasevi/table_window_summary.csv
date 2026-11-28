@@ -1,0 +1,7 @@
+regime,model,runs,max C_P range [%],"max |dP|, discard 8 or 10 [%]","max |dT|, discard 8 or 10 [%]","max |dP|, discard 14 or 16 [%]","max |dT|, discard 14 or 16 [%]","max |dP|, window 4..12 [%]","max |dT|, window 4..12 [%]"
+attached,ALM,6,0.134,0.092,0.055,0.037,0.022,0.809,0.489
+attached,ASM,6,0.133,0.092,0.055,0.036,0.022,0.807,0.488
+transitional,ALM,6,0.007,0.006,0.003,0.002,0.001,0.075,0.037
+transitional,ASM,6,0.007,0.006,0.003,0.002,0.001,0.076,0.038
+stalled,ALM,4,0.009,0.0,0.0,0.001,0.0,0.003,0.0
+stalled,ASM,4,0.009,0.0,0.0,0.001,0.0,0.003,0.0

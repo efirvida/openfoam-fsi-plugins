@@ -30,4 +30,13 @@ fi
     -Wl,-rpath,"$VENV/lib64" \
     -o solverdummy solverdummy.cpp -lprecice
 
-echo "build.sh: built $PWD/solverdummy"
+# fluid stand-in used to test the fem-shell contract (not the CFD)
+"$GXX" -std=c++17 -O2 \
+    -I"$VENV/include" \
+    -L"$VENV/lib64" \
+    -L"$GCC_LIB" \
+    -Wl,-rpath,"$GCC_LIB" \
+    -Wl,-rpath,"$VENV/lib64" \
+    -o fluidstub fluidstub.cpp -lprecice
+
+echo "build.sh: built $PWD/solverdummy $PWD/fluidstub"

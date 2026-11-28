@@ -32,6 +32,18 @@ Foam::fv::bladeSurfaceSampler::canonicalNodes() const
 }
 
 
+inline bool Foam::fv::bladeSurfaceSampler::bladeRootFrame() const
+{
+    return bladeRootFrame_;
+}
+
+
+inline Foam::scalar Foam::fv::bladeSurfaceSampler::rootOffset() const
+{
+    return rootOffset_;
+}
+
+
 inline const Foam::List<Foam::scalar>&
 Foam::fv::bladeSurfaceSampler::station() const
 {
@@ -91,6 +103,12 @@ Foam::fv::bladeSurfaceSampler::forces() const
 inline const Foam::word& Foam::fv::bladeSurfaceSampler::kernelMode() const
 {
     return kernelMode_;
+}
+
+
+inline Foam::label Foam::fv::bladeSurfaceSampler::zeroSupportNodes() const
+{
+    return zeroSupportNodes_;
 }
 
 

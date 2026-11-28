@@ -1,0 +1,4 @@
+airfoil,relative_thickness,te_gap,reason
+circular,1.000,0.0000,circular
+SNL-FFA-W3-500,0.500,0.0000,thick
+FFA-W3-360,0.360,0.0140,thick

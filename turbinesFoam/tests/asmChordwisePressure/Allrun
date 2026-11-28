@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# One-blade axialFlowTurbineALSource with actuatorSurfaceElement and the
+# chordwise pressure shape.
+#   $1: -shape (system/fvOptions.asm, table system/S809_Re1M_cp.foam written by the
+#       test) | -off (system/fvOptions.off: no chordwisePressure block) |
+#       -shift / -shiftoff (fvOptions.shift / .shiftoff: -shape with sampleShift on / off)
+# The test runs on a throwaway copy of the case.
+
+cd ${0%/*} || exit 1    # run from this directory
+
+# Source tutorial run functions
+. $WM_PROJECT_DIR/bin/tools/RunFunctions
+
+case "$1" in
+    -shape) cp system/fvOptions.asm system/fvOptions ;;
+    -off) cp system/fvOptions.off system/fvOptions ;;
+    -shift) cp system/fvOptions.shift system/fvOptions ;;
+    -shiftoff) cp system/fvOptions.shiftoff system/fvOptions ;;
+    *) echo "usage: $0 -shape|-off|-shift|-shiftoff" >&2; exit 1 ;;
+esac
+
+cp -rf 0.org 0
+
+runApplication blockMesh
+runApplication topoSet
+runApplication pimpleFoam
+
+# ----------------------------------------------------------------- end-of-file

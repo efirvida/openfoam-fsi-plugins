@@ -1,0 +1,348 @@
+{
+  "overview": {
+    "asm_breach": {
+      "criterion_pct": 3.0,
+      "n_point": 1,
+      "n_ring": 3,
+      "point_rotors": "3.4 MW",
+      "ring_rotors": "3.4 MW, 15 MW, 22 MW"
+    },
+    "budget": {
+      "iea_asm_point": {
+        "group": "modelling",
+        "magnitude": 3.9811580295410285,
+        "unit": "%"
+      },
+      "iea_asm_ring": {
+        "group": "modelling",
+        "magnitude": 7.601192860762369,
+        "unit": "%"
+      },
+      "iea_fcl": {
+        "group": "modelling",
+        "magnitude": 0.1993558423961649,
+        "unit": "%"
+      },
+      "iea_mesh": {
+        "group": "numerical",
+        "magnitude": 0.29055880308500914,
+        "unit": "%"
+      },
+      "iea_olaf_width": {
+        "group": "reference",
+        "magnitude": 4.917099792943832,
+        "unit": "%"
+      },
+      "iea_ra": {
+        "group": "modelling",
+        "magnitude": 0.7374876565263465,
+        "unit": "%"
+      },
+      "iea_reference_spread": {
+        "group": "reference",
+        "magnitude": 15.028150714595066,
+        "unit": "%"
+      },
+      "iea_sampling": {
+        "group": "modelling",
+        "magnitude": 11.732516976955202,
+        "unit": "%"
+      },
+      "iea_timestep": {
+        "group": "numerical",
+        "magnitude": 0.35311425368677923,
+        "unit": "%"
+      },
+      "iea_tip": {
+        "group": "modelling",
+        "magnitude": 5.068411911643134,
+        "unit": "%"
+      },
+      "iea_window": {
+        "group": "numerical",
+        "magnitude": 0.46348238306261247,
+        "unit": "%"
+      },
+      "pv_asm_alm": {
+        "group": "modelling",
+        "magnitude": 0.423996,
+        "unit": "pp"
+      },
+      "pv_blockage": {
+        "group": "experimental",
+        "magnitude": 7.740292,
+        "unit": "%"
+      },
+      "pv_epsilon": {
+        "group": "numerical",
+        "magnitude": 7.53,
+        "unit": "pp"
+      },
+      "pv_fcl": {
+        "group": "modelling",
+        "magnitude": 3.953,
+        "unit": "pp"
+      },
+      "pv_repeatability": {
+        "group": "experimental",
+        "magnitude": 1.629466,
+        "unit": "%"
+      },
+      "pv_sequence": {
+        "group": "experimental",
+        "magnitude": 4.956489,
+        "unit": "%"
+      },
+      "pv_window": {
+        "group": "numerical",
+        "magnitude": 0.091881,
+        "unit": "pp"
+      },
+      "pv_window_shift": {
+        "group": "numerical",
+        "magnitude": 1.615,
+        "unit": "pp"
+      }
+    },
+    "cost": {
+      "alm_point_over_olaf": {
+        "iea15": 152.68940970718637,
+        "iea22": 517.5408747930511,
+        "iea34": 998.8503204459137,
+        "max": 998.8503204459137,
+        "min": 152.68940970718637
+      },
+      "iea15": {
+        "alm_point": {
+          "cells": 3449054,
+          "core_h_per_rev": 54.6538,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.39234,
+          "wall_h": 11.386666666666667
+        },
+        "alm_ring": {
+          "cells": 3449054,
+          "core_h_per_rev": 60.6163,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.54423,
+          "wall_h": 12.62888888888889
+        },
+        "asm_point": {
+          "cells": 3449054,
+          "core_h_per_rev": 56.2845,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.43388,
+          "wall_h": 11.72638888888889
+        },
+        "asm_ring": {
+          "cells": 3449054,
+          "core_h_per_rev": 56.2138,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.43208,
+          "wall_h": 11.711666666666666
+        }
+      },
+      "iea22": {
+        "alm_point": {
+          "cells": 3357872,
+          "core_h_per_rev": 67.8346,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.81732,
+          "wall_h": 14.131944444444445
+        },
+        "alm_ring": {
+          "cells": 3357872,
+          "core_h_per_rev": 71.964,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.92794,
+          "wall_h": 14.992222222222223
+        },
+        "asm_point": {
+          "cells": 3357872,
+          "core_h_per_rev": 71.3347,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.91108,
+          "wall_h": 14.86111111111111
+        },
+        "asm_ring": {
+          "cells": 3357872,
+          "core_h_per_rev": 70.6867,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.89372,
+          "wall_h": 14.726111111111111
+        }
+      },
+      "iea34": {
+        "alm_point": {
+          "cells": 3853584,
+          "core_h_per_rev": 32.059,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 0.733183,
+          "wall_h": 6.678888888888889
+        },
+        "alm_ring": {
+          "cells": 3853584,
+          "core_h_per_rev": 36.5164,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 0.835122,
+          "wall_h": 7.6075
+        },
+        "asm_point": {
+          "cells": 3853584,
+          "core_h_per_rev": 43.9178,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 1.00439,
+          "wall_h": 9.149444444444445
+        },
+        "asm_ring": {
+          "cells": 3853584,
+          "core_h_per_rev": 40.1978,
+          "nprocs": 96,
+          "s_per_step_per_mcell": 0.919315,
+          "wall_h": 8.374444444444444
+        }
+      },
+      "olaf": {
+        "iea15": {
+          "core_h_per_rev": 0.357941,
+          "wall_h": 5.405805555555556
+        },
+        "iea22": {
+          "core_h_per_rev": 0.131071,
+          "wall_h": 3.611
+        },
+        "iea34": {
+          "core_h_per_rev": 0.0320959,
+          "wall_h": 0.7899833333333334
+        }
+      },
+      "pv": {
+        "alm": {
+          "cells": 6674304,
+          "core_h_per_rev_max": 67.4723,
+          "core_h_per_rev_median": 52.6656,
+          "core_h_per_rev_min": 45.2262,
+          "core_h_total": 17329.359617359998,
+          "n_runs": 16,
+          "nprocs_median": 84.0,
+          "s_per_step_per_mcell_median": 0.405075,
+          "wall_h_median": 12.516527777777778
+        },
+        "asm": {
+          "cells": 6674304,
+          "core_h_per_rev_max": 81.164,
+          "core_h_per_rev_median": 56.4021,
+          "core_h_per_rev_min": 43.8955,
+          "core_h_total": 18901.32204606,
+          "n_runs": 16,
+          "nprocs_median": 84.0,
+          "s_per_step_per_mcell_median": 0.4338145,
+          "wall_h_median": 13.383611111111112
+        },
+        "asm_over_alm_median": 1.0709476394458621
+      }
+    },
+    "criterion_pct": 10.0,
+    "scaling": {
+      "iea15": {
+        "chord_cells_max": 2.925793584299385,
+        "chord_cells_min": 1.097595248341249,
+        "eps_over_c_max": 1.8221653228022978,
+        "eps_over_c_min": 0.6835752223713086,
+        "eps_over_c_tip": 7.480444493913577,
+        "eps_over_h": 2.0000000000000004,
+        "epsilon_m": 3.7402222469567885,
+        "h_m": 1.870111123478394,
+        "ring_radius_m": 12.3427334149574
+      },
+      "iea22": {
+        "chord_cells_max": 2.997568184720278,
+        "chord_cells_min": 0.775478629135393,
+        "eps_over_c_max": 2.579052374699051,
+        "eps_over_c_min": 0.6672075084712819,
+        "eps_over_c_tip": 11.264879890680795,
+        "eps_over_h": 2.0,
+        "epsilon_m": 4.505951956272319,
+        "h_m": 2.2529759781361594,
+        "ring_radius_m": 14.86964145569865
+      },
+      "iea34": {
+        "chord_cells_max": 4.185761934912969,
+        "chord_cells_min": 1.375359632369561,
+        "eps_over_c_max": 1.4541651164752212,
+        "eps_over_c_min": 0.4778102603777404,
+        "eps_over_c_tip": 10.089121669285298,
+        "eps_over_h": 2.0,
+        "epsilon_m": 2.01782433385706,
+        "h_m": 1.00891216692853,
+        "ring_radius_m": 6.658820301728297
+      },
+      "pv": {
+        "chord_cells_max": 2.2621699013681194,
+        "chord_cells_min": 1.2122176264715239,
+        "eps_over_c_max": 1.6509186351706036,
+        "eps_over_c_min": 0.8846694796061885,
+        "eps_over_h": 2.0012726694241167,
+        "epsilon_m": 0.629,
+        "h_m": 0.3143
+      }
+    },
+    "validity": {
+      "cn_5_10": {
+        "r030": {
+          "n": 12,
+          "within": 1
+        },
+        "r047": {
+          "n": 12,
+          "within": 6
+        },
+        "r063": {
+          "n": 12,
+          "within": 8
+        },
+        "r080": {
+          "n": 12,
+          "within": 12
+        },
+        "r095": {
+          "n": 12,
+          "within": 12
+        }
+      },
+      "cn_attached": {
+        "r030": {
+          "n": 6,
+          "within": 1
+        },
+        "r047": {
+          "n": 6,
+          "within": 6
+        },
+        "r063": {
+          "n": 6,
+          "within": 4
+        },
+        "r080": {
+          "n": 6,
+          "within": 6
+        },
+        "r095": {
+          "n": 6,
+          "within": 6
+        }
+      },
+      "ct_top_asm_max": 2.2267153140853537,
+      "ct_top_asm_min": -6.480740116220485,
+      "ct_top_point_max": 3.873051909297886,
+      "ct_top_point_min": -5.513518004461519,
+      "ct_top_ring_max": 0.35932430085837985,
+      "ct_top_ring_min": -8.795588653968775,
+      "excess_over_spread_n_rotors": 3,
+      "excess_over_spread_point_n": 3,
+      "excess_over_spread_ring_n": 1,
+      "pv_attached_n": 12,
+      "pv_attached_within": 12
+    }
+  }
+}

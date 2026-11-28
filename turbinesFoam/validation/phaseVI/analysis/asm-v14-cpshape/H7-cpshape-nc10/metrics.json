@@ -1,0 +1,196 @@
+{
+  "bands": {
+    "drift_flag": 0.01,
+    "spanwise": "c_n within 10 % of measured",
+    "turbine_relative": {
+      "power": 0.1,
+      "thrust": 0.1,
+      "torque": 0.1
+    }
+  },
+  "case": {
+    "experiment_row": "h0700000",
+    "frontal_area_m2": 79.45352028870754,
+    "match_eaeroth_span": false,
+    "rho_kg_m3": 1.233725725,
+    "rho_source": "WTBARO/WTATEMP ideal gas (experiment row h0700000)",
+    "rotor_radius_m": 5.029,
+    "sequence": "H",
+    "speed_m_s": 7.0,
+    "thrust_scope": "blade",
+    "tsr_configured": 5.408
+  },
+  "cm_excluded": {
+    "follow_up": "add momentCoefficient_ to the element writer in a separate opt-in change",
+    "measured_cm_stations": {
+      "0.30": -0.02811395714,
+      "0.47": -0.03917658881,
+      "0.63": -0.04621153094,
+      "0.80": -0.04235259897,
+      "0.95": -0.02198597982
+    },
+    "reason": "the element CSV has no `cm` column"
+  },
+  "definitions": {
+    "density": "rho = WTBARO / (287.058 * (WTATEMP + 273.15))",
+    "power": "P = cp * q_dyn * Uinf with cp = ct * TSR, A = pi R^2",
+    "spanwise": "time-mean c_ref_n/c_ref_t interpolated to 30/47/63/80/95 % span",
+    "thrust_blade": "T_blade = sum_blades cd_blade * q_dyn (blade-only)",
+    "thrust_rotor": "T_rotor = cd * q_dyn (hub included; secondary)",
+    "torque": "Q = ct * q_dyn * R with R = rotorRadius, q_dyn = 1/2 rho A Uinf^2"
+  },
+  "experiment": {
+    "eaeroth_n": 1132.069209,
+    "file_name": "h0700000",
+    "lsstqcor_nm": 789.8572423,
+    "rotpow_kw": 5.945784108,
+    "spanwise": {
+      "0.30": {
+        "cm": -0.02811395714,
+        "cn": 0.813905367,
+        "ct": 0.09733818784,
+        "cth": 0.7375108895,
+        "ctq": 0.3577647636,
+        "qnorm_pa": 114.5407451
+      },
+      "0.47": {
+        "cm": -0.03917658881,
+        "cn": 0.9203499383,
+        "ct": 0.1183572244,
+        "cth": 0.888282626,
+        "ctq": 0.2683404469,
+        "qnorm_pa": 227.2100168
+      },
+      "0.63": {
+        "cm": -0.04621153094,
+        "cn": 0.8667992706,
+        "ct": 0.09560514727,
+        "cth": 0.8524412918,
+        "ctq": 0.1839163098,
+        "qnorm_pa": 387.2508151
+      },
+      "0.80": {
+        "cm": -0.04235259897,
+        "cn": 0.7673054224,
+        "ct": 0.07304566209,
+        "cth": 0.7594748192,
+        "ctq": 0.1314966942,
+        "qnorm_pa": 598.6736738
+      },
+      "0.95": {
+        "cm": -0.02198597982,
+        "cn": 0.5174849622,
+        "ct": 0.04066631479,
+        "cth": 0.5142898343,
+        "ctq": 0.07035869573,
+        "qnorm_pa": 829.017044
+      }
+    },
+    "wtatemp_degc": 13.11598069,
+    "wtbaro_pa": 101381.3373
+  },
+  "limitations": [
+    "At every affordable mesh (D/32..D/64) the ASM chordwise strips are sub-cell, so the strip-wise force distribution is sub-grid: the comparison tests chord-averaged inflow and the load shift versus ALM, not a chord-resolved surface.",
+    "The imported blade surface (asm-mesh) is sub-grid at the affordable meshes: background cells are 0.314/0.210/0.157 m (D/32..D/64) against a 0.218-0.744 m chord, so the three-way comparison tests the model form (how the load is distributed), not resolved chordwise physics.",
+    "The surface kernel/width is a confound with the imported geometry: the paper-cosine surface and the no-mesh Gaussian differ in kernel and width as well as in geometry, so the kernel-matched ASM-mesh configuration (`generate_case.py --surface-kernel gaussian`) is an ablation, not a model.",
+    "The ASM-mesh variant is distribution-only: the element BEM chain, chord-averaged inflow, dynamic stall and end effects are unchanged, and the surface does not sample per-node inflow or recompute loads.",
+    "URANS k-omega SST cannot capture deep-stall unsteadiness or hysteresis; the separated high-speed points (13-25 m/s) are trend and stall-onset evidence only.",
+    "The tower is not modelled (rotor + hub only); EAEROTH is a blade pressure integration and the measured loads include tower shadow.",
+    "Spanwise CM is excluded: the element CSV has no `cm` column (follow-up change adds `momentCoefficient_` to the element writer).",
+    "Blockage is not simulated (uniform free box versus the NASA-Ames test section); documented, not corrected.",
+    "Spanwise CN/CT are CHORD-REFERENCED, as the experiment reports them (NREL/TP-500-29955 Figure 25: CN/CT are '(Ref: Chord-line)' while C_Thrust/C_Torque are '(Ref: Plane of rotation)'). The element CSV's own `c_ref_n`/`c_ref_t` columns are PLANE-OF-ROTATION referenced, because `inflowRefAngle()` is the flow angle phi (the code comment calls it 'AFTAL Phi'). `spanwise_profile` therefore rebuilds the chord-referenced pair from the element's `cl,cd,alpha_deg`. Comparing the two frames directly was the long-standing '~2x c_ref_t' mismatch (measured 1.2x-4.6x) - a reference-frame defect in the comparison, not a model error. The mesh-backed ASM-mesh path still reports the plane-referenced columns, so its spanwise rows are NOT on the experiment's frame."
+  ],
+  "models": {
+    "asm": {
+      "drift": {
+        "cd": {
+          "flag": false,
+          "per_revolution": [
+            0.4791328788349701,
+            0.47842254341341317,
+            0.47800170151019183,
+            0.4777475893598802,
+            0.47759884355940124,
+            0.47750929624448446,
+            0.47744974509173654,
+            0.47740935678682633
+          ],
+          "variation": 0.0036063812745091447
+        },
+        "cp": {
+          "flag": false,
+          "per_revolution": [
+            0.3352248685620359,
+            0.33433200629329346,
+            0.33380296785359714,
+            0.33348634718,
+            0.33329908188335333,
+            0.33318700596666667,
+            0.33311270152922157,
+            0.33306160816143715
+          ],
+          "variation": 0.006482877130284127
+        },
+        "flag": false
+      },
+      "metrics": {
+        "cd": 0.477909040320605,
+        "cp": 0.3336883813312219,
+        "ct": 0.06170273323433813,
+        "element_profiles": 84,
+        "power_kw": 5.609665612268469,
+        "power_w": 5609.665612268469,
+        "q_dyn_pa": 2401.5843720887037,
+        "rho_kg_m3": 1.233725725,
+        "rho_source": "WTBARO/WTATEMP ideal gas (experiment row h0700000)",
+        "run_dir": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/phaseVI/runs/asm-U7-coarse-nc10-cpshape-var-tip-pitch-dag-sorensen-total-neartip",
+        "thrust_blade_n": 1117.5917216421237,
+        "thrust_n": 1117.5917216421237,
+        "thrust_rotor_n": 1147.738882513875,
+        "thrust_scope": "blade",
+        "torque_nm": 745.2189445293951,
+        "tsr_config": 5.408
+      },
+      "revolutions_averaged": 7.999621151178941,
+      "run_dir": "/scratch/leahk/eduardo.donestevez/simulations/tmp/of-plugins/turbinesFoam/validation/phaseVI/runs/asm-U7-coarse-nc10-cpshape-var-tip-pitch-dag-sorensen-total-neartip",
+      "spanwise": {
+        "0.30": [
+          0.8834398616369032,
+          0.10784428033356153,
+          0.7985950891066991,
+          0.39279352994800276
+        ],
+        "0.47": [
+          0.8764727064824865,
+          0.10472134252062103,
+          0.8474786087618751,
+          0.2468728829982216
+        ],
+        "0.63": [
+          0.8314346636082244,
+          0.08920405022911201,
+          0.8175829957900966,
+          0.175496205057788
+        ],
+        "0.80": [
+          0.7566955986747614,
+          0.07135319164549615,
+          0.748903934594248,
+          0.1297000624769443
+        ],
+        "0.95": [
+          0.5403285787446152,
+          0.03840145079074396,
+          0.5371552846297512,
+          0.06994498949416253
+        ]
+      },
+      "window_mode": "full"
+    }
+  },
+  "window": {
+    "allow_short_window": false,
+    "discard_revolutions": 4,
+    "end_revolutions": 12
+  }
+}

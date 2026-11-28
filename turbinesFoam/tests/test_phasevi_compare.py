@@ -627,3 +627,11 @@ def test_report_bands_line_names_the_selected_criteria(tmp_path):
         assert expected in (out / "report.txt").read_text(encoding="utf-8").splitlines()
     assert compare.BANDS_LINE["r2"] == "Bands: turbine power/torque/thrust +-15 %; spanwise max(0.15, 20 %)."
     assert "10 %" in compare.BANDS_LINE["r3"] and "0.95" in compare.BANDS_LINE["r3"]
+
+
+def test_base_limitations_do_not_claim_asm_mesh_is_off_the_experiment_frame():
+    """S2: the delivered (alm/asm) note must not state the stale ASM-mesh plane-frame claim."""
+    text = "\n".join(compare.LIMITATIONS)
+    assert "NOT on the experiment's frame" not in text
+    assert "mesh-backed ASM-mesh path still reports" not in text
+    assert "CHORD-REFERENCED" in text

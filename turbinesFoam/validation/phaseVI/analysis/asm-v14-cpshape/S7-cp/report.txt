@@ -1,0 +1,20 @@
+Chordwise Cp reconstruction: runs/asm-U7-coarse-seqS-var-tip-pitch-dag-sorensen-total-neartip
+sequence S, 7 m/s, table S809_Re1M_cp.csv
+RMS = RMS(dCp) at the experimental taps; xcp err = sim - exp; flags: beyond-attached (alpha > 14 deg), extrapolated (outside converged table)
+
+  r/R  alpha  cn_sim  cn_exp  scale     method   rmsU   rmsL  cpminErr  xcp_sim  xcp_exp  flags
+ 0.30   8.62   0.894   0.803  0.954      alpha  0.378  0.130    -0.320    0.266    0.269  
+ 0.30   8.62   0.894   0.803    nan  cnmatched  0.237  0.152     0.325    0.289    0.269  
+ 0.30   8.62   0.894   0.803    nan tableexpcn  0.418  0.447     0.997    0.308    0.269  
+ 0.47   8.40   0.898   0.911  0.964      alpha  0.187  0.134    -0.396    0.269    0.277  
+ 0.47   8.40   0.898   0.911    nan  cnmatched  0.135  0.134     0.110    0.287    0.277  
+ 0.47   8.40   0.898   0.911    nan tableexpcn  0.117  0.099    -0.055    0.281    0.277  
+ 0.63   7.34   0.850   0.865  0.942      alpha  0.186  0.130    -0.373    0.286    0.292  
+ 0.63   7.34   0.850   0.865    nan  cnmatched  0.108  0.089    -0.028    0.302    0.292  
+ 0.63   7.34   0.850   0.865    nan tableexpcn  0.100  0.055    -0.159    0.298    0.292  
+ 0.80   6.30   0.770   0.771  0.900      alpha  0.102  0.087    -0.143    0.301    0.293  
+ 0.80   6.30   0.770   0.771    nan  cnmatched  0.117  0.113     0.130    0.310    0.293  
+ 0.80   6.30   0.770   0.771    nan tableexpcn  0.115  0.111     0.124    0.310    0.293  
+ 0.95   5.07   0.547   0.506  0.740      alpha  0.127  0.162     0.066    0.313    0.277  
+ 0.95   5.07   0.547   0.506    nan  cnmatched  0.228  0.178     0.198    0.344    0.277  
+ 0.95   5.07   0.547   0.506    nan tableexpcn  0.296  0.230     0.223    0.351    0.277  

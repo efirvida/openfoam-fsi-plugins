@@ -122,9 +122,9 @@ LIMITATIONS = [
     "'AFTAL Phi'). `spanwise_profile` therefore rebuilds the chord-referenced "
     "pair from the element's `cl,cd,alpha_deg`. Comparing the two frames "
     "directly was the long-standing '~2x c_ref_t' mismatch (measured 1.2x-4.6x) "
-    "- a reference-frame defect in the comparison, not a model error. The "
-    "mesh-backed ASM-mesh path still reports the plane-referenced columns, so "
-    "its spanwise rows are NOT on the experiment's frame.",
+    "- a reference-frame defect in the comparison, not a model error. An "
+    "ASM-mesh run is rebuilt on the same chord frame from its element CSVs "
+    "(`spanwise_frame` in metrics.json states `chord` or `plane-fallback`).",
 ]
 
 

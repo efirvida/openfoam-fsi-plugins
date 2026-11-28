@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  preCICE configuration: fem-shell contract (turbinesFoam FSI, contract femShell).
+
+  Mirrors the names and data flow of fem-shell
+  tests/exp_feedback_off/precice-config.xml (read-only reference):
+
+    Fluid  OpenFOAM + precice-openfoam-adapter (turbinesFoam, blade 1)
+    Solid  fem-shell, or fsi-smoke/dummy-solid/solverdummy in contract femshell mode
+
+    Fluid-Mesh / Solid-Mesh      blade 1 nodes in the blade frame f at theta = 0
+      Force         Fluid -> Solid  conservative nearest-neighbor (inertial axes)
+      Displacement  Solid -> Fluid  consistent nearest-neighbor (R(theta) u)
+    GlobalFluidMesh / GlobalSolidMesh   one vertex at (0 0 0)
+      Theta [rad], AngularVelocity [rad/s]  Solid -> Fluid, initialize=true
+
+  The Velocity data of the fem-shell file is not used here.
+-->
+<precice-configuration>
+  <log>
+    <sink
+      type="stream"
+      output="stdout"
+      filter="%Severity% > debug"
+      format="preCICE:%ColorizedSeverity% %Message%"
+      enabled="true" />
+    <sink
+      type="file"
+      output="precice-Fluid.log"
+      filter="%Severity% > debug"
+      format="preCICE:%ColorizedSeverity% %Message%"
+      enabled="true" />
+  </log>
+
+  <data:vector name="Force" />
+  <data:vector name="Displacement" />
+  <data:scalar name="AngularVelocity" />
+  <data:scalar name="Theta" />
+
+  <mesh name="Fluid-Mesh" dimensions="3">
+    <use-data name="Force" />
+    <use-data name="Displacement" />
+  </mesh>
+
+  <mesh name="Solid-Mesh" dimensions="3">
+    <use-data name="Force" />
+    <use-data name="Displacement" />
+  </mesh>
+
+  <mesh name="GlobalFluidMesh" dimensions="3">
+    <use-data name="AngularVelocity" />
+    <use-data name="Theta" />
+  </mesh>
+
+  <mesh name="GlobalSolidMesh" dimensions="3">
+    <use-data name="AngularVelocity" />
+    <use-data name="Theta" />
+  </mesh>
+
+  <participant name="Fluid">
+    <provide-mesh name="Fluid-Mesh" />
+    <receive-mesh name="Solid-Mesh" from="Solid" />
+
+    <write-data name="Force" mesh="Fluid-Mesh" />
+    <read-data name="Displacement" mesh="Fluid-Mesh" />
+
+    <mapping:nearest-neighbor
+      direction="write"
+      from="Fluid-Mesh"
+      to="Solid-Mesh"
+      constraint="conservative" />
+    <mapping:nearest-neighbor
+      direction="read"
+      from="Solid-Mesh"
+      to="Fluid-Mesh"
+      constraint="consistent" />
+
+    <provide-mesh name="GlobalFluidMesh" />
+    <receive-mesh name="GlobalSolidMesh" from="Solid" />
+
+    <read-data name="AngularVelocity" mesh="GlobalFluidMesh" />
+    <read-data name="Theta" mesh="GlobalFluidMesh" />
+
+    <mapping:nearest-neighbor
+      direction="read"
+      from="GlobalSolidMesh"
+      to="GlobalFluidMesh"
+      constraint="consistent" />
+  </participant>
+
+  <participant name="Solid">
+    <provide-mesh name="Solid-Mesh" />
+    <provide-mesh name="GlobalSolidMesh" />
+
+    <write-data name="Displacement" mesh="Solid-Mesh" />
+    <read-data name="Force" mesh="Solid-Mesh" />
+
+    <write-data name="AngularVelocity" mesh="GlobalSolidMesh" />
+    <write-data name="Theta" mesh="GlobalSolidMesh" />
+  </participant>
+
+  <m2n:sockets acceptor="Fluid" connector="Solid" exchange-directory="." />
+
+  <coupling-scheme:parallel-implicit>
+    <participants first="Fluid" second="Solid" />
+    <max-time-windows value="50" />
+    <time-window-size value="0.008" />
+    <max-iterations value="10" />
+    <exchange data="Force" mesh="Solid-Mesh" from="Fluid" to="Solid" />
+    <exchange data="Displacement" mesh="Solid-Mesh" from="Solid" to="Fluid" />
+    <exchange data="AngularVelocity" mesh="GlobalSolidMesh" from="Solid" to="Fluid" initialize="true" />
+    <exchange data="Theta" mesh="GlobalSolidMesh" from="Solid" to="Fluid" initialize="true" />
+    <relative-convergence-measure limit="1e-4" data="Displacement" mesh="Solid-Mesh" />
+    <acceleration:aitken>
+      <data name="Displacement" mesh="Solid-Mesh" />
+      <initial-relaxation value="0.5" />
+    </acceleration:aitken>
+  </coupling-scheme:parallel-implicit>
+</precice-configuration>

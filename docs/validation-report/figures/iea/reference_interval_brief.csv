@@ -1,0 +1,5 @@
+quantity,interval,lowest,highest,lowest is,highest is
+C_P,OLAF,0.5063,0.5312,"OLAF, force-integrated","OLAF (free vortex wake), reported"
+C_P,all codes at the CFD point,0.4618,0.5312,"WISDEM (published), reported","OLAF (free vortex wake), reported"
+C_T,OLAF,0.8135,0.9008,"OLAF, force-integrated","OLAF (free vortex wake), from shaft loads"
+C_T,all codes at the CFD point,0.7718,0.9008,"WISDEM (published), from shaft loads","OLAF (free vortex wake), from shaft loads"

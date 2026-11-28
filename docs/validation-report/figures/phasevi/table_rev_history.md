@@ -1,0 +1,34 @@
+| model | case | regime | revolutions | window | C_P range [%] | C_P scatter (sd) [%] | C_T range [%] | C_P drift, last revolution [%/rev] | range < 1 % |
+|---|---|---|---|---|---|---|---|---|---|
+| ALM | S5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ALM | S6 | attached | 20 | 12..20 | 0.08 | 0.03 | 0.05 | -0.00 | yes |
+| ALM | S7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ALM | S8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | S13 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | S15 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | S20 | stalled | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.01 | yes |
+| ALM | S25 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ALM | H5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ALM | H6 | attached | 20 | 12..20 | 0.08 | 0.03 | 0.05 | -0.00 | yes |
+| ALM | H7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ALM | H8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.01 | -0.00 | yes |
+| ALM | H9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ALM | H10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | S5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ASM | S6 | attached | 20 | 12..20 | 0.07 | 0.03 | 0.05 | -0.00 | yes |
+| ASM | S7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ASM | S8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | S10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S13 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S15 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | S20 | stalled | 20 | 12..20 | 0.01 | 0.00 | 0.00 | -0.01 | yes |
+| ASM | S25 | stalled | 20 | 12..20 | 0.00 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | H5 | attached | 20 | 12..20 | 0.13 | 0.05 | 0.08 | -0.01 | yes |
+| ASM | H6 | attached | 20 | 12..20 | 0.07 | 0.03 | 0.05 | -0.00 | yes |
+| ASM | H7 | attached | 20 | 12..20 | 0.02 | 0.01 | 0.01 | -0.00 | yes |
+| ASM | H8 | transitional | 20 | 12..20 | 0.01 | 0.00 | 0.00 | 0.00 | yes |
+| ASM | H9 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |
+| ASM | H10 | transitional | 20 | 12..20 | 0.00 | 0.00 | 0.00 | -0.00 | yes |

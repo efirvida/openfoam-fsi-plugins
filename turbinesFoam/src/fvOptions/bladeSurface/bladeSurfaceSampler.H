@@ -40,6 +40,13 @@ Description
                  + y_gen*surfaceChordDirection
                  + x_gen*(surfaceChordDirection ^ surfaceSpanDirection)
 
+    With \c surfaceFrame bladeRoot the file is instead read in the blade-root
+    frame f of the fem-shell/WindIO v2 mesh (+z span from the root, +x chord
+    trailing -> leading, +y suction) and mapped to the canonical frame by
+    x_c = -y_f, y_c = x_f, z_c = z_f + surfaceRootOffset (Rz(+90 deg) and the
+    hub-radius shift) before the placement above. The FSI vertex cloud goes
+    through the same transform as the centroids.
+
     Every face centroid becomes a node carrying the S1 sampling assets
     (area weight, outward normal, stable surface order). Each node is then
     associated once with an actuator line element:
@@ -66,7 +73,7 @@ Description
     nodes rotate with the blade through an Eulerian mesh, so the receiving
     cells may not be cached per node: a list cached at the construction
     azimuth would make the deposit miss (and then silently lose) the receiving
-    cells as the blade advances. The support is 2.5*h_i for the paper cosine
+    cells as the blade advances. The support is 2.5*h_i for the [YangSotiropoulos2018] cosine
     kernel (Eq. 8) or eps_i*sqrt(ln(1000)) with eps_i = 2*cbrt(V_i)*meshFactor
     for the Gaussian ablation (D7).
 
@@ -83,6 +90,13 @@ Description
     MPI follows the S1 replicated-node/local-cell design: every rank holds the
     full node list and builds candidates over its own local cells only, so
     every local cell is written exactly once by its owner.
+
+    Reference: [YangSotiropoulos2018] X. Yang, F. Sotiropoulos, "A new class of
+    actuator surface models for wind turbines", Wind Energy (2018),
+    doi:10.1002/we.2162, arXiv:1702.02108v4 (journal volume/pages not
+    verified); Eq. 7 velocity interpolation, Eq. 8 smoothed four-point cosine
+    kernel, Eq. 18 force distribution. Entry in the repository REFERENCES.md.
+
 
 SourceFiles
     bladeSurfaceSampler.C
@@ -136,6 +150,10 @@ class bladeSurfaceSampler
 
         //- Local cell size of every node, cbrt(V) of its containing cell
         List<scalar> nodeH_;
+
+        //- Nodes of the last cosineConservative distribution whose support
+        //  had no receiving cell (zero total weight; force not deposited)
+        mutable label zeroSupportNodes_;
 
         //- Wall seconds of refreshNodeH() since the last distribution on
         //  this rank: the per-node findCell loop and the list reduction
@@ -199,11 +217,22 @@ class bladeSurfaceSampler
         //- Root chord pitch-axis point (root quarter-chord at construction)
         point pitchPoint_;
 
-        //- Kernel mode: cosine (paper Eq. 8) or gaussian (D7 ablation)
+        //- Kernel mode: cosine ([YangSotiropoulos2018] Eq. 8), cosineConservative
+        //  (cosine weights, f_c = F w_c/Sum(w V): Sum f V = F exactly, MPI
+        //  reduced denominator) or gaussian (D7 ablation)
         word kernelMode_;
 
         //- Gaussian width factor (meshFactor), D7 fallback chain
         scalar meshFactor_;
+
+        //- Input frame of the surface file: false = canonical generation
+        //  frame (legacy default), true = blade-root frame f of the
+        //  structural/WindIO v2 mesh (surfaceFrame bladeRoot)
+        bool bladeRootFrame_;
+
+        //- Distance along the span from the rotor origin to the blade-root
+        //  origin of frame f, m (surfaceRootOffset; the hub radius)
+        scalar rootOffset_;
 
         //- FSI element state: reference geometry and the per-element vertex
         //  sets (built from the face patch partition at FSI init)
@@ -222,11 +251,27 @@ class bladeSurfaceSampler
         //- No copy assignment
         void operator=(const bladeSurfaceSampler&) = delete;
 
-        //- Place the canonical STL nodes through the construction frame
+        //- Map a raw-file point/vector into the canonical generation frame
+        //  (identity for the canonical frame; f -> canonical = Rz(+90 deg)
+        //  plus the root offset along the span for the blade-root frame)
+        point rawToCanonical(const point& p) const;
+        vector rawToCanonicalVector(const vector& v) const;
+
+        //- Place the raw STL nodes and vertices through the (canonical)
+        //  construction frame
         void placeCanonicalNodes();
 
         //- Station/chord association and the 1-D Voronoi patch partition
         void buildPartition(PtrList<actuatorLineElement>& elements);
+
+        //- Registration report (dict key reportRegistration): per sampled
+        //  element the chord_fraction range of its patch and the in-plane
+        //  offset of the patch against the element chord line, as metres
+        //  along the chord and as an angle about the rotor axis (T20)
+        void reportRegistration
+        (
+            PtrList<actuatorLineElement>& elements
+        ) const;
 
         //- Kernel support radius of a node
         scalar nodeSupport(const scalar h) const;
@@ -237,6 +282,20 @@ class bladeSurfaceSampler
         //- Refresh the per-node local cell size h_i at the current geometry
         //  (one findCell per node plus a single list reduction)
         void refreshNodeH();
+
+        //- Scan one node's support box at its current position. With
+        //  \c ffPtr null it accumulates the local Sum w V into \c sumWV (the
+        //  cosineConservative denominator); with \c denom < 0 it deposits
+        //  F*w/V (cosine, gaussian); with \c denom >= 0 it deposits F*w/denom.
+        //  Returns the number of receiving cells.
+        label scanNode
+        (
+            volVectorField* ffPtr,
+            const label i,
+            const vector& F,
+            const scalar denom,
+            scalar& sumWV
+        ) const;
 
         //- Distribute one node's force over the cells of its support box at
         //  the node's current position; returns the number of receiving cells
@@ -272,7 +331,7 @@ class bladeSurfaceSampler
         );
 
         //- Distribute the node forces onto the cells of their support boxes at
-        //  the current node positions (Eq. 18); the kernel is the paper cosine
+        //  the current node positions (Eq. 18); the kernel is the [YangSotiropoulos2018] cosine
         //  or the Gaussian ablation. \c localCandidates receives the number of
         //  receiving cells visited and \c localMax the largest per-node count.
         void distributeNodeForces
@@ -307,8 +366,15 @@ public:
 
         // Access
 
-            //- Node positions in the canonical generation frame
+            //- Node positions in the canonical generation frame (for the
+            //  blade-root frame, after the f -> canonical mapping)
             inline const List<point>& canonicalNodes() const;
+
+            //- Input surface frame is the blade-root frame f
+            inline bool bladeRootFrame() const;
+
+            //- Root offset of frame f along the span, m (0 for canonical)
+            inline scalar rootOffset() const;
 
             //- Span station of every node, m
             inline const List<scalar>& station() const;
@@ -334,8 +400,12 @@ public:
             //- Per-node force on the blade in SI newtons, body frame
             inline const List<vector>& forces() const;
 
-            //- Kernel mode ('cosine' or 'gaussian')
+            //- Kernel mode ('cosine', 'cosineConservative' or 'gaussian')
             inline const word& kernelMode() const;
+
+            //- Nodes with zero total weight in the last cosineConservative
+            //  distribution (rank-local count of replicated nodes)
+            inline label zeroSupportNodes() const;
 
             //- Gaussian width factor
             inline scalar meshFactor() const;

@@ -173,3 +173,33 @@ def test_reconcile_legacy_discard_option(tmp_path, discard):
     assert f"revolutions {discard}..8" in result.stdout
     assert "ratio = 1.000000" in result.stdout
     assert snapshot(tmp_path) == before
+
+
+def surface_run(root):
+    diagnostic_run(root, speed=7, sequence="H", resumed=False, end_rev=12, tail=False)
+    path = root / "system/fvOptions"
+    path.write_text(path.read_text().replace("elementType actuatorLineElement;",
+                                             "elementType actuatorSurfaceElement;"))
+
+
+def test_reconcile_surface_elements_still_rejected_by_default(tmp_path):
+    surface_run(tmp_path)
+    before = snapshot(tmp_path)
+    result = cli("reconcileTorqueIntegral.py", ["--alm-dir", tmp_path, "--discard-revs", "1"])
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr == "error: force-moment reconciliation requires ALM, not surface elements\n"
+    assert snapshot(tmp_path) == before
+
+
+def test_reconcile_surface_elements_opt_in_integrates_element_forces(tmp_path):
+    surface_run(tmp_path)
+    before = snapshot(tmp_path)
+    result = cli("reconcileTorqueIntegral.py", ["--alm-dir", tmp_path, "--discard-revs", "1",
+                 "--allow-surface-elements"])
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert "Q elements / rho: 28.000000" in result.stdout
+    assert ("Surface elements: element force moments, not the surface-node torque "
+            "the rotor reports when surfaceGeometry is set.") in result.stdout
+    assert snapshot(tmp_path) == before
