@@ -3,37 +3,23 @@ title: The OpenFOAM adapter
 permalink: adapter-openfoam-overview.html
 redirect_from: adapter-openfoam.html
 keywords: adapter, openfoam, cite, versions
-summary: An OpenFOAM function object for CHT, FSI, and fluid-fluid coupled simulations using preCICE.
+summary: An OpenFOAM function object for FSI coupled simulations using preCICE.
 ---
 
 ## What is this?
 
-This preCICE adapter is a plug-in (function object) for OpenFOAM, which can work with any recent version of OpenFOAM (.com / .org, see [supported OpenFOAM versions](https://precice.org/adapter-openfoam-support.html)). It supports fluid-structure interaction (fluid part), conjugate heat transfer (fluid and solid parts), and fluid-fluid simulations, while it is also easily extensible. Besides surface coupling, the adapter also supports volume coupling (overlapping domains).
+This preCICE adapter is a plug-in (function object) for OpenFOAM, which can work with any recent version of OpenFOAM (.com / .org, see [supported OpenFOAM versions](https://precice.org/adapter-openfoam-support.html)). The copy vendored in this repository is an FSI-only fork: the conjugate heat transfer and fluid-fluid modules of upstream were removed. It has an `FSI` module for fluid-structure interaction and a `generic` module that couples fields by name, including volume coupling (overlapping domains), global data and point clouds.
 
 ## What can it do?
 
-This adapter can read/write the following fields in a surface coupling setup:
+This adapter can read/write:
 
-- Temperature (read + write)
-- Temperature surface-normal gradient (read + write)
-- Heat flux (read + write)
-- Sink temperature (read + write)
-- Heat transfer coefficient (read + write)
-- Force (read + write)
-- Displacement (read + write)
-- Pressure (read + write)
-- Pressure surface-normal gradient (read + write)
-- Velocity (read + write)
-- Velocity surface-normal gradient (read + write)
-- Phase fraction (alpha) (read + write)
-- Phase fraction (alpha) gradient (read + write)
-- Phase flux (phi) (read + write)
+- `Force` and `Displacement` (`FSI` module);
+- any registered scalar or vector volume field, on patches or cell volumes (`generic` module);
+- global scalars and vectors, such as an angular velocity (`generic` module, `locations globalData`);
+- vector point clouds (`generic` module, `locations pointCloud`).
 
-In addition, the adapter supports the following fields in a volume coupling setup:
-
-- Temperature (write)
-- Pressure (write)
-- Velocity (read + write)
+See [the configuration page](config.md) for the supported locations.
 
 All features of preCICE are supported, including implicit coupling and nearest-projection mapping. Even though OpenFOAM is 3D, this adapter can also work in the 2D mode of preCICE, defining only one layer of interface nodes (automatically).
 

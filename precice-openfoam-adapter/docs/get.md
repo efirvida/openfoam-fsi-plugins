@@ -10,8 +10,8 @@ To build the adapter, you need to install a few dependencies and then execute th
 1. Install [a compatible OpenFOAM distribution](https://precice.org/adapter-openfoam-support.html).
 2. Install [preCICE v3](https://precice.org/installation-overview.html).
     * In case you need preCICE v2, please install an older version of the adapter ([v1.2.3](https://github.com/precice/openfoam-adapter/releases/tag/v1.2.3) was the last release to support preCICE v2).
-3. [Download the latest release](https://github.com/precice/openfoam-adapter/releases/latest) for your OpenFOAM version.
-4. Execute the build script: `./Allwmake`.
+3. Get this repository: the adapter is vendored in `precice-openfoam-adapter/` (the upstream release archives do not contain this fork's changes).
+4. Execute the build script in that directory: `./Allwmake`.
     * See and adjust the configuration in the beginning of the script first, if needed.
     * Check for any error messages and suggestions at the end.
 
@@ -26,7 +26,7 @@ The `Allwmake` script uses two environment variables:
 
 If you are building the adapter often, you may want to build it in parallel. You can set the environment variable `WM_NCOMPPROCS` to the number of parallel threads you want WMake to use.
 
-Next: [configure and load the adapter](https://precice.org/adapter-openfoam-config.html) or [run a tutorial](https://precice.org/tutorials.html).
+Next: [configure and load the adapter](config.md) or [run a tutorial](https://precice.org/tutorials.html).
 
 ## What does the adapter version mean?
 

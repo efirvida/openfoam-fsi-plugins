@@ -18,8 +18,9 @@
 > opt-in: a case that sets none of the new keys reproduces upstream behaviour,
 > and the packages under `validation/` document how each one was verified.
 >
-> 1. **Actuator-line load chain.** Two rotational-augmentation models for the
->    3D stall delay, after Du–Selig [DuSelig1998] and after Lindenburg [Lindenburg2004], and an optional
+> 1. **Actuator-line load chain.** Three rotational-augmentation models for the
+>    3D stall delay, after Du–Selig [DuSelig1998], after Lindenburg [Lindenburg2004]
+>    and after Chaviaropoulos–Hansen, and an optional
 >    induced-velocity tip correction after Dağ & Sørensen [DagSorensen2020]
 >    (*Wind Energy* 23(2):148-160, doi:10.1002/we.2419), as an alternative to
 >    the original Glauert end effects. That root effect is the Prandtl hub loss
@@ -136,7 +137,9 @@ output) but differs in three ways:
    equal chord strips, instead of a single sample at the quarter chord.
 2. **Uniform strip-wise force projection** — the element force is split
    evenly across the `nChordwise` strips (`forceVector_ / nChordwise` per
-   strip), each projected with its own Gaussian kernel.
+   strip), each projected with its own Gaussian kernel (unless the opt-in
+   `chordwisePressure` block of `profileData` is active, which shapes the
+   chordwise split from a pressure table).
 3. **Mesh-based projection width** — epsilon is `2 * cbrt(V) * meshFactor`
    (cell volume and `GaussianCoeffs.meshFactor` only), with no chord-length
    term, so the model couples to meshes finer than the chord. The default
@@ -264,7 +267,7 @@ type and size in the thesis tables (spread <= 0.004 at the Phase VI stations), s
 
 ## Rotational augmentation (3D stall delay)
 
-An optional **Du–Selig rotational augmentation** (3D stall delay) correction can
+An optional **rotational augmentation** (3D stall delay) correction can
 be applied to every element of a line/blade/turbine. It lives in the one shared
 element force chain (`actuatorLineElement::calculateForce`), so the actuator
 line, the no-mesh actuator surface element and the mesh-backed blade surface all
@@ -280,15 +283,18 @@ In the line (`actuatorLineSourceCoeffs`), blade or turbine subdictionary:
 rotationalAugmentation
 {
     active  off;       // optional, default off
-    model   DuSelig;   // optional, only registered name
-    a       1;         // optional, paper constants (a = b = d = 1)
+    model   DuSelig;   // optional: DuSelig (default), Lindenburg, ChaviaropoulosHansen
+    a       1;         // optional, DuSelig paper constants (a = b = d = 1)
     b       1;
     d       1;
 }
 ```
 
 `active`, `model`, `a`, `b` and `d` are all optional. An unregistered `model`
-fails loudly (`FatalIOError`). When the correction is active the element needs a
+fails loudly (`FatalIOError`). `ChaviaropoulosHansen` reads `a` (default
+`2.2`), `h` (`1`), `n` (`4`) and `pitchOffset` (`0`, deg); it takes the local
+twist from the element pitch minus `pitchOffset`. The formulation below is the
+`DuSelig` one. When the correction is active the element needs a
 local radius and the rotor radius; the blade/turbine source injects these
 additively as `radius` and `rotorRadius` (neither key is user-facing). The
 injected station follows the comparison tool's identity
@@ -325,7 +331,7 @@ form, reproduced by NREL `AirfoilPrep.py`, BYU `CCBlade.jl`, Munduate (2002)
 Eq. 3.6, IOP 2024 Eq. (3) and Li/Liu/Yang (2022) *Energies* 15:6533. The split
 form printed by arXiv:1702.02108v4 is a transcription error and is not
 implemented; see
-`openspec/changes/rotational-augmentation/research-formulation-fidelity.md`.
+`openspec/changes/archive/2026-09-24-rotational-augmentation/research-formulation-fidelity.md`.
 
 The correction is applied in place on the coefficients **after** the static
 lookup and **before** dynamic stall, added mass and the end-effect factor, so
@@ -378,7 +384,7 @@ nacelle
         cellSet             nacelleCells;
 
         geometry            "geometry/nacelle.stl";  // required, ASCII/binary STL
-        referenceVelocity   1.0;                     // U for Eqs. 21, 22 [m/s]
+        referenceVelocity   1.0;                     // required; U for Eqs. 21, 22 [m/s]
         rho                 1.0;                     // reference density for SI forces/CSV
         nu                  -1.0;                    // >= 0 uses it; else transportProperties.nu
         cfModel             schultzGrunow;           // or constant
@@ -489,8 +495,8 @@ In a blade subdictionary (`blades { blade1 { ... } }`) or a standalone
 ```
 surfaceGeometry       "constant/triSurface/phaseVI_blade.stl"; // required; presence activates
 surfaceOrigin         (0 0 0);        // construction frame; injected by AFTAL
-surfaceSpanDirection  (0 0 1);        // outward root -> tip; injected by AFTAL
-surfaceChordDirection (0 -1 0);       // trailing -> leading; injected by AFTAL
+surfaceSpanDirection  (0 0 1);        // outward root -> tip; injected by AFTAL (standalone default: bodyAxis, else (0 0 1))
+surfaceChordDirection (0 -1 0);       // trailing -> leading; injected by AFTAL (standalone default (0 1 0))
 surfaceFrame          canonical;      // canonical (default) | bladeRoot: input frame of the file
 surfaceRootOffset     0.0;            // bladeRoot only (required there): hub radius, m
 kernel                cosine;         // cosine (default) | cosineConservative | gaussian (ablation)

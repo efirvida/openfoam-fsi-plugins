@@ -167,7 +167,7 @@ by one pass.*
 
 ### 1.3.4 Rotor kinematics and performance integrals
 
-The rotor is rotated by $\Omega\,\Delta t$ per step about its axis; $\Omega$ is prescribed, or supplied by the `fsiOmega` Function1
+The rotor is rotated by $\Omega\,\Delta t$ per step about its axis; $\Omega$ is prescribed, or supplied by the `coupledAngularVelocity` Function1
 when the rotor speed is a preCICE quantity (FSI). Torque is the projection on the axis of the sum of the blade moments about the
 rotor origin, and the coefficients are normalised with the frontal area $A=\pi R^2$:
 
@@ -583,7 +583,7 @@ taps belongs to Section 2, and it stays outside the production definition until 
 solver; the wake, the induction and the tip and root vortices are computed by the flow solver, with two explicit corrections for the
 lifting-line deficits of the actuator representation (§1.5). Coupling to structures is through preCICE; OpenFAST couples modules in
 one executable, whereas the turbinesFoam coupling boundary is preCICE, so any preCICE structural participant works, with the rotor
-speed supplied through `fsiOmega`.
+speed supplied through `coupledAngularVelocity`.
 
 **AeroDyn BEM (OpenFAST).** Steady blade-element-momentum theory solved with the guaranteed-convergence formulation of [Ning2014]
 (the AeroDyn theory page states that "the formulation follows the description from Ning", [OpenFAST-AD]), per-annulus induction factors

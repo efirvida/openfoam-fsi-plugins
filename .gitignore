@@ -31,3 +31,6 @@ refs/
 slurm-*.out
 **/slurm-*.out
 .tools/
+
+# Python bytecode
+__pycache__/

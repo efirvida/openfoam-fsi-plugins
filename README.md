@@ -20,14 +20,12 @@ solver, or another OpenFOAM case. AeroElast is the reason this repository exists
 dependency of it: nothing here links against AeroElast, and the plugins are useful on their
 own.
 
-## The five pieces
+## The three pieces
 
 | Component | What it does | Where it is loaded |
 | --- | --- | --- |
-| [`solidBodyDisplacementLaplacianZone`](solidBodyDisplacementLaplacianZone/README.md) | one motion solver: applies the solved FSI displacement and rotates the zone rigidly, deform-then-rotate, with AMI protection | `motionSolver` in `dynamicMeshDict` |
-| [`dynamicOversetZoneDisplacementFvMesh`](dynamicOversetZoneDisplacementFvMesh/README.md) | overset (chimera) wrapper that drives that single motion solver | `dynamicFvMesh` in `dynamicMeshDict` |
-| [`fsiOmega`](fsiOmega/README.md) | `Function1<scalar>` that reads the angular velocity published by the adapter | `omega` in `rotatingMotionCoeffs` |
-| [`precice-openfoam-adapter`](precice-openfoam-adapter/README.md) | FSI-only fork of the OpenFOAM–preCICE adapter: exchanges forces and displacements | `functions` in `controlDict` |
+| [`rotorMotion`](rotorMotion/README.md) | one motion solver that applies the solved FSI displacement and rotates the zone rigidly, deform-then-rotate (or displacement added after the rotation), with AMI protection; an overset mesh class that drives that solver; a `Function1<scalar>` for the angular velocity published by the adapter | `motionSolver` and `dynamicFvMesh` in `dynamicMeshDict`, `omega` in `rotatingMotionCoeffs` |
+| [`precice-openfoam-adapter`](precice-openfoam-adapter/README.md) | FSI-only fork of the OpenFOAM–preCICE adapter: exchanges forces, displacements and global scalars | `functions` in `controlDict` |
 | [`turbinesFoam`](turbinesFoam/README.md) | actuator-line and actuator-surface `fvOptions` adding turbine loading to any compatible solver | `fvOptions` |
 
 No git submodules: every component is a plain directory in this repository.
@@ -107,9 +105,9 @@ repository:
 
 | Stands in for | Capability the stock component does not cover | Details |
 | --- | --- | --- |
-| `solidBodyMotionFvMesh` with a `solidBodyMotionFunction`, and the `dynamicMotionSolverListFvMesh` "multibody" list | one motion solver that takes a *solved* FSI displacement, diffuses it with a Laplacian, and rotates the **deformed** zone in that order, keeping the deformation off the zone boundary and off the AMI | [README](solidBodyDisplacementLaplacianZone/README.md) |
-| `dynamicOversetFvMesh` (whose list-of-motion-solvers base accumulates several movers) | the same overset lifecycle driven by a **single** motion solver, so an FSI case needs no `solvers { ... }` accumulation | [README](dynamicOversetZoneDisplacementFvMesh/README.md) |
-| a stock `Function1<scalar>` (`constant`, `table`, `polynomial`, …) | reads the coupled angular velocity from the registry field the adapter writes | [README](fsiOmega/README.md) |
+| `solidBodyMotionFvMesh` with a `solidBodyMotionFunction`, and the `dynamicMotionSolverListFvMesh` "multibody" list | one motion solver that takes a *solved* FSI displacement, diffuses it with a Laplacian, and rotates the **deformed** zone in that order, keeping the deformation off the zone boundary and off the AMI | [README](rotorMotion/README.md) |
+| `dynamicOversetFvMesh` (whose list-of-motion-solvers base accumulates several movers) | the same overset lifecycle driven by a **single** motion solver, so an FSI case needs no `solvers { ... }` accumulation | [README](rotorMotion/README.md#overset-meshes) |
+| a stock `Function1<scalar>` (`constant`, `table`, `polynomial`, …) | reads the coupled angular velocity from the registry field the adapter writes | [README](rotorMotion/README.md#coupled-angular-velocity) |
 | the upstream preCICE adapter and upstream turbinesFoam | an FSI-only adapter with local FSI changes, and a turbinesFoam fork with an actuator-surface extension | [adapter](precice-openfoam-adapter/README.md), [turbinesFoam](turbinesFoam/README.md) |
 
 > **Pending author rationale.** The table above states only capability differences that are
@@ -134,25 +132,91 @@ WM_NCOMPPROCS=4 ./Allwmake  # parallel
 ./Allclean                  # clean
 ```
 
-The root `Allwmake` builds all five plugins into `$FOAM_USER_LIBBIN`:
+The root `Allwmake` builds all three plugins into `$FOAM_USER_LIBBIN`:
 
-- `libsolidBodyDisplacementLaplacianZoneFvMotionSolver.so`
-- `libdynamicOversetZoneDisplacementFvMesh.so`
-- `libfsiOmega.so`
+- `librotorMotion.so`
 - `libpreciceAdapterFunctionObject.so` (warns but continues when preCICE's `pkg-config` file is
   missing)
 - `libturbinesFoam.so`
 
 Each plugin can also be built on its own; see its README.
 
+`librotorMotion.so` replaces `libsolidBodyDisplacementLaplacianZoneFvMotionSolver.so`,
+`libdynamicOversetZoneDisplacementFvMesh.so` and `libfsiOmega.so`: existing cases change
+their `libs` / `motionSolverLibs` entries. The old type names still work, with a warning
+([migration table](rotorMotion/README.md#deprecated-names)).
+
+### Case setup
+
+`system/controlDict`, FSI rotor case (add `overset` to `libs` on overset meshes; `functions` loads the adapter):
+
+```c++
+libs (fvMotionSolvers rotorMotion);
+
+functions
+{
+    preCICE_Adapter
+    {
+        type preciceAdapterFunctionObject;
+        libs ("libpreciceAdapterFunctionObject.so");
+    }
+}
+```
+
+`constant/dynamicMeshDict`:
+
+```c++
+dynamicFvMesh   dynamicMotionSolverFvMesh;   // overset: rotorOversetFvMesh
+motionSolverLibs ("librotorMotion.so" "libfvMotionSolvers.so");
+motionSolver    rotorMotion;
+
+rotorMotionCoeffs
+{
+    cellZone    rotorZone;
+    solidBodyMotionFunction rotatingMotion;
+    rotatingMotionCoeffs
+    {
+        origin  (0 0 0);
+        axis    (0 1 0);
+        omega   coupledAngularVelocity;   // or a constant
+        omegaCoeffs { fieldName omega; }  // add angleFieldName Theta; to take the angle too
+    }
+    displacementFrame body;               // or inertial, see the frame contract
+    diffusivity inverseDistance (blade);
+}
+```
+
+`system/preciceDict` is described in [`precice-openfoam-adapter/docs/config.md`](precice-openfoam-adapter/docs/config.md); the other
+motion solver options in [`rotorMotion/README.md`](rotorMotion/README.md).
+
+## Frame contract of the FSI rotor coupling
+
+| Quantity | Direction | Frame | Who rotates |
+| --- | --- | --- | --- |
+| `Force` | fluid → structure | inertial components, on the moved mesh | the structure, into its rotating frame |
+| `Displacement`, `displacementFrame body;` (default) | structure → fluid | rotating (body) components | the fluid: x = R (x0 + d) |
+| `Displacement`, `displacementFrame inertial;` | structure → fluid | inertial components, elastic part only | the structure; the fluid adds it: x = R x0 + d |
+| `AngularVelocity` | structure → fluid | rad/s about the axis | - |
+| `Theta` (optional) | structure → fluid | rotor angle [rad] about the axis, from the initial position | - |
+
+- The inertial loads (centrifugal, Euler, gravity) are added by the structural solver only; the fluid sends aerodynamic forces.
+- `axis` and `origin` of the rotation are configured separately on each side and must match, sense included. Nothing checks this.
+- A `body` case fed with an inertial displacement rotates the deformation twice.
+
+**AeroElast corotational rotor solver:** it writes the displacement as R(θ) u and publishes its own angle, so it needs
+`displacementFrame inertial;` in the motion solver
+([README](rotorMotion/README.md#displacement-frame)) and, to use its angle instead of integrating
+omega, `angleFieldName Theta;` with a `preciceDict` entry for `Theta`
+([README](rotorMotion/README.md#taking-the-angle-from-the-partner)).
+
 ## Documentation
 
 | Topic | Document |
 | --- | --- |
-| The FSI motion model and the deform-then-rotate order | [`solidBodyDisplacementLaplacianZone/README.md`](solidBodyDisplacementLaplacianZone/README.md) |
-| AMI protection (`boundaryDecay`, `displacementDecay`) | [`solidBodyDisplacementLaplacianZone/README.md`](solidBodyDisplacementLaplacianZone/README.md) |
-| Overset configuration | [`dynamicOversetZoneDisplacementFvMesh/README.md`](dynamicOversetZoneDisplacementFvMesh/README.md) |
-| The angular-velocity contract with the adapter | [`fsiOmega/README.md`](fsiOmega/README.md) |
+| The FSI motion model and the deform-then-rotate order | [`rotorMotion/README.md`](rotorMotion/README.md#the-fsi-motion-model) |
+| AMI protection (`boundaryDecay`, `displacementDecay`) | [`rotorMotion/README.md`](rotorMotion/README.md#ami-protection) |
+| Overset configuration | [`rotorMotion/README.md`](rotorMotion/README.md#overset-meshes) |
+| The angular-velocity and rotor-angle contract with the adapter | [`rotorMotion/README.md`](rotorMotion/README.md#coupled-angular-velocity) |
 | The adapter fork and its divergence | [`precice-openfoam-adapter/README.md`](precice-openfoam-adapter/README.md), [`docs/`](precice-openfoam-adapter/docs/) |
 | The turbine models and their fork extensions | [`turbinesFoam/README.md`](turbinesFoam/README.md) |
 | NREL Phase VI validation package | [`turbinesFoam/validation/phaseVI/README.md`](turbinesFoam/validation/phaseVI/README.md) |
@@ -180,8 +244,7 @@ dictionaries are not frozen.
 
 The actuator-surface extensions of `turbinesFoam` — the mesh-backed blade surface over an
 imported triangulation, the nacelle actuator-surface model, the `geometry/` pipeline and their
-validation packages — are developed on the `feat/nacelle-actuator-surface` branch and are not
-on `main` yet.
+validation packages — are part of this tree.
 
 ## License
 

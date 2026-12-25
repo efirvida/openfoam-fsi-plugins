@@ -13,9 +13,7 @@ plugin directory.
 ## Repository layout
 
 ```
-solidBodyDisplacementLaplacianZone/   # Laplacian motion solver with rigid zone support
-dynamicOversetZoneDisplacementFvMesh/ # Overset mesh wrapper for zone-based motion
-fsiOmega/                             # Angular-velocity Function1 driven by preCICE
+rotorMotion/                          # Motion solver, overset mesh class and angular-velocity Function1
 precice-openfoam-adapter/             # Full OpenFOAM–preCICE coupling adapter (FSI-only fork)
 turbinesFoam/                         # Actuator line turbine library (vendored fork, history stripped)
 ```
@@ -29,10 +27,13 @@ git history removed and its upstream `foamStyleCheck` checker dropped
 `libturbinesFoam` and cleans via `Allwclean` (upstream name).
 
 Built library names (loaded via `libs (...)` in `controlDict`):
-`libsolidBodyDisplacementLaplacianZoneFvMotionSolver`,
-`libdynamicOversetZoneDisplacementFvMesh`, `libfsiOmega`,
-`libpreciceAdapterFunctionObject`, `libturbinesFoam`. Root `README.md`
-documents case setup and the FSI motion model.
+`librotorMotion`, `libpreciceAdapterFunctionObject`, `libturbinesFoam`. Root
+`README.md` documents case setup and the FSI motion model.
+
+`rotorMotion` selects with the names `rotorMotion` (motionSolver),
+`rotorOversetFvMesh` (dynamicFvMesh) and `coupledAngularVelocity` (Function1);
+the names of the three plugins it replaced stay as deprecated aliases
+(`rotorMotion/README.md`).
 
 ## Agent workflow and context economy
 
@@ -110,9 +111,8 @@ WM_NCOMPPROCS=4 ./Allwmake             # build all plugins (parallel)
 ./Allclean                             # clean all plugins
 
 # Build or clean a single plugin:
-cd solidBodyDisplacementLaplacianZone && ./Allwmake
-cd dynamicOversetZoneDisplacementFvMesh && ./Allwmake
-cd fsiOmega && ./Allwmake
+cd rotorMotion && ./Allwmake
+cd rotorMotion && ./runTest              # function test, after Allwmake
 cd precice-openfoam-adapter && ./Allwmake   # requires preCICE + pkg-config
 cd turbinesFoam && ./Allwmake               # clean with ./Allwclean (upstream name)
 ```
@@ -163,8 +163,12 @@ link/`ldd -r` check time: prepend `/scratch/app/gcc/14.2.0/lib64` to
 
 ## Testing
 
-**No automated test suite.** Validation is manual — run a real OpenFOAM case
-that loads the compiled library. When adding new code:
+**The C++ libraries have no unit-test framework or workspace-wide test run.**
+`rotorMotion` has a function test (`./runTest`) and case tests under
+`rotorMotion/tests/`, and `turbinesFoam/tests` is a pytest suite; the rest is
+validated by running a real OpenFOAM case that loads the compiled library. Run
+the Python tests with `python3 -m pytest turbinesFoam/tests tools/tests -q`.
+When adding new C++ code:
 - `./Allwmake` must exit 0; the adapter's script additionally fails on any
   `error:` line in `wmake.log` and runs `ldd -r`, checking for undefined symbols
 - For MPI-related changes, test in parallel with `mpirun -np N`
@@ -228,7 +232,7 @@ Every `.C` and `.H` file must begin with the standard OpenFOAM license block
 ### Naming conventions
 | Kind | Convention | Example |
 |---|---|---|
-| Classes | `lowerCamelCase` | `solidBodyDisplacementLaplacianZoneFvMotionSolver` |
+| Classes | `lowerCamelCase` | `rotorMotionFvMotionSolver` |
 | Private members | `lowerCamelCase_` (trailing `_`) | `cellDisplacement_`, `diffusivityPtr_` |
 | Functions / methods | `lowerCamelCase` | `curPoints()`, `updateMesh()` |
 | Local variables | `lowerCamelCase` | `cellIDs`, `zoneID` |

@@ -5,6 +5,10 @@ keywords: adapter, openfoam, support, versions
 summary: Recent OpenFOAM.com versions work out-of-the-box. Recent OpenFOAM.org versions are also supported, but you will need a version-specific branch.
 ---
 
+{% note %}
+This is the upstream page. The FSI-only fork vendored in this repository is built from source (see [get.md](get.md)); it has no release archives or version branches, and the porting notes below that name `CHT` or `FF` files do not apply to it.
+{% endnote %}
+
 ## How to get OpenFOAM
 
 The easiest way to start is to get binary packages for your Linux distribution. For example, to [get OpenFOAM v2512 on Ubuntu](https://gitlab.com/openfoam/core/openfoam/-/wikis/precompiled/debian):
@@ -21,7 +25,7 @@ As these steps change your `.profile`, you need to log out and in again to make 
 
 ## Supported OpenFOAM solvers
 
-We support mainstream OpenFOAM solvers such as pimpleFoam and solids4Foam for FSI, buoyantPimpleFoam, buoyantSimpleFoam, and laplacianFoam for CHT, or pimpleFoam and sonicLiquidFoam for FF. Our community has, additionally, tried the adapter with multiple different solvers that support function objects.
+We support mainstream OpenFOAM solvers such as pimpleFoam and solids4Foam for FSI. Our community has, additionally, tried the adapter with multiple different solvers that support function objects.
 
 ## Supported OpenFOAM versions
 

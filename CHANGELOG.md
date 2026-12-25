@@ -1,5 +1,165 @@
 # Changelog
 
+## [Unreleased] — 2026-12-25
+
+### Changes
+
+#### rotorMotion: one library for the three mesh-motion plugins (breaking)
+
+**Files:** `rotorMotion/` (new; replaces `solidBodyDisplacementLaplacianZone/`,
+`dynamicOversetZoneDisplacementFvMesh/` and `fsiOmega/`), `Allwmake`, `Allclean`, `README.md`, `AGENTS.md`,
+`precice-openfoam-adapter/README.md`, `turbinesFoam/src/fvOptions/turbineALSource/turbineALSource.C` (comment).
+
+**Problem:** three libraries with long, unrelated names for one job, and a case had to load each of them.
+
+**Fix:** one directory and one library, `librotorMotion.so`. **The old library names are gone**
+(`libsolidBodyDisplacementLaplacianZoneFvMotionSolver`, `libdynamicOversetZoneDisplacementFvMesh`, `libfsiOmega`):
+change `libs`, `motionSolverLibs` and `dynamicFvMeshLibs` to `rotorMotion`. The old type names still work and warn once:
+
+| Old | New |
+| --- | --- |
+| `motionSolver solidBodyDisplacementLaplacianZone` (`solidBodyDisplacementLaplacianZoneCoeffs`) | `motionSolver rotorMotion` (`rotorMotionCoeffs`) |
+| `dynamicFvMesh dynamicOversetZoneDisplacementFvMesh` | `dynamicFvMesh rotorOversetFvMesh` |
+| `omega preciceOmega` | `omega coupledAngularVelocity` |
+
+`boundaryDecay`, `omegaCoeffs` and the restart file `<time>/uniform/preciceOmegaAngle.<fieldName>` are unchanged.
+The library links `liboverset`, also in non-overset cases. Not compiled or run; only the angle history was checked,
+with a standalone g++ harness. Entries below use the paths of their date.
+
+### Fixes
+
+#### rotorMotion: zone boundary depended on the decomposition
+
+**Files:** `rotorMotion/motionSolver/rotorMotionFvMotionSolver.{C,H}`, `rotorMotion/tests/displacement-frame/`.
+
+**Problem:** zone-boundary cells were searched through internal faces only. A processor boundary along the zone
+interface left them free (4 ranks against serial: 0.24 of the prescribed displacement in the points).
+
+**Fix:** the neighbour across coupled faces is read with `syncTools::swapBoundaryCellList`; the set is built once
+(and in `updateMesh`). Check `interface cut`: 0.24 before, 7e-15 after.
+
+#### rotorMotion: DIC and GAMG failed with a prescribed deformation on overset meshes
+
+**Files:** `rotorMotion/motionSolver/rotorMotionFvMotionSolver.{C,H}`, `rotorMotion/tests/overset-startup/`.
+
+**Problem:** the first step stopped with a floating point exception in `DIC`. The motion solve bypasses the overset
+interpolation, so strips of interpolated background cells had no coupling to any fixed value (singular blocks).
+Separately, cells were pinned with `diag += VGREAT`.
+
+**Fix:** with a zone selected, all cells outside it are also held at zero (their points never move), and the pinning
+uses `fvMatrix::setValues`. Points and `cellDisplacement` of the runs that worked before are unchanged (at most
+9e-304); `cellDisplacement` outside the zone is now zero by construction.
+
+#### rotorMotion: displacement grew from step to step in parallel on overset meshes
+
+**Files:** `rotorMotion/motionSolver/rotorMotionFvMotionSolver.C`,
+`rotorMotion/tests/overset-startup/{diag_divergence.sh,divergence.py,field_growth.py,run_comparison.sh}`.
+
+**Problem:** on an overset mesh `solve()` zeroes `cellDisplacement` but did not evaluate the processor patches, so they
+kept the neighbour values of the previous step. Those feed the explicit non-orthogonal correction of the Laplacian:
+with a converged motion solve the cell displacement grew every step (2.2e-5 to 1.4e-3 in five steps on 4 ranks, for a
+prescribed 2.2e-5) and the flow solver diverged. Serial runs, rigid rotation and non-overset meshes were not
+affected. The defect predates the fixes above; with the loose tolerance of the test it was hidden.
+
+**Fix:** the coupled patches other than the overset patch are evaluated after the field is zeroed. On 2 and 4 ranks
+(three decompositions) the displacement now equals the serial one to 2e-14 and the 50 steps complete; the stock
+class with `rotorMotion` too. The test no longer excuses the 4-rank GAMG run.
+
+#### rotorMotion: stock `dynamicOversetFvMesh` and `rotorOversetFvMesh` gave different U and p
+
+**Files:** `rotorMotion/motionSolver/rotorMotionFvMotionSolver.C`, `rotorMotion/tests/overset-startup/`.
+
+**Problem:** the diffusivity was built at the first solve. The stock class then created the flow fields without an
+overset stencil, and its first step moved the mesh differently (deformed runs, and `kEpsilon` with rigid motion).
+
+**Fix:** the diffusivity is built in the solver constructors, as in the stock displacement solvers. Both classes now
+give identical fields (`same_classes.py`, 8 pairs differed before). Results with `rotorOversetFvMesh` are unchanged;
+deformed or `kEpsilon` results with the stock class change.
+
+#### FSI rotor: displacement frame and partner-published rotor angle
+
+**Files:** `solidBodyDisplacementLaplacianZone/{solidBodyDisplacementLaplacianZoneFvMotionSolver.H,solidBodyDisplacementLaplacianZoneFvMotionSolver.C,README.md}`,
+`fsiOmega/{preciceOmega.H,preciceOmega.C,angleHistory.H,rotorAngleField.H,rotorAngleField.C,README.md,tests/Test-preciceOmega/}`,
+`dynamicOversetZoneDisplacementFvMesh/README.md`, `README.md`.
+
+**Problem:** the motion solver places the zone at `R (x0 + d)`, so `d` must be in body components. The AeroElast
+corotational rotor solver writes `R(theta) u`, in inertial components: the deformation was rotated twice. It also
+publishes its rotor angle `Theta`, while the fluid integrated omega and lagged it.
+
+**Fix:** new motion-solver key `displacementFrame`: `body` (default, unchanged) or `inertial` (`x = R x0 + d`); any
+other word is a fatal IO error. **The AeroElast corotational solver needs `displacementFrame inertial;`.** New optional
+`omegaCoeffs` key `angleFieldName`: the rotor angle is taken from that registry field (zero included, no fallback)
+instead of integrating omega; without it nothing changes. The frame contract is in the root README. The plugins have
+not been compiled or run with these changes; only the angle history was checked, with a standalone g++ harness.
+
+#### fsiOmega: rotor angle integrated over the omega history
+
+**Files:** `fsiOmega/{preciceOmega.H,preciceOmega.C,angleHistory.H,rotorAngleField.H,rotorAngleField.C,Make/files,README.md,runTest,tests/Test-preciceOmega/}`,
+`solidBodyDisplacementLaplacianZone/{README.md,solidBodyDisplacementLaplacianZoneFvMotionSolver.H}`,
+`dynamicOversetZoneDisplacementFvMesh/README.md`.
+
+**Problem:** `preciceOmega::integrate(t1, t2)` returned `omega_now*(t2 - t1)`, and `rotatingMotion` takes the rotor angle as
+`integrate(0, t)`: exact only for constant omega, twice the angle for a ramp from zero, and a mesh jump of `d(omega)*t` at
+every change of omega. A clone held a non-owning pointer to the omega field. The documentation named `preciceOmegaCoeffs`
+(never read; `fieldName` was silently ignored), `nameOmegaField`, `rotationAxis` and an `AngularVelocity` FSI reader that do
+not exist.
+
+**Fix:** the angle is the trapezoidal integral of the omega samples by run time, discarding samples at or after the current
+time or time index (repeated calls, implicit iterations, rolled-back windows), and extended to the current time when written.
+A negative start time is not supported (warning). It is shared through the `Time` registry and stored as
+`<time>/uniform/preciceOmegaAngle.<fieldName>` for restart; without it at a start time above zero, a warning and
+`omega*startTime`. The omega field is owned by the registry. A `preciceOmegaCoeffs` block now warns, and the documentation
+gives `omegaCoeffs` and the `generic`-module `globalData` route. Behaviour change: results differ from before for any
+non-constant omega.
+
+#### Adapter: configuration errors left the solver running uncoupled
+
+**Files:** `precice-openfoam-adapter/preciceAdapterFunctionObject.C`, `Adapter.C`, `Interface.C`, `Utilities.C`,
+`modules/FSI/FSI.C`, `docs/config.md`, `tests/check-config.sh`, `tests/partner.py`.
+
+**Problem:** OpenFOAM downgrades to a warning a `FatalError` raised while a function object loads, and `errors
+ignore|warn` swallows any error there. A missing patch, an unknown data name or an invalid `locations` therefore let
+the solver run on without coupling, or wait for the partner until the preCICE timeout. Three checks never fired at
+all: the `connectivity` error was inside `DEBUG(...)`, an invalid `locations` used the unknown message level
+`error-deferred`, and a misspelled `solverType` or an unknown name in `modules` was ignored.
+
+**Fix:** the function object catches `Foam::error` around its constructor and `read()`, prints it and stops every rank
+(`UPstream::exit`), whatever the `errors` setting. The four silent cases are now errors that list the valid values.
+A failed re-read of `controlDict` during a run now stops the run. Checked on OpenFOAM v2506 with preCICE 3.4.1, on 1
+and 2 ranks, with a valid case that must still couple; not checked on v2512 or with a compressible solver.
+
+#### Adapter: optional reference pressure `pRef` for the incompressible force
+
+**Files:** `precice-openfoam-adapter/modules/FSI/ForceBase.C`, `docs/config.md`.
+
+**Problem:** the incompressible pressure force used the absolute kinematic pressure (a `FIXME` in the source). The
+total over a closed surface is unaffected, the nodal loads sent to the structure are not.
+
+**Fix:** optional `pRef` in the `FSI` sub-dictionary, subtracted in the incompressible pressure force only. Default
+zero: results do not change unless it is set.
+
+#### Adapter: `Allwmake` reported success on a failed build
+
+**Files:** `precice-openfoam-adapter/Allwmake`.
+
+**Problem:** the build step tested the exit status of `tee`, so a `wmake` failure without an `error:` line passed, and
+undefined symbols printed an error but the script exited 0.
+
+**Fix:** the `wmake` status is recorded and both cases exit 1.
+
+#### Adapter: messages and documentation corrected to the code
+
+**Files:** `precice-openfoam-adapter/preciceAdapterFunctionObject.C`, `Adapter.C`, `modules/FSI/FSI.C`, `README.md`,
+`docs/*.md`.
+
+**Problem:** the `initDelay` message named `preciceDict` (the key is read from the function object dictionary in
+`controlDict`); the end-time message promised an option that does not exist; `restartFromDeformed` was commented as
+opt-in and documented backwards (default `true`; the stored displacement is subtracted only when `false`); the
+documentation still described the CHT and FF modules and omitted `pointCloud`, `coordinateField` and `initDelay`.
+
+**Fix:** messages, comment and documentation now state what the code does.
+
+
 ## [Unreleased] — 2026-11-14
 
 ### Fixes

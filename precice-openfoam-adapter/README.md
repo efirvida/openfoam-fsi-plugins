@@ -31,8 +31,10 @@ contract is preCICE, so the structural participant can be any preCICE participan
 - OpenFOAM v2506 fix: the deprecated `Pstream::scatterList` / `gatherList` are replaced with
   `OPstream` / `IPstream`.
 - `Interface.C` carries `fsiDiagLog` diagnostics for every READ/WRITE of coupling data.
+- Fork additions to `preciceDict`: the `pointCloud` location with its `coordinateField` entry. The function object
+  also accepts `initDelay` in `controlDict` ([config.md](docs/config.md)).
 - The generic module's global scalar coupler is the **producer** of the
-  `uniformDimensionedScalarField` that [`fsiOmega`](../fsiOmega/README.md) reads and that the
+  `uniformDimensionedScalarField` that [`coupledAngularVelocity`](../rotorMotion/README.md#coupled-angular-velocity) reads and that the
   motion solver consumes. Note its IO flags: it creates the field only when the field does not
   exist yet, with `constant()`, `NO_READ` and `NO_WRITE`, and otherwise binds to the existing
   object with `lookupObjectRef`.

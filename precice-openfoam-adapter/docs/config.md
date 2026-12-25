@@ -13,6 +13,8 @@ In order to run a coupled simulation, you need to:
 4. load the adapter, and
 5. start all the solvers normally, from the same directory, e.g., in two different terminals.
 
+This page describes the FSI-only fork of the adapter vendored in this repository: its modules are `FSI` and `generic`.
+
 You may skip the section _"Advanced configuration"_ in the beginning, as it only concerns special cases.
 
 ## The adapter's configuration file
@@ -33,24 +35,31 @@ preciceConfig "precice-config.xml";
 
 participant Fluid;
 
-modules (CHT);
+modules (FSI);
 
 interfaces
 {
   Interface1
   {
-    mesh              Fluid-Mesh;
+    mesh              Fluid-Mesh-Centers;
     patches           (interface);
     locations         faceCenters;
 
-    readData
-    (
-      Heat-Flux
-    );
-
     writeData
     (
-      Temperature
+      Force
+    );
+  };
+
+  Interface2
+  {
+    mesh              Fluid-Mesh-Nodes;
+    patches           (interface);
+    locations         faceNodes;
+
+    readData
+    (
+      Displacement
     );
   };
 };
@@ -58,91 +67,46 @@ interfaces
 
 The `participant` needs to be the same as the one specified in the `preciceConfig`,
 which is the main preCICE configuration file. The `preciceConfig` can be a path and needs to be wrapped with quotation marks.
+`preciceConfig`, `participant`, `modules` and `interfaces` are mandatory.
 
-The list `modules` can contain `CHT`, `FSI`, or/and `FF` (separated by space).
-Each module provides some data fields common in the respective type of simulation, and data fields from different modules can be combined by selecting multiple modules.
-For example, this is a valid combination: `modules (CHT FF);`.
+The list `modules` can contain `FSI`, `generic`, or both (separated by space); at least one is required.
+Any other name stops the run with an error.
 
-In the `interfaces`, we specify the coupling interfaces (here only one).
-The `mesh` needs to be the same as the one specified in the `preciceConfig`.
+In the `interfaces`, we specify the coupling interfaces.
+The `mesh` (mandatory) needs to be the same as the one specified in the `preciceConfig`.
 The `patches` specifies a list of the names of the OpenFOAM boundary patches that are
 participating in the coupled simulation. These need to be defined in the files
-included in the `0/` directory. The names of the interfaces (e.g., `Interface1`) are arbitrary and are not used.
+included in the `0/` directory. It must be non-empty, except for the `globalData` and `pointCloud` locations. The names of the interfaces (e.g., `Interface1`) are arbitrary and are not used.
 
-The `locations` field is optional and its default value is `faceCenters` (with `faceCentres` also accepted), signifying that the interface mesh is defined on the cell face centers. An alternative option is `faceNodes`, which defines the mesh on the face nodes and is needed, e.g., for reading displacements in an FSI scenario.
-Another type is `volumeCenters` (alternatively `volumeCentres`), which allows the user to couple over a volume using the cell centers of the domain. The user can also specify patches, which will be coupled additionally to the cells using the `faceCenters` mesh.
-This fork also supports `globalData`, which creates a pseudo-mesh with one vertex at `(0 0 0)` and is intended for exchanging global scalar or vector quantities following the documented preCICE workaround.
-The `volumeCenters` location is currently implemented for fluid-fluid coupling (`Pressure` and `Velocity`) and conjugate heat transfer (`Temperature`).
+The `locations` field is optional and its default value is `faceCenters`. Its values are:
+
+| Value | Coupling mesh |
+| --- | --- |
+| `faceCenters` (or `faceCentres`) | boundary face centers |
+| `faceNodes` | boundary face nodes |
+| `volumeCenters` (or `volumeCentres`) | cell centers plus the face centers of `patches`; `generic` module only |
+| `globalData` (or `global`) | one pseudo-vertex at `(0 0 0)`, for global scalars or vectors |
+| `pointCloud` | points stored in a `vectorIOField` of the `Time` registry, named by `coordinateField`; `generic` module only |
+
+The `coordinateField` entry is mandatory for `pointCloud` and has no default. It names a `vectorIOField` that must already exist, for example the vertex field published by the `fsi` layer of a turbinesFoam blade surface (`surfaceCoords` by default).
 
 The `cellSets` field can be used to specify one or multiple coupling regions (defined by OpenFOAM `cellSets`) for volume coupling. The field can only be used with the `volumeCenters` location and it is optional. If no `cellSets` are specified, the full domain will be coupled.
 
-For `globalData`, do not specify `patches`, `cellSets`, or `connectivity`.
+For `globalData` and `pointCloud`, do not specify `patches`, `cellSets`, or `connectivity`.
 
-The values for `readData` and `writeData`
-for conjugate heat transfer
-can be `Temperature`, `Heat-Flux`, `Sink-Temperature`,
-or `Heat-Transfer-Coefficient`. Postfixed names like `Sink-Temperature-Domain1` are also allowed (e.g., in order to distinguish multiple data sets of the same type).
-For a Dirichlet-Neumann coupling, the `writeData` and `readData` can be
-either:
+The data names of the `FSI` module are `Force` and `Displacement`:
 
-```c++
-readData
-(
-  Heat-Flux
-);
+- `Force` supports `faceCenters` only. It is normally written by the fluid participant and read by the solid participant.
+- `Displacement` supports `faceCenters` and `faceNodes`. It is normally read by the fluid participant and written by the solid participant.
 
-writeData
-(
-  Temperature
-);
-```
-
-or:
-
-```c++
-readData
-(
-  Temperature
-);
-
-writeData
-(
-  Heat-Flux
-);
-```
-
-For a Robin-Robin coupling, we need to write and read both of `Sink-Temperature` and `Heat-Transfer-Coefficient`:
-
-```c++
-readData
-(
-  Sink-Temperature          // e.g., Sink-Temperature-Solid
-  Heat-Transfer-Coefficient // e.g., Heat-Transfer-Coefficient-Solid
-);
-
-writeData
-(
-  Sink-Temperature          // e.g., Sink-Temperature-Fluid
-  Heat-Transfer-Coefficient // e.g., Heat-Transfer-Coefficient-Fluid
-);
-```
-
-For fluid-structure interaction, coupled quantities can be:
-
-- `writeData`:
-  - fluid participants: `Force`
-  - solid participants: `Displacement`
-- `readData`:
-  - fluid participants: `Displacement`
-  - solid participants: `Force`
+Any other data is handled by the `generic` module.
 
 {% warning %}
 You will run into problems when you use `Displacement` as write data set and execute RBF mappings in parallel. This would affect users who use OpenFOAM and the adapter as the Solid participant in order to compute solid mechanics with OpenFOAM (currently not officially supported at all). Have a look [at this issue on GitHub](https://github.com/precice/openfoam-adapter/issues/153) for details.
 {% endwarning %}
 
 {% tip %}
-The `writeData` and `readData` names are case-insensitive since v1.4.0. This means that both `TEMPERATURE` and `Temperature` are valid, for example.
-Additionally, since earlier versions, only the beginning of the name needs to match: `Temperatures0` is valid and matched to the temperature reader/writer, for example.
+The `FSI` data names are case-insensitive and only the beginning of the name needs to match: `Displacement0` or `force-blade1` are matched to the displacement or force reader/writer.
 {% endtip %}
 
 ## Global data with a pseudo-mesh
@@ -202,45 +166,6 @@ conditions set for each field in the `0/` directory of the case.
 
 Read the [OpenFOAM User Guide](https://www.openfoam.com/documentation/user-guide/boundaries.php) for more on boundary conditions.
 
-#### CHT
-
-- For `readData(Temperature)`, use `type fixedValue` for the `interface` in `0/T`.
-OpenFOAM requires that you also give a (redundant) `value`, but the adapter
-will overwrite it. ParaView uses this value for the initial time. As a placeholder, you can, e.g., use the value from the `internalField`.
-
-```c++
-interface
-{
-    type            fixedValue;
-    value           $internalField;
-}
-```
-
-- For `readData(Heat-Flux)`, use `type fixedGradient` for the `interface` in `0/T`.
-OpenFOAM requires that you also give a (redundant) `gradient`, but the adapter will overwrite it.
-
-```c++
-interface
-{
-    type            fixedGradient;
-    gradient        0;
-}
-```
-
-- For `readData(Sink-Temperature)` or `Heat-Transfer-Coefficient`, use
-`type mixed` for the `interface` in `0/T`. OpenFOAM requires that you also give (redundant) values for
-`refValue`, `refGradient`, and `valueFraction`, but the adapter will overwrite them.
-
-```c++
-interface
-{
-    type            mixed;
-    refValue        uniform 293;
-    valueFraction   uniform 0.5;
-    refGradient     uniform 0;
-}
-```
-
 #### FSI
 
 - For `readData(Displacement)`, you need the following:
@@ -269,46 +194,15 @@ motionSolverLibs    ("libfvMotionSolvers.so");
 solver              displacementLaplacian;
 ```
 
-#### FF
+The `cellDisplacement` field must exist when `Displacement` is coupled (`displacementLaplacian` creates it). With `locations faceCenters`, the received values are written to `cellDisplacement` and interpolated to `pointDisplacement`.
 
-The fluid-fluid coupling module supports reading and writing `Pressure`, `Velocity`, `PressureGradient`, `VelocityGradient`, `FlowTemperature`, `FlowTemperatureGradient`, `Alpha`, `AlphaGradient` and the face flux `Phi`.
-
-Similarly to the CHT module, you need a `fixedValue` boundary condition of the respective primary field in order to read and apply values, and a `fixedGradient` boundary condition of the respective gradient field in order to read and apply gradients.
-
-Alternatively, the adapter also ships custom boundary conditions for pressure (`coupledPressure`) and velocity (`coupledVelocity`). These boundary conditions can be set on both sides of the coupling interface and can handle fluid flow in either direction. An initial `refValue` must be supplied to ensure convergence in the first time step. The adapter will overwrite the value afterwards.
-If the OpenFOAM fields `phi` and `U` are given different names, they should be supplied to the boundary conditions as well.
-The coupled boundary conditions act similar to the [`inletOutlet`](https://www.openfoam.com/documentation/guides/v2112/doc/guide-bcs-outlet-inlet-outlet.html) boundary conditions from OpenFOAM. However, the pressure gradient is calculated by OpenFOAM as for the [`fixedFluxExtrapolatedPressure`](https://www.openfoam.com/documentation/guides/v2112/api/classFoam_1_1fixedFluxExtrapolatedPressureFvPatchScalarField.html) boundary condition and thus no coupling of `PressureGradient` is required when using `coupledPressure`.
-
-```c++
-// File 0/U
-interface
-{
-    type            coupledVelocity;
-    refvalue        uniform (0 0 0);
-    // phi            phiName
-}
-
-// File 0/p
-interface
-{
-    type            coupledPressure;
-    refValue        $internalField;
-    // phi            phiName
-    // U              UName
-}
-```
-
-{% experimental %}
-The FF module is still experimental and the boundary conditions presented here have not been rigorously tested.
-{% endexperimental %}
-
-`Alpha` refers to the phase variable used in e.g. the volume of fluid multiphase solver `interFoam`.
-
-When coupling face flux `Phi`, usually no specific boundary condition needs to be set. The coupled boundary values are therefore not persistent and may change within a timestep.
+For rotating cases use the motion solver of this repository instead; see [rotorMotion](../../rotorMotion/README.md).
 
 #### Generic module
 
-The Generic module is an experimental addition that allows coupling any field by its name. It supports volume and surface coupling of scalar and vector fields (e.g., `Velocity`, `Pressure`, `Temperature`). If multiple modules are enabled, the Generic module will handle only those fields which have not been defined in the other modules. For example, if FF is also enabled, then fields whose data name starts with `Velocity` will be handled by the FF module instead.
+The Generic module is an experimental addition that allows coupling any field by its name. It supports volume and surface coupling of scalar and vector fields (e.g., `Velocity`, `Pressure`, `Temperature`). If both modules are enabled, the `generic` module handles only the data that the `FSI` module does not: names starting with `Force` or `Displacement` go to `FSI`.
+
+The `generic` module requires the dictionary format; it does not accept a plain data name. `name` is mandatory, `solver_name` defaults to `name`, `operation` to `value`, `flip-normal` to `false` (`true` multiplies the values by -1), and `dimensions` is optional (used when the module creates a global field). Volume and face fields must already exist in OpenFOAM.
 
 The module supports the dictionary-based configuration format, which allows setting additional options for each field:
 
@@ -351,27 +245,18 @@ Explicitly setting `locations volumeCenters;` in preciceDict is required for vol
 
 When reading on the OpenFOAM side, the Generic module automatically detects the boundary condition type of the coupled patch to apply the received data. The boundary condition must be respected, therefore the data received is applied either as a `fixedValue` or `fixedGradient` boundary condition, determined by the type set in the `0/` files.
 
-The `operation surface-normal-gradient;` is currently only supported for scalar field surface writing. The operation `gradient` as well as the option `flip-normal` are not yet supported by the adapter.
+The `operation surface-normal-gradient;` is supported only for writing scalar fields on `faceCenters`. The operation `gradient` is not supported.
 
 ### Volume coupling
 
 Besides surface coupling on the domain boundaries, the OpenFOAM adapter also supports coupling overlapping domains, which can be the complete domain, or regions of it. In contrast to surface coupling, though, reading volume data (source terms) requires a few additional configuration steps compared to writing data.
 
-In order to write volume data, it is enough to specify `volumeCenters` for the `locations` field. This will couple the whole internal field of the domain. Patches can be specified additionally, for surface coupling, or the list of patch names can be left empty.
+In order to write volume data, specify `volumeCenters` for the `locations` field. This couples the whole internal field of the domain (or the `cellSets`), and also the faces of `patches`, which must not be empty.
 
 In order to read volume data (enforce source terms), it is necessary to use the [finite volume options](https://www.openfoam.com/documentation/guides/latest/doc/guide-fvoptions.html) (`fvOptions`) feature of OpenFOAM. Without this additional configuration, the values read in OpenFOAM in each time step would later be overwritten by OpenFOAM.
 The `fvOptions` construct provides many different options for sources, but the [coded sources](https://www.openfoam.com/documentation/guides/latest/doc/guide-fvoptions-sources-coded.html) is a convenient way to describe source terms in configuration.
 
-Using a `codedSource` for reading fields and enforcing source terms in OpenFOAM would currently only work for `Velocity`. The adapter internally stores the received data in a separate velocity field, which the source term defined in OpenFOAM uses to update its own velocity field. For this reason, it is necessary to specify an alternative name for `U` in `preciceDict` when reading velocity in a volume-coupled scenario:
-
-```c++
-FF
-{
-  nameU       U_vol;
-};
-```
-
-This essentially means two velocity variables are used: `U_vol` is the coupled velocity the adapter uses to carry over the desired value to OpenFOAM, and `U` is the variable OpenFOAM uses for its own velocity. In the `codedSource` you can explicitly set `U` to be equal to `U_vol`. Example from the [volume-coupled flow](https://precice.org/tutorials-volume-coupled-flow.html) tutorial:
+A common pattern is to read into a separate field (`solver_name U_vol;` in the data entry) and let a source term copy it into the solved field. The `generic` module does not create `U_vol`: the case must provide it (for example as a `volVectorField` in `0/`). Example of the source term, after the upstream [volume-coupled flow](https://precice.org/tutorials-volume-coupled-flow.html) tutorial:
 
 ```c++
 // File constant/fvOptions
@@ -465,7 +350,20 @@ functions
 
 This directs the solver to use the `preciceAdapterFunctionObject` function object,
 which is part of the `libpreciceAdapterFunctionObject.so` shared library.
-The name `preCICE_Adapter` can be arbitrary. It is important that the library is loaded outside the `functions` dictionary when you want to use the custom boundary conditions that we provide with the FF module.
+The name `preCICE_Adapter` can be arbitrary. 
+The optional `initDelay` entry of the same function object dictionary (seconds, default `0`) makes all ranks sleep before preCICE is initialized, for partners with a long setup phase:
+
+```c++
+preCICE_Adapter
+{
+    type      preciceAdapterFunctionObject;
+    initDelay 30;
+}
+```
+
+`initDelay` is read from `controlDict`, not from `preciceDict`.
+
+Any error while the adapter is set up stops the run on all ranks, also with `errors ignore` or `errors warn` in the `functions` entry.
 
 The `errors strict` option is optional and [available since OpenFOAM v2012](https://www.openfoam.com/news/main-news/openfoam-v20-12/post-processing#post-processing-function-object-error-handling). Since the adapter is necessary to do a coupled simulation, this option instructs OpenFOAM to stop in case it faces issues with loading the adapter. For OpenFOAM versions that don't support this, remove the option.
 
@@ -506,7 +404,7 @@ interfaces
 };
 ```
 
-This `connectivity` boolean is optional and defaults to `false`. Note that `connectivity true` can only be used with `locations faceNodes`.
+This `connectivity` boolean is optional and defaults to `false`. `connectivity true` can only be used with `locations faceNodes`; with `faceCenters` or `volumeCenters` the run stops with an error.
 
 Even if the coupling data is associated to `faceCenters` in the solver, we can select `faceNodes` as locations type: the respective data will be interpolated from faces to nodes. Also, connectivity is only needed and supported for `writeData`. Therefore, we need to split the interface in a "read" and a "write" part, as shown above.
 
@@ -521,10 +419,10 @@ As described already, the data is not stored on the face nodes, but on the face 
 ![nearest-projection](https://user-images.githubusercontent.com/33414590/55965109-3402b600-5c76-11e9-87eb-0cdb10b55f7b.png)
 
 Data is obtained at the face centers, then interpolated to face nodes. Here, we have provided mesh connectivity and finally, preCICE performs the nearest-projection mapping.
-It is important to notice that the target data location is again the face center mesh of the coupling partner. In the standard CHT case, where both data sets are exchanged by a nearest-projection mapping, this leads to two interface meshes (centers and nodes) per participant. Having both the centers and nodes defined, we can skip one interpolation step and read data directly to the centers (cf. picture solver B).
+It is important to notice that the target data location is again the face center mesh of the coupling partner. In the standard conjugate heat transfer case, where both data sets are exchanged by a nearest-projection mapping, this leads to two interface meshes (centers and nodes) per participant. Having both the centers and nodes defined, we can skip one interpolation step and read data directly to the centers (cf. picture solver B).
 
 {% note %}
-This is implemented for all CHT-related fields mapped with a `consistent` constraint, but it is not implemented for the `FSI` and `FF` modules.
+Connectivity is supported for writing `Displacement` and for `generic` scalar fields on `faceNodes`. It is not supported for `Force`, `generic` vector fields, `globalData` or `pointCloud`.
 {% endnote %}
 
 ### Notes on subcycling
@@ -543,57 +441,32 @@ In short, preCICE will sample only the instantaneous state of the coupled data a
 
 Some solvers may not read all the material properties that are required for a coupled simulation. These parameters need to be added in the `preciceDict`.
 
-#### Conjugate heat transfer
-
-For conjugate heat transfer, the adapter assumes that a solver belongs to one of the following categories: _compressible_, _incompressible_, or _basic_. Most of the solvers belong in the _compressible_ category and do not need any additional information. The other two need one or two extra parameters, in order to compute the heat flux.
-
-For **incompressible solvers** (like the buoyantBoussinesqPimpleFoam), you need to add the density and the specific heat in a `CHT` subdictionary of `preciceDict`. For example:
-
-```c++
-CHT
-{
-    rho [ 1 -3  0  0 0 0 0 ] 50;
-    Cp  [ 0  2 -2 -1 0 0 0 ] 5;
-};
-```
-
-For **basic solvers** (like the laplacianFoam), you need to add a constant conductivity:
-
-```c++
-CHT
-{
-    k   [ 1  1 -3 -1 0 0 0 ] 100;
-};
-```
-
-The value of `k` is connected to the one of `DT` (set in `constant/transportProperties`)
-and depends on the density (`rho [ 1 -3  0  0 0 0 0 ]`) and heat capacity (`Cp  [ 0  2 -2 -1 0 0 0 ]`). The relation between them is `DT = k / rho / Cp`.
-
 #### Fluid-structure interaction
 
 The adapter's FSI functionality supports both compressible and incompressible solvers, as well as solid (e.g., solids4Foam) solvers.
 
-For incompressible solvers, it tries to read uniform values for the density and kinematic viscosity (if it is not already available) from the `FSI` subdictionary of `preciceDict`:
+To compute `Force` with an incompressible solver, the adapter needs a uniform density `rho` from the `FSI` subdictionary of `preciceDict` (unless a `rho` field is registered) and a uniform kinematic viscosity `nu` (unless an `immiscibleIncompressibleTwoPhaseMixture` is registered). Compressible solvers use the `rho` and `thermo:mu` fields.
 
 ```c++
-nu              nu [ 0 2 -1 0 0 0 0 ] 1e-03;
-rho             rho [1 -3 0 0 0 0 0] 1;
-```
-
-Notice that here, in contrast to the `CHT` subdict, we need to provide both the keyword (first `nu`) and the word name (second `nu`). We are working on bringing consistency on this.
-
-#### Fluid-fluid coupling
-
-The FF module provides an option to correct the written velocity values for the face flux values `phi`. This may provide better mass consistency across the coupling interface when the used mesh is skewed. By default, this option is turned off.
-
-```c++
-FF
+FSI
 {
-  fluxCorrection    true;
-  namePhi           phi;
+    nu              nu [ 0 2 -1 0 0 0 0 ] 1e-03;
+    rho             rho [1 -3 0 0 0 0 0] 1;
 }
-
 ```
+
+The example gives both the keyword (first `nu`) and the name of the dimensioned value (second `nu`).
+
+For incompressible solvers, the optional entry `pRef` (default `0`) is subtracted from `p` in the pressure force. It has the dimensions of `p` (kinematic pressure, m²/s²):
+
+```c++
+FSI
+{
+    pRef            100;
+}
+```
+
+The adapter passes one force per face to the structural solver. Over a closed surface a uniform pressure offset cancels in the total force, but it does not cancel in these nodal loads, so the structure is loaded by the offset. It has no effect with compressible solvers.
 
 ### Additional parameters in the adapter's configuration file
 
@@ -601,19 +474,7 @@ Some optional parameters can allow the adapter to work with more solvers, whose 
 
 #### User-defined solver type
 
-The adapter tries to automatically determine the solver type,
-based on the dictionaries that the solver uses.
-However, you may manually specify the solver type to be `basic`,
-`incompressible` or `compressible` for a CHT simulation:
-
-```c++
-CHT
-{
-    solverType incompressible;
-};
-```
-
-or the `incompressible`, `compressible`, or `solid` (e.g., for solids4Foam) for an FSI simulation:
+The adapter determines the FSI solver type from the dimensions of the pressure field `p`. You may set it instead:
 
 ```c++
 FSI
@@ -622,89 +483,41 @@ FSI
 }
 ```
 
+The values are `incompressible`, `compressible` and `solid` (e.g., for solids4Foam). `none`, or no entry, detects the type; any other value stops the run with an error.
+
 Note that the adapter [does not currently adapt the name of the pressure used in the computations for compressible solvers](https://github.com/precice/openfoam-adapter/issues/253).
-
-For an FF simulation, known types are `incompressible` and `compressible`:
-
-```c++
-FF
-{
-    solverType incompressible;
-}
-```
-
-This will force the adapter to use the boundary condition implementations
-for the respective type.
 
 #### Parameters and fields with different names
 
-The names of the parameters and fields that the adapter looks for
-can be changed, in order to support a wider variety of solvers.
-You may specify the following parameters in the adapter's configuration
-file (the values correspond to the default values):
-
-```c++
-CHT
-{
-    // Temperature field
-    nameT T1;
-    // Thermal conductivity
-    nameKappa k1;
-    // Density
-    nameRho rho1;
-    // Heat capacity for constant pressure
-    nameCp Cp1;
-    // Prandtl number
-    namePr Pr1;
-    // Turbulent thermal diffusivity
-    nameAlphat alphat1;
-};
-```
-
-Similarly for FSI simulations:
+The names of the fields that the `FSI` module looks for can be changed. The values below are the defaults:
 
 ```c++
 FSI
 {
     // Displacement fields
-    namePointDisplacement pointD;
-    nameCellDisplacement D;
+    namePointDisplacement pointDisplacement;
+    nameCellDisplacement cellDisplacement;
     // Force field
     nameForce Force; // For solids4Foam: solidForce
 }
 ```
 
-Use the option `namePointDisplacement unused;` for solvers that do not create a pointDisplacement field, such as the RBFMeshMotionSolver.
-
-For FF simulations:
-
-```c++
-FF
-{
-  // Velocity
-  nameU U;
-  // Pressure
-  nameP p;
-  // Face flux (phi for most sovlers)
-  namePhi phi;
-  // Temperature
-  nameT T;
-  // Multiphase variable
-  nameAlpha alpha
-}
-```
-
-Note that the adapter does not automatically adapt the pressure name for solvers that account for [hydrostatic pressure effects](https://www.openfoam.com/documentation/guides/latest/doc/guide-applications-solvers-variable-transform-p-rgh.html). In these cases, you may want to set `nameP p_rgh` to couple `p_rgh`, as `p` is a derived quantity for these solvers.
+Use the option `namePointDisplacement unused;` for solvers that do not create a pointDisplacement field, such as the RBFMeshMotionSolver (`Displacement` then works with `faceCenters` only). The `generic` module uses `solver_name` instead. Pressure is always read from `p`.
 
 #### Restarting FSI simulations
 
-Restarting a coupled simulation using the OpenFOAM adapter works in principle in the same way as restarting a standalone OpenFOAM solver. However, the adapter and preCICE define the coupling interface and the interface node locations based on the mesh at the particular time. In case of FSI simulations, the interface deforms over time, which leads to the definition of a deformed interface during the restart. The boolean variable `restartFromDeformed` (`true` by default) allows to account for the previously accumulated interface deformation such that the initial interface configuration (`t = 0`) is completely recovered. The setting here needs to agree with the behavior of the selected solid solver.
+Restarting a coupled simulation using the OpenFOAM adapter works in principle in the same way as restarting a standalone OpenFOAM solver. However, the adapter and preCICE define the coupling interface and the interface node locations based on the mesh at the particular time. In case of FSI simulations, the interface deforms over time, which leads to the definition of a deformed interface during the restart. The boolean entry `restartFromDeformed` (`true` by default) sets how the interface mesh is registered at a restart:
+
+- `true`: at the current (deformed) positions of the patches;
+- `false`: the adapter subtracts the accumulated `cellDisplacement` (`faceCenters`) or `pointDisplacement` (`faceNodes`), which recovers the initial interface (`t = 0`).
+
+The setting needs to agree with the behavior of the selected solid solver. `false` is rejected with `solverType solid`.
 
 ```c++
 FSI
 {
-    // Account for previous displacement during a restart
-    restartFromDeformed true;
+    // Register the interface at its initial position during a restart
+    restartFromDeformed false;
 }
 ```
 
@@ -730,12 +543,12 @@ to be a useful reference (file changes).
 
 ## Upcoming changes to the configuration format
 
-We are currently working on porting the adapter configuration file to the new [adapter configuration schema](https://github.com/precice/preeco-orga/tree/main/adapter-config-schema). Since v1.4.0, `readData` and `writeData` support parsing both the new format. Additional options (`solver_name`, `operation` and `flip-normal`) can be specified in the dictionaries. For example, the data `name` as known by preCICE can be different than the `solver_name` known by OpenFOAM. However, the new options are not yet functionally supported by the current modules FF, CHT and FSI. Support for the new options is planned in the Generic module. The legacy word list format is still supported, and both formats can even be mixed:
+`readData` and `writeData` accept both a plain data name and a dictionary ([adapter configuration schema](https://github.com/precice/preeco-orga/tree/main/adapter-config-schema)). The `FSI` module uses only `name` (and `flip-normal`); `solver_name`, `operation` and `dimensions` are used by the `generic` module. Both formats can be mixed:
 
 ```cpp
 readData
 (
-    // New dictionary entry
+    // New dictionary entry (generic module)
     Velocity1
     {
         name        Velocity;   // Data name as defined in preCICE config
@@ -745,6 +558,6 @@ readData
     }
 
     // Legacy word entry
-    Temperature
+    Displacement
 );
 ```

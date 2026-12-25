@@ -169,7 +169,7 @@ pasada anterior: son explícitos y están retrasados una pasada.*
 
 ### 1.3.4 Cinemática del rotor e integrales de desempeño
 
-El rotor se gira $\Omega\,\Delta t$ por paso alrededor de su eje; $\Omega$ es prescrita, o la suministra la Function1 `fsiOmega`
+El rotor se gira $\Omega\,\Delta t$ por paso alrededor de su eje; $\Omega$ es prescrita, o la suministra la Function1 `coupledAngularVelocity`
 cuando la velocidad del rotor es una magnitud de preCICE (FSI). El torque es la proyección sobre el eje de la suma de los momentos
 de las palas respecto del origen del rotor, y los coeficientes se normalizan con el área frontal $A=\pi R^2$:
 
@@ -603,7 +603,7 @@ proyectadas en un solver de flujo URANS/LES; la estela, la inducción y los vór
 flujo, con dos correcciones explícitas para los déficits de línea sustentadora de la representación actuadora (§1.5). El
 acoplamiento con estructuras es mediante preCICE; OpenFAST acopla módulos en un único ejecutable, mientras que la frontera de
 acoplamiento de turbinesFoam es preCICE, de modo que sirve cualquier participante estructural de preCICE, con la velocidad del
-rotor suministrada mediante `fsiOmega`.
+rotor suministrada mediante `coupledAngularVelocity`.
 
 **BEM de AeroDyn (OpenFAST).** Teoría de cantidad de movimiento del elemento de pala estacionaria resuelta con la formulación de
 convergencia garantizada de [Ning2014] (la página de teoría de AeroDyn indica que «the formulation follows the description from

@@ -72,9 +72,7 @@ body:
         - repository-wide
         - turbinesFoam
         - precice-openfoam-adapter
-        - fsiOmega
-        - solidBodyDisplacementLaplacianZone
-        - dynamicOversetZoneDisplacementFvMesh
+        - rotorMotion
     validations:
       required: true
   - type: textarea
@@ -100,6 +98,6 @@ body:
             baseline.
           required: true
         - label: >-
-            Plugins outside the primary plugin, including fsiOmega,
+            Plugins outside the primary plugin, including rotorMotion,
             remain unmodified.
           required: true

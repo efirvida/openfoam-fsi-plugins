@@ -3,8 +3,8 @@ schema: spec-driven
 context: |
   Monorepo of OpenFOAM plugins (C++, wmake build, OpenFOAM v2506 toolchain).
   SDD target for upcoming work: turbinesFoam/ (actuator line model library).
-  Other plugins: precice-openfoam-adapter, fsiOmega, solidBodyDisplacementLaplacianZone, dynamicOversetZoneDisplacementFvMesh.
-  No workspace-wide test command; only turbinesFoam has a local pytest integration suite (no C++ unit framework).
+  Other plugins: precice-openfoam-adapter, rotorMotion.
+  No workspace-wide test command; turbinesFoam has a local pytest integration suite and rotorMotion a function test (no C++ unit framework).
 
 projects:
   - path: turbinesFoam/
@@ -21,24 +21,10 @@ projects:
     coverage: none
     linter: shellcheck (pre-commit)
     formatter: clang-format v11 (.clang-format, tools/format-code.sh)
-  - path: fsiOmega/
-    stack: OpenFOAM C++ (wmake), libfsiOmega
-    test_command: ""
-    framework: none
-    coverage: none
-    linter: none
-    formatter: none
-  - path: solidBodyDisplacementLaplacianZone/
-    stack: OpenFOAM C++ (wmake), libsolidBodyDisplacementLaplacianZoneFvMotionSolver
-    test_command: ""
-    framework: none
-    coverage: none
-    linter: none
-    formatter: none
-  - path: dynamicOversetZoneDisplacementFvMesh/
-    stack: OpenFOAM C++ (wmake), libdynamicOversetZoneDisplacementFvMesh
-    test_command: ""
-    framework: none
+  - path: rotorMotion/
+    stack: OpenFOAM C++ (wmake), librotorMotion
+    test_command: "./Allwmake && ./runTest"   # from rotorMotion/; function test only
+    framework: none (standalone test application; case tests under tests/ run on SDumont)
     coverage: none
     linter: none
     formatter: none

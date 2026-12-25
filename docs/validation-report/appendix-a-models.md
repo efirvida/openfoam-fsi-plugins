@@ -100,7 +100,7 @@ The body (Table 1.9) reduces this table to eight rows and merges ALM and ASM; th
 | **wake model** | none: wake is the CFD solution (URANS/LES, includes expansion, rotation, turbulence) | same | momentum theory + Glauert/Buhl high-induction correction ([Moriarty2005], [Ning2014]) + skew; Oye DBEMT | free vortex wake, no turbulence or shear unless added | the CFD solution (ABL LES) |
 | **rotational / 3-D blade effects** | RA models available, off | same | (optional in AeroDyn via the polar) | via the polar | via the polar |
 | **tower / nacelle** | tower ALM and nacelle surface available; off in Phase VI, tower in IEA | same | tower shadow (`TwrShadow`), tower and nacelle drag flags | tower potential flow | not covered by the library sources |
-| **coupling** | preCICE (`precice-openfoam-adapter`, `fsiOmega`) to an external structural solver | same, chordwise load for shell models | OpenFAST modules (ElastoDyn/BeamDyn…) | AeroDyn module inside OpenFAST | coupled to FAST ([Yu2018]) |
+| **coupling** | preCICE (`precice-openfoam-adapter`, `rotorMotion`) to an external structural solver | same, chordwise load for shell models | OpenFAST modules (ElastoDyn/BeamDyn…) | AeroDyn module inside OpenFAST | coupled to FAST ([Yu2018]) |
 | **cost** | full CFD | full CFD | minutes | hours | full CFD |
 
 OpenFAST option table used for the Phase VI reference runs (`turbinesFoam/validation/phaseVI/openfast/README.md`): `UA_Mod 0`, `AFTabMod 1`, `BEM_Mod 2`, `TipLoss`/`HubLoss` True, `Wake_Mod` 1 or 3. The tip-model analysis cited in §1.7 is `tip-model-analysis.md` L10 (numbers in Section 2).
