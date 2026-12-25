@@ -1,0 +1,25 @@
+FoamFile
+{
+    version 2.0;
+    format ascii;
+    class dictionary;
+    object dynamicMeshDict;
+}
+
+dynamicFvMesh       dynamicMotionSolverFvMesh;
+motionSolverLibs    (rotorMotion);
+motionSolver        rotorMotion;
+
+rotorMotionCoeffs
+{
+    cellZone            movingZone;
+    displacementFrame   @FRAME@;
+    // uniform: with inverseDistance the np4 solution differs from np1, also
+    // with stock displacementLaplacian (see diag_parallel.sh)
+    diffusivity         uniform;
+
+    solidBodyMotionFunction rotatingMotion;
+    origin  (0 0 0);
+    axis    (0 0 1);
+    omega   @OMEGA@;
+}

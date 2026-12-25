@@ -1,5 +1,12 @@
 # Plugin rename: cost analysis and deprecation options
 
+**Superseded (2026-12-25).** The user approved the rename together with the merge of the three
+motion plugins into `rotorMotion/` (`odd/tasks/plugin-consolidation.md`, T2): one library
+`librotorMotion.so`, new run-time type names, the old type names kept as deprecated aliases and the
+old library names dropped. The "names unchanged" decision, the "`fsiOmega` is frozen" bound and the
+recommendation below no longer hold; the text is kept as the record of the analysis. The registry
+field `omega` is unchanged.
+
 **Status:** analysis only. No rename is authorised by this document. Plugin names are
 unchanged, by decision.
 **Published:** [efirvida/openfoam-fsi-plugins#4](https://github.com/efirvida/openfoam-fsi-plugins/issues/4).

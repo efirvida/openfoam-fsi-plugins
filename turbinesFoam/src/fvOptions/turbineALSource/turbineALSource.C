@@ -147,7 +147,8 @@ void Foam::fv::turbineALSource::createOutputFile()
 // the registry host is Time, matching the adapter's global-data coupling
 // (modules/generic/Generic.C uses mesh_.time().foundObject/lookupObject and
 // sortedNames<uniformDimensionedScalarField>(), ReadWrite.C uses
-// runTime_.foundObject/lookupObjectRef) and fsiOmega/preciceOmega.C
+// runTime_.foundObject/lookupObjectRef) and
+// rotorMotion/angularVelocity/coupledAngularVelocity.C
 // (runTime.foundObject/lookupObject). Those seams only ever create the field
 // in memory, so they give no precedent for the optional disk read-back: the
 // OpenFOAM idiom for "read it if the start time directory has it, otherwise
@@ -289,7 +290,7 @@ void Foam::fv::turbineALSource::updateTSROmega()
     else if (hasOmegaOverride_)
     {
         // Angular velocity [rad/s] supplied through the registry override
-        // field (the preCICE adapter's globalData seam, mirroring fsiOmega)
+        // field (the preCICE adapter's globalData seam, mirroring coupledAngularVelocity)
         omega_ = time_.lookupObject<uniformDimensionedScalarField>
         (
             omegaOverrideField_

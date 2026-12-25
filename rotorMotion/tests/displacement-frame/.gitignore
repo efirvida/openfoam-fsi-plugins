@@ -1,0 +1,2 @@
+# the root *.orig pattern would drop the case initial fields
+!0.orig

@@ -1,3 +1,0 @@
-preciceOmega.C
-
-LIB = $(FOAM_USER_LIBBIN)/libfsiOmega

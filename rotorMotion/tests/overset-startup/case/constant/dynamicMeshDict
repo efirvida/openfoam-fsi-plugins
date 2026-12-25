@@ -1,0 +1,41 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  v2506                                 |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      dynamicMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// @MESH@ and @MESHLIB@ are filled in by run_comparison.sh
+dynamicFvMesh   @MESH@;
+
+motionSolverLibs (rotorMotion);
+
+motionSolver    rotorMotion;
+
+rotorMotionCoeffs
+{
+    cellZone        movingZone;
+
+    diffusivity     inverseDistance (hole);
+
+    solidBodyMotionFunction rotatingMotion;
+
+    rotatingMotionCoeffs
+    {
+        origin  (0.005 0 0.005);
+        axis    (0 0 1);
+        omega   20;
+    }
+}
+
+
+// ************************************************************************* //

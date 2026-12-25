@@ -1,0 +1,16 @@
+#!/bin/sh
+# Build Test-coupledAngularVelocity against the installed librotorMotion and run it in a
+# temporary copy of its case. Run ./Allwmake first. Not part of Allwmake.
+cd "${0%/*}" || exit
+set -e -u
+
+: "${WM_PROJECT_DIR:?Load the OpenFOAM environment first}"
+
+wmake tests/Test-coupledAngularVelocity
+
+runDir=$(mktemp -d)
+cp -r tests/Test-coupledAngularVelocity/case/. "$runDir"
+
+echo "Running in $runDir"
+cd "$runDir"
+"${FOAM_USER_APPBIN:?}"/Test-coupledAngularVelocity

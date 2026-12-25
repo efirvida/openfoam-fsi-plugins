@@ -1,0 +1,12 @@
+motionSolver/rotorMotionFvMotionSolver.C
+motionSolver/solidBodyDisplacementLaplacianZoneFvMotionSolver.C
+motionSolver/boundaryDecayDiffusivity.C
+
+oversetMesh/rotorOversetFvMesh.C
+oversetMesh/dynamicOversetZoneDisplacementFvMesh.C
+
+angularVelocity/rotorAngleField.C
+angularVelocity/coupledAngularVelocity.C
+angularVelocity/preciceOmega.C
+
+LIB = $(FOAM_USER_LIBBIN)/librotorMotion

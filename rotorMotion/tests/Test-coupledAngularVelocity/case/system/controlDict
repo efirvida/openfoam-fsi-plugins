@@ -1,0 +1,33 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+// startTime is overridden per scenario by Test-coupledAngularVelocity
+
+libs            (rotorMotion);
+
+application     Test-coupledAngularVelocity;
+
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         100;
+
+// Exact in binary: times and first-step errors have no round-off
+deltaT          0.125;
+
+writeControl    timeStep;
+writeInterval   1000000;
+purgeWrite      0;
+writeFormat     ascii;
+
+// Deliberately low: the stored angle must not depend on it
+writePrecision  6;
+writeCompression off;
+timeFormat      general;
+timePrecision   12;
+runTimeModifiable false;
