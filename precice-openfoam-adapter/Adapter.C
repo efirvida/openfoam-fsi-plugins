@@ -120,10 +120,15 @@ void preciceAdapter::Adapter::configFileRead()
         {
             FSIenabled_ = true;
         }
-
-        if (module == "generic")
+        else if (module == "generic")
         {
             genericModuleEnabled_ = true;
+        }
+        else
+        {
+            adapterInfo("Unknown name \"" + module
+                            + "\" in the entry \"modules\". Valid values are: FSI, generic.",
+                        "error");
         }
     }
 
@@ -159,13 +164,12 @@ void preciceAdapter::Adapter::configFileRead()
                 // By default, assume that no mesh connectivity is required (i.e. no nearest-projection mapping)
                 interfaceConfig.meshConnectivity = interfaceDict.lookupOrDefault<bool>("connectivity", false);
                 // Mesh connectivity only makes sense in case of faceNodes, check and raise a warning otherwise
-                if (interfaceConfig.meshConnectivity && (interfaceConfig.locationsType == "faceCenters" || interfaceConfig.locationsType == "volumeCenters" || interfaceConfig.locationsType == "volumeCentres"))
+                if (interfaceConfig.meshConnectivity && (interfaceConfig.locationsType == "faceCenters" || interfaceConfig.locationsType == "faceCentres" || interfaceConfig.locationsType == "volumeCenters" || interfaceConfig.locationsType == "volumeCentres"))
                 {
-                    DEBUG(adapterInfo("Mesh connectivity is not supported for faceCenters or volumeCenters. \n"
-                                      "Please configure the desired interface with the locationsType faceNodes. \n"
-                                      "Have a look in the adapter documentation for detailed information.",
-                                      "error"));
-                    return;
+                    adapterInfo("\"connectivity true\" is not supported with \"locations "
+                                    + interfaceConfig.locationsType
+                                    + "\". Set \"locations faceNodes\" or \"connectivity false\".",
+                                "error");
                 }
                 DEBUG(adapterInfo("    connectivity : " + std::to_string(interfaceConfig.meshConnectivity)));
 
@@ -463,8 +467,7 @@ try
     adapterInfo(
         "Setting the solver's endTime to infinity to prevent early exits. "
         "Only preCICE will control the simulation's endTime. "
-        "Any functionObject's end() method will be triggered by the adapter. "
-        "You may disable this behavior in the adapter's configuration.",
+        "Any functionObject's end() method will be triggered by the adapter.",
         "info");
     const_cast<Time&>(runTime_).setEndTime(GREAT);
 

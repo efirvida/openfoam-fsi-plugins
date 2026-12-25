@@ -28,8 +28,8 @@ void adapterInfo(const std::string message, const std::string level)
     {
         // Produce an error message with red header
         // and exit the functionObject.
-        // It will also exit the simulation, unless it
-        // is called inside the functionObject's read().
+        // It also stops the simulation: during set-up, where OpenFOAM
+        // would only warn, preciceAdapterFunctionObject catches it.
         FatalError
             << "\033[31m" // red color
             << "Error in the preCICE adapter: "

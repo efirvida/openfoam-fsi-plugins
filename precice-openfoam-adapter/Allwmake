@@ -95,8 +95,12 @@ log "Additional preprocessor/compiler options: ${ADAPTER_CFLAGS}"
 # Run wmake (build the adapter) and check the exit code
 log ""
 log "Building with WMake (see the wmake.log log file)...\n"
-if ! adapter_build_command 2>&1 | tee wmake.log ||
+# The pipeline returns the exit status of tee, so a wmake failure is recorded in a file
+rm -f wmake.failed
+{ adapter_build_command 2>&1 || : >wmake.failed; } | tee wmake.log
+if [ -e wmake.failed ] ||
     [ "$(grep -c -E "error:" wmake.log)" -ne 0 ]; then
+    rm -f wmake.failed
     log "=== ERROR: Building failed. See wmake.log for more. ==="
     log "Possible causes:"
     log "- Make sure you are using a compatible version of the adapter for your OpenFOAM version:"
@@ -116,6 +120,7 @@ else
         log "- Did anything go wrong while installing OpenFOAM? Can you run any other OpenFOAM tutorials?"
         log "See wmake.log and ldd.log for more details."
         log "Attach your Allwmake.log, wmake.log, and ldd.log when asking for help."
+        exit 1
     else
         log "=== OK: Building completed successfully! ==="
     fi

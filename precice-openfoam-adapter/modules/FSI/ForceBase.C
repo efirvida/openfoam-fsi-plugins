@@ -141,6 +141,22 @@ std::size_t preciceAdapter::FSI::ForceBase::writeToBuffer(double* buffer,
     // Pressure boundary field
     const auto& pb = mesh_.lookupObject<volScalarField>("p").boundaryField();
 
+    // Optional reference pressure for incompressible solvers, with the
+    // dimensions of p. Zero by default.
+    Foam::scalar pRef = 0;
+    if (solverType_.compare("incompressible") == 0)
+    {
+        const dictionary& FSIDict =
+            mesh_.lookupObject<IOdictionary>("preciceDict").subOrEmptyDict("FSI");
+
+        pRef = dimensionedScalar::getOrDefault(
+                   "pRef",
+                   FSIDict,
+                   mesh_.lookupObject<volScalarField>("p").dimensions(),
+                   0)
+                   .value();
+    }
+
     int bufferIndex = 0;
     // For every boundary patch of the interface
     for (const label patchID : patchIDs_)
@@ -149,11 +165,10 @@ std::size_t preciceAdapter::FSI::ForceBase::writeToBuffer(double* buffer,
         const auto& surface = tsurface();
 
         // Pressure forces
-        // FIXME: We need to subtract the reference pressure for incompressible calculations
         if (solverType_.compare("incompressible") == 0)
         {
             forceField.boundaryFieldRef()[patchID] =
-                surface * pb[patchID] * rhob[patchID];
+                surface * (pb[patchID] - pRef) * rhob[patchID];
         }
         else if (solverType_.compare("compressible") == 0)
         {

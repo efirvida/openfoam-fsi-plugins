@@ -44,12 +44,42 @@ addToRunTimeSelectionTable(functionObject, preciceAdapterFunctionObject, diction
 }
 
 
+// * * * * * * * * * * * * * * * Local Functions * * * * * * * * * * * * * * //
+
+namespace
+{
+//- Stops the run on all ranks. While a function object is loaded,
+//  functionObjectList catches any Foam::error and, depending on the error
+//  type and the "errors" setting, only warns: the solver would then run
+//  uncoupled. Exits as functionObjectList does for its own fatal errors.
+[[noreturn]] void stopRun(const Foam::error& err)
+{
+    Foam::Perr
+        << Foam::nl << err << Foam::nl
+        << "\nThe preCICE adapter could not be set up, stopping the run.\n"
+        << Foam::endl;
+
+    if (Foam::error::useAbort())
+    {
+        std::abort();
+    }
+    if (Foam::UPstream::parRun())
+    {
+        // MPI_Abort: also stops the ranks which did not raise the error
+        Foam::UPstream::exit(1);
+    }
+    std::exit(1);
+}
+}
+
+
 // * * * * * * * * * * * * * * * * Constructors  * * * * * * * * * * * * * * //
 
 Foam::functionObjects::preciceAdapterFunctionObject::preciceAdapterFunctionObject(
     const word& name,
     const Time& runTime,
     const dictionary& dict)
+try
 : fvMeshFunctionObject(name, runTime, dict),
   adapter_(runTime, mesh_)
 {
@@ -62,6 +92,11 @@ Foam::functionObjects::preciceAdapterFunctionObject::preciceAdapterFunctionObjec
 #endif
 
     read(dict);
+}
+catch (const Foam::error& err)
+{
+    // Includes the errors of the base class, e.g. an unknown region
+    stopRun(err);
 }
 
 
@@ -81,6 +116,7 @@ Foam::functionObjects::preciceAdapterFunctionObject::~preciceAdapterFunctionObje
 // * * * * * * * * * * * * * * * Member Functions  * * * * * * * * * * * * * //
 
 bool Foam::functionObjects::preciceAdapterFunctionObject::read(const dictionary& dict)
+try
 {
 #ifdef ADAPTER_ENABLE_TIMINGS
     // Save the current wall clock time stamp to the clock
@@ -103,7 +139,7 @@ bool Foam::functionObjects::preciceAdapterFunctionObject::read(const dictionary&
             adapterInfo(
                 "initDelay: sleeping " + std::to_string(initDelay_)
                     + " s on all ranks before preCICE initialization "
-                      "(set initDelay 0; in preciceDict to disable).",
+                      "(set initDelay 0; in the preciceAdapterFunctionObject entry of controlDict to disable).",
                 "info");
 
             ::sleep(static_cast<unsigned int>(initDelay_));
@@ -122,6 +158,10 @@ bool Foam::functionObjects::preciceAdapterFunctionObject::read(const dictionary&
 #endif
 
     return true;
+}
+catch (const Foam::error& err)
+{
+    stopRun(err);
 }
 
 

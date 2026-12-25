@@ -38,10 +38,17 @@ bool preciceAdapter::FSI::FluidStructureInteraction::configure(const IOdictionar
         DEBUG(adapterInfo("Determining the solver type..."));
         solverType_ = determineSolverType();
     }
-    else
+    else if (solverType_.empty())
     {
         DEBUG(adapterInfo("Determining the solver type for the FSI module... (override by setting solverType to one of {compressible, incompressible, solid})"));
         solverType_ = determineSolverType();
+    }
+    else
+    {
+        adapterInfo("Invalid entry \"solverType " + solverType_
+                        + "\" in the FSI subdictionary. Valid values are: compressible, incompressible, "
+                          "solid, none (or remove the entry to detect the type).",
+                    "error");
     }
 
     return true;
@@ -57,8 +64,8 @@ bool preciceAdapter::FSI::FluidStructureInteraction::readConfig(const IOdictiona
 
     // When restarting FSI simulations, we may need to account for previous displacement.
     // We do this by resetting the displacement when defining the interface.
-    // Since this is a feature that may not work as expected, depending on the implementation of the
-    // structure solver used, we make this feature opt-in.
+    // This is the default (true). Since it may not work as expected, depending on the implementation
+    // of the structure solver used, it can be disabled with "restartFromDeformed false".
     restartFromDeformed_ = FSIdict.lookupOrDefault<bool>("restartFromDeformed", true);
 
     if (solverType_ == "solid" && !restartFromDeformed_)

@@ -132,10 +132,11 @@ preciceAdapter::Interface::Interface(
     }
     else
     {
-        adapterInfo("Interface points location type \""
-                    "locations = "
-                        + locationsType + "\" is invalid.",
-                    "error-deferred");
+        adapterInfo("Interface points location type \"locations = " + locationsType
+                        + "\" for mesh \"" + meshName + "\" is invalid. Valid values are: "
+                        "faceCenters, faceCentres, faceNodes, volumeCenters, volumeCentres, "
+                        "globalData, global, pointCloud.",
+                    "error");
     }
 
 
